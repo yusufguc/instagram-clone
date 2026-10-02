@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: instagram-clone
+
+  datasource:
+    url: jdbc:postgresql://${INSTAKLON_DB_HOST:localhost}:${INSTAKLON_DB_PORT:5433}/${INSTAKLON_DB_NAME:instaklon}
+    username: ${INSTAKLON_DB_USER:instaklon}
+    password: ${INSTAKLON_DB_PASSWORD:instaklon}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: instaklon-moderation
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.instaklon.*"
+
+server:
+  port: 8080

@@ -86,25 +86,44 @@ local tracking only).
 
 ## Local Development
 
+### Infrastructure
+
 ```
-./scripts/setup.sh        # start Postgres (isolated on port 5433) and wait until ready
-./scripts/seed.sh         # seed fake users/posts/follows (passes flags through to the Go CLI)
-./scripts/healthcheck.sh  # check whether Postgres is accepting connections
-./scripts/backup.sh       # pg_dump a timestamped snapshot into backups/ (gitignored)
+docker compose up -d          # Postgres (5433) + Kafka (9092)
+./scripts/healthcheck.sh      # check whether Postgres is accepting connections
+./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
+./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
 ```
 
-`seed.sh` wraps the Go CLI in `tools/seeder` and accepts the same flags, e.g.
-`./scripts/seed.sh --users 50 --posts-per-user 5 --follows-per-user 10`. The
-schema it creates is throwaway, for local testing — it is not the
-application's real schema, which will be defined by Flyway migrations once
-the Spring Boot monolith is built.
+`seed.sh` wraps the Go CLI in `tools/seeder`, which talks to its own
+`instaklon_seed` database — kept isolated so its throwaway tables never
+collide with the application's Flyway-managed schema in the main
+`instaklon` database.
+
+### Backend
+
+```
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw spring-boot:run   # start the API on :8080
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests
+```
+
+Once running: API docs at `http://localhost:8080/swagger-ui.html`
+(OpenAPI JSON at `/v3/api-docs`). Example flow:
+
+```
+curl -X POST localhost:8080/api/users -H 'Content-Type: application/json' \
+  -d '{"username":"yusufguc","email":"yusuf@example.com"}'
+curl -X POST localhost:8080/api/posts -H 'Content-Type: application/json' \
+  -d '{"userId":1,"caption":"ilk post"}'   # returns status: PENDING
+curl localhost:8080/api/posts/1            # a moment later: status: PUBLISHED
+```
 
 ### Ports
 
 | Service              | Port | Status  |
 |-----------------------|------|---------|
 | PostgreSQL            | 5433 | running |
-| Spring Boot API       | 8080 | planned |
+| Kafka                 | 9092 | running |
+| Spring Boot API       | 8080 | `./mvnw spring-boot:run` |
 | Redis                 | 6379 | planned |
-| Kafka                 | 9092 | planned |
 | MinIO API / Console   | 9000 / 9001 | planned |

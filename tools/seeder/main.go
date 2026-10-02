@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	dbURL := flag.String("db-url", "postgres://instaklon:instaklon@localhost:5433/instaklon", "PostgreSQL connection string")
+	dbURL := flag.String("db-url", "postgres://instaklon:instaklon@localhost:5433/instaklon_seed", "PostgreSQL connection string")
 	userCount := flag.Int("users", 50, "number of fake users to create")
 	postsPerUser := flag.Int("posts-per-user", 5, "average number of posts per user")
 	followsPerUser := flag.Int("follows-per-user", 10, "average number of follows per user")
