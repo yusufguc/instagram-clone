@@ -98,3 +98,13 @@ local tracking only).
 schema it creates is throwaway, for local testing — it is not the
 application's real schema, which will be defined by Flyway migrations once
 the Spring Boot monolith is built.
+
+### Ports
+
+| Service              | Port | Status  |
+|-----------------------|------|---------|
+| PostgreSQL            | 5433 | running |
+| Spring Boot API       | 8080 | planned |
+| Redis                 | 6379 | planned |
+| Kafka                 | 9092 | planned |
+| MinIO API / Console   | 9000 / 9001 | planned |
