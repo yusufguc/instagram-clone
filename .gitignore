@@ -33,6 +33,9 @@ bin/
 ### macOS ###
 .DS_Store
 
+### Go ###
+tools/seeder/seeder
+
 ### Node / frontend (eklenecek) ###
 node_modules/
 dist/

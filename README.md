@@ -83,3 +83,23 @@ decision moves them to `PUBLISHED` or `REJECTED`.
 
 The detailed sprint/day roadmap is kept in `plan.md` (not part of this repo,
 local tracking only).
+
+## Local Development
+
+Start a local PostgreSQL instance (isolated on port 5433 to avoid clashing
+with other projects):
+
+```
+docker compose up -d postgres
+```
+
+Seed it with fake data using the Go CLI in `tools/seeder`:
+
+```
+cd tools/seeder
+go run . --users 50 --posts-per-user 5 --follows-per-user 10
+```
+
+This creates a throwaway `users`/`posts`/`follows` schema for local testing —
+it is not the application's real schema, which will be defined by Flyway
+migrations once the Spring Boot monolith is built.
