@@ -55,11 +55,45 @@ Load target: ~12 rps average, ~100-200 rps peak (to be proven with k6).
 
 ## Architecture
 
-_(not written yet — waiting until the user stories are settled)_
+```mermaid
+flowchart LR
+    Client -->|HTTP| API
+
+    subgraph API["Spring Boot Monolith"]
+        User
+        Post
+        Moderation
+        Media
+        Engagement
+        Notification
+    end
+
+    API --> PG[(PostgreSQL)]
+    API --> Redis[(Redis<br/>trending/discover)]
+
+    Post -->|store image| MinIO[(MinIO)]
+    Post -->|publish PostUploaded| Kafka[(Kafka)]
+
+    Kafka --> Worker["Moderation Worker"]
+    Worker -->|classify image| NSFW["NSFW Model Service<br/>(STUB: always SAFE, for now)"]
+    NSFW -->|SAFE / FLAGGED / REJECTED| Worker
+    Worker -->|publish ModerationResult| Kafka
+    Worker -->|update status| PG
+
+    Kafka --> NotifConsumer["Notification Consumer"]
+    NotifConsumer -->|async notify| Client
+```
+
+Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED`
+posts wait in an admin review queue (see user stories 10-11); an admin
+decision moves them to `PUBLISHED` or `REJECTED`.
 
 ## ADRs
 
-_(not written yet)_
+- [ADR-0001: Monolith with feature-based package structure](docs/adr/0001-monolith-with-feature-packages.md)
+- [ADR-0002: PostgreSQL as primary database](docs/adr/0002-postgresql-as-primary-database.md)
+- [ADR-0003: Async moderation pipeline via Kafka](docs/adr/0003-async-moderation-via-kafka.md)
+- [ADR-0004: Self-hosted open-source NSFW model](docs/adr/0004-self-hosted-nsfw-model.md)
 
 ## Tech Stack
 

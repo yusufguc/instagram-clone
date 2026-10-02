@@ -1,0 +1,16 @@
+# Architecture Decision Records
+
+This directory records the architecturally significant decisions for
+InstaKlon, using the lightweight ADR format (Michael Nygard's template:
+Status, Context, Decision, Alternatives considered, Consequences). Each
+decision is numbered and immutable once accepted — if a decision changes
+later, a new ADR supersedes the old one rather than editing it in place.
+
+## Index
+
+| ADR | Title |
+|-----|-------|
+| [0001](0001-monolith-with-feature-packages.md) | Monolith with feature-based package structure |
+| [0002](0002-postgresql-as-primary-database.md) | PostgreSQL as primary database |
+| [0003](0003-async-moderation-via-kafka.md) | Async moderation pipeline via Kafka |
+| [0004](0004-self-hosted-nsfw-model.md) | Self-hosted open-source NSFW model |
