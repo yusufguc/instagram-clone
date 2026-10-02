@@ -55,34 +55,11 @@ Load target: ~12 rps average, ~100-200 rps peak (to be proven with k6).
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Client -->|HTTP| API
+![Architecture](docs/architecture.png)
 
-    subgraph API["Spring Boot Monolith"]
-        User
-        Post
-        Moderation
-        Media
-        Engagement
-        Notification
-    end
-
-    API --> PG[(PostgreSQL)]
-    API --> Redis[(Redis<br/>trending/discover)]
-
-    Post -->|store image| MinIO[(MinIO)]
-    Post -->|publish PostUploaded| Kafka[(Kafka)]
-
-    Kafka --> Worker["Moderation Worker"]
-    Worker -->|classify image| NSFW["NSFW Model Service<br/>(STUB: always SAFE, for now)"]
-    NSFW -->|SAFE / FLAGGED / REJECTED| Worker
-    Worker -->|publish ModerationResult| Kafka
-    Worker -->|update status| PG
-
-    Kafka --> NotifConsumer["Notification Consumer"]
-    NotifConsumer -->|async notify| Client
-```
+`User`, `Post`, `Moderation` and `Engagement` also read/write PostgreSQL
+directly via JPA for their own data (not drawn above, to keep the diagram
+focused on the async moderation flow).
 
 Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED`
 posts wait in an admin review queue (see user stories 10-11); an admin
