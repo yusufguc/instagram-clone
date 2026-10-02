@@ -86,20 +86,15 @@ local tracking only).
 
 ## Local Development
 
-Start a local PostgreSQL instance (isolated on port 5433 to avoid clashing
-with other projects):
-
 ```
-docker compose up -d postgres
-```
-
-Seed it with fake data using the Go CLI in `tools/seeder`:
-
-```
-cd tools/seeder
-go run . --users 50 --posts-per-user 5 --follows-per-user 10
+./scripts/setup.sh        # start Postgres (isolated on port 5433) and wait until ready
+./scripts/seed.sh         # seed fake users/posts/follows (passes flags through to the Go CLI)
+./scripts/healthcheck.sh  # check whether Postgres is accepting connections
+./scripts/backup.sh       # pg_dump a timestamped snapshot into backups/ (gitignored)
 ```
 
-This creates a throwaway `users`/`posts`/`follows` schema for local testing —
-it is not the application's real schema, which will be defined by Flyway
-migrations once the Spring Boot monolith is built.
+`seed.sh` wraps the Go CLI in `tools/seeder` and accepts the same flags, e.g.
+`./scripts/seed.sh --users 50 --posts-per-user 5 --follows-per-user 10`. The
+schema it creates is throwaway, for local testing — it is not the
+application's real schema, which will be defined by Flyway migrations once
+the Spring Boot monolith is built.

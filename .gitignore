@@ -36,6 +36,9 @@ bin/
 ### Go ###
 tools/seeder/seeder
 
+### Local backups ###
+backups/
+
 ### Node / frontend (eklenecek) ###
 node_modules/
 dist/
