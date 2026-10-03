@@ -20,9 +20,9 @@ public class PostService {
 		this.kafkaTemplate = kafkaTemplate;
 	}
 
-	public PostResponse createPost(CreatePostRequest request) {
+	public PostResponse createPost(Long userId, CreatePostRequest request) {
 		Post post = Post.builder()
-				.userId(request.userId())
+				.userId(userId)
 				.caption(request.caption())
 				.status(PostStatus.PENDING)
 				.build();

@@ -108,14 +108,21 @@ JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcont
 ```
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
-(OpenAPI JSON at `/v3/api-docs`). Example flow:
+(OpenAPI JSON at `/v3/api-docs`). All endpoints except `/api/auth/**` and
+the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
+flow:
 
 ```
-curl -X POST localhost:8080/api/users -H 'Content-Type: application/json' \
-  -d '{"username":"yusufguc","email":"yusuf@example.com"}'
+curl -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"username":"yusufguc","email":"yusuf@example.com","password":"changeme123"}'
+# -> { "accessToken": "...", "refreshToken": "...", "userId": 1, "username": "yusufguc" }
+
 curl -X POST localhost:8080/api/posts -H 'Content-Type: application/json' \
-  -d '{"userId":1,"caption":"ilk post"}'   # returns status: PENDING
-curl localhost:8080/api/posts/1            # a moment later: status: PUBLISHED
+  -H 'Authorization: Bearer <accessToken>' -d '{"caption":"ilk post"}'   # returns status: PENDING
+curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a moment later: status: PUBLISHED
+
+curl -X POST localhost:8080/api/auth/refresh -H 'Content-Type: application/json' \
+  -d '{"refreshToken":"<refreshToken>"}'   # rotates it, returns a new access+refresh pair
 ```
 
 ### Ports

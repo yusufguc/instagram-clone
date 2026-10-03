@@ -30,3 +30,8 @@ spring:
 
 server:
   port: 8080
+
+jwt:
+  secret: ${INSTAKLON_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
+  access-expiration-ms: 900000
+  refresh-expiration-ms: 604800000

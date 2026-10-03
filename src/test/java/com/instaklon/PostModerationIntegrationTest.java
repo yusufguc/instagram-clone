@@ -4,14 +4,17 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.CreatePostRequest;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.CreateUserRequest;
-import com.instaklon.user.dto.UserResponse;
+import com.instaklon.user.dto.AuthResponse;
+import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -52,13 +55,20 @@ class PostModerationIntegrationTest {
 
 	@Test
 	void postIsPublishedAfterAsyncModeration() {
-		ResponseEntity<UserResponse> userResponse = restTemplate.postForEntity(
-				"/api/users", new CreateUserRequest("testuser", "test@example.com"), UserResponse.class);
-		assertThat(userResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		Long userId = userResponse.getBody().id();
+		ResponseEntity<AuthResponse> registerResponse = restTemplate.postForEntity(
+				"/api/auth/register",
+				new RegisterRequest("testuser", "test@example.com", "password123"),
+				AuthResponse.class);
+		assertThat(registerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		String accessToken = registerResponse.getBody().accessToken();
 
-		ResponseEntity<PostResponse> postResponse = restTemplate.postForEntity(
-				"/api/posts", new CreatePostRequest(userId, "integration test post"), PostResponse.class);
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(accessToken);
+		HttpEntity<CreatePostRequest> postRequest =
+				new HttpEntity<>(new CreatePostRequest("integration test post"), headers);
+
+		ResponseEntity<PostResponse> postResponse = restTemplate.exchange(
+				"/api/posts", HttpMethod.POST, postRequest, PostResponse.class);
 		assertThat(postResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		assertThat(postResponse.getBody().status()).isEqualTo(PostStatus.PENDING);
 
