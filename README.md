@@ -123,6 +123,20 @@ curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a mom
 
 curl -X POST localhost:8080/api/auth/refresh -H 'Content-Type: application/json' \
   -d '{"refreshToken":"<refreshToken>"}'   # rotates it, returns a new access+refresh pair
+
+curl -X PATCH localhost:8080/api/users/me/privacy -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <accessToken>' -d '{"privateAccount": true}'
+curl -X POST localhost:8080/api/users/2/follow -H 'Authorization: Bearer <accessToken>'
+# -> status: ACCEPTED if user 2 is public, PENDING if private
+
+curl localhost:8080/api/follow-requests -H 'Authorization: Bearer <accessToken>'         # as the account owner
+curl -X POST localhost:8080/api/follow-requests/1/approve -H 'Authorization: Bearer <accessToken>'
+
+curl localhost:8080/api/users/me -H 'Authorization: Bearer <accessToken>'          # includes your own email
+curl localhost:8080/api/users/2 -H 'Authorization: Bearer <accessToken>'           # someone else's public profile, no email
+curl localhost:8080/api/users/search?q=yusuf -H 'Authorization: Bearer <accessToken>'
+curl localhost:8080/api/users/2/followers -H 'Authorization: Bearer <accessToken>'  # 403 if user 2 is private and you're not them
+curl localhost:8080/api/users/2/following -H 'Authorization: Bearer <accessToken>'
 ```
 
 ### Ports

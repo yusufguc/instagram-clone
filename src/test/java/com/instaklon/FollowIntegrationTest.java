@@ -1,0 +1,158 @@
+package com.instaklon;
+
+import com.instaklon.follow.FollowStatus;
+import com.instaklon.follow.dto.FollowRequestResponse;
+import com.instaklon.follow.dto.FollowResponse;
+import com.instaklon.user.dto.AuthResponse;
+import com.instaklon.user.dto.RegisterRequest;
+import com.instaklon.user.dto.UpdatePrivacyRequest;
+import com.instaklon.user.dto.UserResponse;
+import com.instaklon.user.dto.UserSummaryResponse;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.utility.DockerImageName;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Covers user stories 3-5: following a public account is immediate,
+ * following a private account requires an approval step, and only the
+ * target account owner may approve/reject their own incoming requests.
+ */
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate
+class FollowIntegrationTest {
+
+	@Container
+	@ServiceConnection
+	static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+	@Container
+	@ServiceConnection
+	static KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:3.8.0"));
+
+	@Autowired
+	TestRestTemplate restTemplate;
+
+	private AuthResponse register(String username, String email) {
+		ResponseEntity<AuthResponse> response = restTemplate.postForEntity(
+				"/api/auth/register", new RegisterRequest(username, email, "password123"), AuthResponse.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		return response.getBody();
+	}
+
+	private HttpHeaders authHeaders(String accessToken) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(accessToken);
+		return headers;
+	}
+
+	@Test
+	void followingAPublicAccountIsImmediatelyAccepted() {
+		AuthResponse follower = register("pub_follower", "pub_follower@example.com");
+		AuthResponse followee = register("pub_followee", "pub_followee@example.com");
+
+		ResponseEntity<FollowResponse> response = restTemplate.exchange(
+				"/api/users/" + followee.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(follower.accessToken())), FollowResponse.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(response.getBody().status()).isEqualTo(FollowStatus.ACCEPTED);
+	}
+
+	@Test
+	void followingAPrivateAccountRequiresApproval() {
+		AuthResponse follower = register("priv_follower", "priv_follower@example.com");
+		AuthResponse followee = register("priv_followee", "priv_followee@example.com");
+
+		ResponseEntity<UserResponse> privacyResponse = restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
+				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(followee.accessToken())),
+				UserResponse.class);
+		assertThat(privacyResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(privacyResponse.getBody().privateAccount()).isTrue();
+
+		ResponseEntity<FollowResponse> followResponse = restTemplate.exchange(
+				"/api/users/" + followee.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(follower.accessToken())), FollowResponse.class);
+		assertThat(followResponse.getBody().status()).isEqualTo(FollowStatus.PENDING);
+		Long requestId = followResponse.getBody().id();
+
+		// the follower themself may not approve their own request
+		ResponseEntity<String> forbidden = restTemplate.exchange(
+				"/api/follow-requests/" + requestId + "/approve", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(follower.accessToken())), String.class);
+		assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+		ResponseEntity<FollowRequestResponse[]> pending = restTemplate.exchange(
+				"/api/follow-requests", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(followee.accessToken())), FollowRequestResponse[].class);
+		assertThat(pending.getBody()).hasSize(1);
+		assertThat(pending.getBody()[0].followerUsername()).isEqualTo("priv_follower");
+
+		ResponseEntity<FollowResponse> approveResponse = restTemplate.exchange(
+				"/api/follow-requests/" + requestId + "/approve", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(followee.accessToken())), FollowResponse.class);
+		assertThat(approveResponse.getBody().status()).isEqualTo(FollowStatus.ACCEPTED);
+	}
+
+	@Test
+	void followersAndFollowingListsAreVisibleToAnyoneForAPublicAccount() {
+		AuthResponse userA = register("list_user_a", "list_user_a@example.com");
+		AuthResponse userB = register("list_user_b", "list_user_b@example.com");
+		AuthResponse stranger = register("list_stranger", "list_stranger@example.com");
+
+		restTemplate.exchange("/api/users/" + userA.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(userB.accessToken())), FollowResponse.class);
+
+		ResponseEntity<UserSummaryResponse[]> followers = restTemplate.exchange(
+				"/api/users/" + userA.userId() + "/followers", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(stranger.accessToken())), UserSummaryResponse[].class);
+		assertThat(followers.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(followers.getBody()).extracting(UserSummaryResponse::username).containsExactly("list_user_b");
+
+		ResponseEntity<UserSummaryResponse[]> following = restTemplate.exchange(
+				"/api/users/" + userB.userId() + "/following", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(stranger.accessToken())), UserSummaryResponse[].class);
+		assertThat(following.getBody()).extracting(UserSummaryResponse::username).containsExactly("list_user_a");
+
+		ResponseEntity<UserSummaryResponse[]> searchResults = restTemplate.exchange(
+				"/api/users/search?q=list_user_a", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(stranger.accessToken())), UserSummaryResponse[].class);
+		assertThat(searchResults.getBody()).extracting(UserSummaryResponse::username).contains("list_user_a");
+	}
+
+	@Test
+	void followersListIsHiddenForAPrivateAccountExceptTheOwner() {
+		AuthResponse owner = register("private_owner", "private_owner@example.com");
+		AuthResponse stranger = register("private_stranger", "private_stranger@example.com");
+
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
+				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())),
+				UserResponse.class);
+
+		ResponseEntity<String> forbidden = restTemplate.exchange(
+				"/api/users/" + owner.userId() + "/followers", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(stranger.accessToken())), String.class);
+		assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+		ResponseEntity<UserSummaryResponse[]> ownView = restTemplate.exchange(
+				"/api/users/" + owner.userId() + "/followers", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(owner.accessToken())), UserSummaryResponse[].class);
+		assertThat(ownView.getStatusCode()).isEqualTo(HttpStatus.OK);
+	}
+
+}

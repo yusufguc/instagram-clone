@@ -3,6 +3,8 @@ package com.instaklon;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.LoginRequest;
 import com.instaklon.user.dto.RegisterRequest;
+import com.instaklon.user.dto.UserResponse;
+import com.instaklon.user.dto.UserSummaryResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -70,6 +72,39 @@ class AuthIntegrationTest {
 		ResponseEntity<String> profileResponse = restTemplate.exchange(
 				"/api/users/" + userId, HttpMethod.GET, new HttpEntity<>(headers), String.class);
 		assertThat(profileResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+	}
+
+	@Test
+	void onlyTheOwnerSeesTheirOwnEmail() {
+		AuthResponse me = registerAndGetTokens("email_owner", "email_owner@example.com");
+		AuthResponse stranger = registerAndGetTokens("email_stranger", "email_stranger@example.com");
+
+		ResponseEntity<UserResponse> meResponse = restTemplate.exchange(
+				"/api/users/me", HttpMethod.GET, new HttpEntity<>(authHeaders(me.accessToken())), UserResponse.class);
+		assertThat(meResponse.getBody().email()).isEqualTo("email_owner@example.com");
+
+		ResponseEntity<String> strangerViewRaw = restTemplate.exchange(
+				"/api/users/" + me.userId(), HttpMethod.GET,
+				new HttpEntity<>(authHeaders(stranger.accessToken())), String.class);
+		assertThat(strangerViewRaw.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(strangerViewRaw.getBody()).doesNotContain("email_owner@example.com");
+
+		ResponseEntity<UserSummaryResponse> strangerView = restTemplate.exchange(
+				"/api/users/" + me.userId(), HttpMethod.GET,
+				new HttpEntity<>(authHeaders(stranger.accessToken())), UserSummaryResponse.class);
+		assertThat(strangerView.getBody().username()).isEqualTo("email_owner");
+	}
+
+	private AuthResponse registerAndGetTokens(String username, String email) {
+		return restTemplate.postForEntity(
+				"/api/auth/register", new RegisterRequest(username, email, "password123"), AuthResponse.class)
+				.getBody();
+	}
+
+	private HttpHeaders authHeaders(String accessToken) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(accessToken);
+		return headers;
 	}
 
 }
