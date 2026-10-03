@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "Starting Postgres and Kafka..."
+echo "Starting Postgres, Kafka, and Garage..."
 docker compose up -d
 
 echo "Waiting for Postgres to accept connections..."
@@ -10,5 +10,7 @@ until docker compose exec -T postgres pg_isready -U instaklon -d instaklon >/dev
   sleep 1
 done
 
-echo "Postgres is ready on localhost:5433, Kafka on localhost:9092"
+./scripts/setup-garage.sh
+
+echo "Postgres on localhost:5433, Kafka on localhost:9092, Garage (S3) on localhost:3900"
 echo "Next: ./mvnw spring-boot:run to start the API, or ./scripts/seed.sh for fake data"

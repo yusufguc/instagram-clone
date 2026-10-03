@@ -28,5 +28,18 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
 
+  garage:
+    image: dxflrs/garage:v1.0.1
+    container_name: instaklon-garage
+    ports:
+      - "3900:3900" # S3 API
+      - "3903:3903" # admin API
+    volumes:
+      - ./docker/garage/garage.toml:/etc/garage.toml
+      - instaklon_garage_meta:/var/lib/garage/meta
+      - instaklon_garage_data:/var/lib/garage/data
+
 volumes:
   instaklon_pg_data:
+  instaklon_garage_meta:
+  instaklon_garage_data:

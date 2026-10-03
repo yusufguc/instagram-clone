@@ -1,0 +1,2 @@
+ALTER TABLE posts ADD COLUMN media_key VARCHAR(255);
+ALTER TABLE posts ADD COLUMN thumbnail_key VARCHAR(255);

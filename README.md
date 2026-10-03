@@ -10,7 +10,7 @@ TypeScript) is added last, after the backend and DevOps layers are done.
 - User: sign-up/login, JWT + refresh token, profile, follow/follower relation
 - Post: photo/caption sharing, feed, hashtags
 - Moderation: automatic NSFW/nude content check before publishing (async)
-- Media: MinIO (S3-compatible) — original + thumbnail, pre-signed URL
+- Media: Garage (S3-compatible) — original + thumbnail, pre-signed URL
 - Engagement: likes, comments, trending/discover via Redis sorted set
 - Notification: async notifications via Kafka (follow, like, comment)
 - Infra: PostgreSQL, Redis, Flyway, OpenAPI, Testcontainers
@@ -71,10 +71,11 @@ decision moves them to `PUBLISHED` or `REJECTED`.
 - [ADR-0002: PostgreSQL as primary database](docs/adr/0002-postgresql-as-primary-database.md)
 - [ADR-0003: Async moderation pipeline via Kafka](docs/adr/0003-async-moderation-via-kafka.md)
 - [ADR-0004: Self-hosted open-source NSFW model](docs/adr/0004-self-hosted-nsfw-model.md)
+- [ADR-0005: Garage instead of MinIO for object storage](docs/adr/0005-garage-instead-of-minio.md)
 
 ## Tech Stack
 
-- Backend: Spring Boot, PostgreSQL, Redis, Kafka, MinIO, Flyway, OpenAPI
+- Backend: Spring Boot, PostgreSQL, Redis, Kafka, Garage (S3-compatible), Flyway, OpenAPI
 - Test: Testcontainers, k6 (load testing)
 - Frontend: React, TypeScript, Vite (added last)
 - DevOps: Docker, Kubernetes, Terraform, Ansible, CI/CD, Monitoring
@@ -89,7 +90,7 @@ local tracking only).
 ### Infrastructure
 
 ```
-docker compose up -d          # Postgres (5433) + Kafka (9092)
+./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Garage (3900), bucket/key bootstrapped
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
@@ -117,8 +118,8 @@ curl -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json
   -d '{"username":"yusufguc","email":"yusuf@example.com","password":"changeme123"}'
 # -> { "accessToken": "...", "refreshToken": "...", "userId": 1, "username": "yusufguc" }
 
-curl -X POST localhost:8080/api/posts -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer <accessToken>' -d '{"caption":"ilk post"}'   # returns status: PENDING
+curl -X POST localhost:8080/api/posts -H 'Authorization: Bearer <accessToken>' \
+  -F 'caption=ilk post' -F 'image=@photo.jpg;type=image/jpeg'   # returns status: PENDING, imageUrl, thumbnailUrl
 curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a moment later: status: PUBLISHED
 
 curl -X POST localhost:8080/api/auth/refresh -H 'Content-Type: application/json' \
@@ -145,6 +146,7 @@ curl localhost:8080/api/users/2/following -H 'Authorization: Bearer <accessToken
 |-----------------------|------|---------|
 | PostgreSQL            | 5433 | running |
 | Kafka                 | 9092 | running |
+| Garage (S3 API)       | 3900 | running |
+| Garage (admin API)    | 3903 | running |
 | Spring Boot API       | 8080 | `./mvnw spring-boot:run` |
 | Redis                 | 6379 | planned |
-| MinIO API / Console   | 9000 / 9001 | planned |

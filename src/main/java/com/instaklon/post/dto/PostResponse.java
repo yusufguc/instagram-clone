@@ -4,5 +4,6 @@ import com.instaklon.post.PostStatus;
 
 import java.time.Instant;
 
-public record PostResponse(Long id, Long userId, String caption, PostStatus status, Instant createdAt) {
+public record PostResponse(Long id, Long userId, String caption, PostStatus status, String imageUrl,
+		String thumbnailUrl, Instant createdAt) {
 }

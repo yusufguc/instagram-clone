@@ -43,3 +43,8 @@ double-apply a moderation result). The `Post` entity needs an explicit
 status state machine (`PENDING → PUBLISHED | FLAGGED | REJECTED`), and
 `FLAGGED` posts need an admin review queue (see user story 10-11 in the
 README) rather than an automatic outcome.
+
+> Note (2026-10-03): "MinIO" above reflects this ADR's original context.
+> The object store was later switched to Garage — see
+> [ADR-0005](0005-garage-instead-of-minio.md) — the pipeline design here is
+> unaffected, only the specific S3-compatible backend changed.

@@ -14,3 +14,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0002](0002-postgresql-as-primary-database.md) | PostgreSQL as primary database |
 | [0003](0003-async-moderation-via-kafka.md) | Async moderation pipeline via Kafka |
 | [0004](0004-self-hosted-nsfw-model.md) | Self-hosted open-source NSFW model |
+| [0005](0005-garage-instead-of-minio.md) | Garage instead of MinIO for object storage |

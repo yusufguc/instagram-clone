@@ -40,6 +40,12 @@ public class Post {
 	@Column(nullable = false, length = 20)
 	private PostStatus status;
 
+	@Column(name = "media_key")
+	private String mediaKey;
+
+	@Column(name = "thumbnail_key")
+	private String thumbnailKey;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
