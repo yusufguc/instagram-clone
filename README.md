@@ -90,7 +90,7 @@ local tracking only).
 ### Infrastructure
 
 ```
-./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Garage (3900), bucket/key bootstrapped
+./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6379) + Garage (3900), bucket/key bootstrapped
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
@@ -138,6 +138,15 @@ curl localhost:8080/api/users/2 -H 'Authorization: Bearer <accessToken>'        
 curl localhost:8080/api/users/search?q=yusuf -H 'Authorization: Bearer <accessToken>'
 curl localhost:8080/api/users/2/followers -H 'Authorization: Bearer <accessToken>'  # 403 if user 2 is private and you're not them
 curl localhost:8080/api/users/2/following -H 'Authorization: Bearer <accessToken>'
+
+curl -X POST localhost:8080/api/posts/1/like -H 'Authorization: Bearer <accessToken>'      # {"liked":true,"likeCount":1}
+curl -X DELETE localhost:8080/api/posts/1/like -H 'Authorization: Bearer <accessToken>'     # unlike
+curl -X POST localhost:8080/api/posts/1/comments -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <accessToken>' -d '{"body":"nice!"}'
+curl localhost:8080/api/posts/1/comments -H 'Authorization: Bearer <accessToken>'
+
+curl localhost:8080/api/feed -H 'Authorization: Bearer <accessToken>'       # chronological, people you follow
+curl localhost:8080/api/discover -H 'Authorization: Bearer <accessToken>'   # trending, via Redis sorted set
 ```
 
 ### Ports
@@ -148,5 +157,5 @@ curl localhost:8080/api/users/2/following -H 'Authorization: Bearer <accessToken
 | Kafka                 | 9092 | running |
 | Garage (S3 API)       | 3900 | running |
 | Garage (admin API)    | 3903 | running |
+| Redis                 | 6379 | running |
 | Spring Boot API       | 8080 | `./mvnw spring-boot:run` |
-| Redis                 | 6379 | planned |

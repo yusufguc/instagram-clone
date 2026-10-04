@@ -62,7 +62,7 @@ public class PostService {
 		}
 	}
 
-	private PostResponse toResponse(Post post) {
+	public PostResponse toResponse(Post post) {
 		String imageUrl = post.getMediaKey() != null ? mediaService.presignedUrl(post.getMediaKey()) : null;
 		String thumbnailUrl = post.getThumbnailKey() != null ? mediaService.presignedUrl(post.getThumbnailKey()) : null;
 		return new PostResponse(post.getId(), post.getUserId(), post.getCaption(), post.getStatus(),

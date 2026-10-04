@@ -28,6 +28,12 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
 
+  redis:
+    image: redis:7-alpine
+    container_name: instaklon-redis
+    ports:
+      - "6379:6379"
+
   garage:
     image: dxflrs/garage:v1.0.1
     container_name: instaklon-garage
