@@ -1,5 +1,8 @@
 package com.instaklon.moderation;
 
+import com.instaklon.notification.NotificationPublisher;
+import com.instaklon.notification.NotificationType;
+import com.instaklon.notification.event.NotificationEvent;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
@@ -13,10 +16,13 @@ public class PostModerationConsumer {
 
 	private final PostRepository postRepository;
 	private final NsfwChecker nsfwChecker;
+	private final NotificationPublisher notificationPublisher;
 
-	public PostModerationConsumer(PostRepository postRepository, NsfwChecker nsfwChecker) {
+	public PostModerationConsumer(PostRepository postRepository, NsfwChecker nsfwChecker,
+			NotificationPublisher notificationPublisher) {
 		this.postRepository = postRepository;
 		this.nsfwChecker = nsfwChecker;
+		this.notificationPublisher = notificationPublisher;
 	}
 
 	@KafkaListener(topics = PostService.POST_UPLOADED_TOPIC)
@@ -33,6 +39,13 @@ public class PostModerationConsumer {
 		});
 
 		postRepository.save(post);
+
+		// User story 7: only a hard rejection notifies the author — PUBLISHED
+		// is the expected/silent outcome, and FLAGGED awaits admin review first.
+		if (verdict == NsfwVerdict.REJECTED) {
+			notificationPublisher.publish(
+					new NotificationEvent(NotificationType.POST_REJECTED, post.getUserId(), null, post.getId()));
+		}
 	}
 
 }

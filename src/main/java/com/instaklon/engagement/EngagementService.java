@@ -5,6 +5,9 @@ import com.instaklon.common.ConflictException;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.engagement.dto.CommentResponse;
 import com.instaklon.engagement.dto.LikeResponse;
+import com.instaklon.notification.NotificationPublisher;
+import com.instaklon.notification.NotificationType;
+import com.instaklon.notification.event.NotificationEvent;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -20,13 +23,16 @@ public class EngagementService {
 	private final CommentRepository commentRepository;
 	private final PostRepository postRepository;
 	private final TrendingService trendingService;
+	private final NotificationPublisher notificationPublisher;
 
 	public EngagementService(LikeRepository likeRepository, CommentRepository commentRepository,
-			PostRepository postRepository, TrendingService trendingService) {
+			PostRepository postRepository, TrendingService trendingService,
+			NotificationPublisher notificationPublisher) {
 		this.likeRepository = likeRepository;
 		this.commentRepository = commentRepository;
 		this.postRepository = postRepository;
 		this.trendingService = trendingService;
+		this.notificationPublisher = notificationPublisher;
 	}
 
 	@Transactional
@@ -39,6 +45,11 @@ public class EngagementService {
 
 		likeRepository.save(Like.builder().postId(post.getId()).userId(userId).build());
 		trendingService.incrementScore(postId);
+
+		if (!post.getUserId().equals(userId)) {
+			notificationPublisher.publish(
+					new NotificationEvent(NotificationType.LIKE, post.getUserId(), userId, postId));
+		}
 
 		return new LikeResponse(true, likeRepository.countByPostId(postId));
 	}
@@ -55,10 +66,17 @@ public class EngagementService {
 	}
 
 	public CommentResponse addComment(Long postId, Long userId, String body) {
-		requirePublishedPost(postId);
+		Post post = requirePublishedPost(postId);
 
 		Comment comment = Comment.builder().postId(postId).userId(userId).body(body).build();
-		return toResponse(commentRepository.save(comment));
+		CommentResponse response = toResponse(commentRepository.save(comment));
+
+		if (!post.getUserId().equals(userId)) {
+			notificationPublisher.publish(
+					new NotificationEvent(NotificationType.COMMENT, post.getUserId(), userId, postId));
+		}
+
+		return response;
 	}
 
 	public List<CommentResponse> getComments(Long postId) {

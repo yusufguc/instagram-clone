@@ -5,6 +5,9 @@ import com.instaklon.common.ForbiddenException;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.follow.dto.FollowRequestResponse;
 import com.instaklon.follow.dto.FollowResponse;
+import com.instaklon.notification.NotificationPublisher;
+import com.instaklon.notification.NotificationType;
+import com.instaklon.notification.event.NotificationEvent;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
 import com.instaklon.user.dto.UserSummaryResponse;
@@ -17,10 +20,13 @@ public class FollowService {
 
 	private final FollowRepository followRepository;
 	private final UserRepository userRepository;
+	private final NotificationPublisher notificationPublisher;
 
-	public FollowService(FollowRepository followRepository, UserRepository userRepository) {
+	public FollowService(FollowRepository followRepository, UserRepository userRepository,
+			NotificationPublisher notificationPublisher) {
 		this.followRepository = followRepository;
 		this.userRepository = userRepository;
+		this.notificationPublisher = notificationPublisher;
 	}
 
 	public FollowResponse follow(Long followerId, Long followeeId) {
@@ -35,12 +41,17 @@ public class FollowService {
 			throw new ConflictException("already following or requested: " + followeeId);
 		});
 
+		boolean autoAccepted = !followee.isPrivateAccount();
 		Follow follow = Follow.builder()
 				.followerId(followerId)
 				.followeeId(followeeId)
-				.status(followee.isPrivateAccount() ? FollowStatus.PENDING : FollowStatus.ACCEPTED)
+				.status(autoAccepted ? FollowStatus.ACCEPTED : FollowStatus.PENDING)
 				.build();
 		Follow saved = followRepository.save(follow);
+
+		if (autoAccepted) {
+			notificationPublisher.publish(new NotificationEvent(NotificationType.FOLLOW, followeeId, followerId, null));
+		}
 
 		return toResponse(saved);
 	}
@@ -92,7 +103,12 @@ public class FollowService {
 	public FollowResponse approve(Long requestId, Long actingUserId) {
 		Follow follow = getOwnedPendingRequest(requestId, actingUserId);
 		follow.setStatus(FollowStatus.ACCEPTED);
-		return toResponse(followRepository.save(follow));
+		Follow saved = followRepository.save(follow);
+
+		notificationPublisher.publish(
+				new NotificationEvent(NotificationType.FOLLOW, follow.getFolloweeId(), follow.getFollowerId(), null));
+
+		return toResponse(saved);
 	}
 
 	public void reject(Long requestId, Long actingUserId) {

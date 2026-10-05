@@ -12,7 +12,7 @@ TypeScript) is added last, after the backend and DevOps layers are done.
 - Moderation: automatic NSFW/nude content check before publishing (async)
 - Media: Garage (S3-compatible) — original + thumbnail, pre-signed URL
 - Engagement: likes, comments, trending/discover via Redis sorted set
-- Notification: async notifications via Kafka (follow, like, comment)
+- Notification: async notifications via Kafka (follow, like, comment, post rejected)
 - Infra: PostgreSQL, Redis, Flyway, OpenAPI, Testcontainers
 
 Load target: ~12 rps average, ~100-200 rps peak (to be proven with k6).
@@ -147,6 +147,9 @@ curl localhost:8080/api/posts/1/comments -H 'Authorization: Bearer <accessToken>
 
 curl localhost:8080/api/feed -H 'Authorization: Bearer <accessToken>'       # chronological, people you follow
 curl localhost:8080/api/discover -H 'Authorization: Bearer <accessToken>'   # trending, via Redis sorted set
+
+curl localhost:8080/api/notifications -H 'Authorization: Bearer <accessToken>'   # FOLLOW/LIKE/COMMENT/POST_REJECTED
+curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <accessToken>'
 ```
 
 ### Ports
