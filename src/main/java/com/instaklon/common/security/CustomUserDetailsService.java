@@ -1,7 +1,5 @@
 package com.instaklon.common.security;
 
-import com.instaklon.user.User;
-import com.instaklon.user.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -10,17 +8,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-	private final UserRepository userRepository;
+	private final CachedUserLookup cachedUserLookup;
 
-	public CustomUserDetailsService(UserRepository userRepository) {
-		this.userRepository = userRepository;
+	public CustomUserDetailsService(CachedUserLookup cachedUserLookup) {
+		this.cachedUserLookup = cachedUserLookup;
 	}
 
 	@Override
 	public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-		User user = userRepository.findByEmail(email)
-				.orElseThrow(() -> new UsernameNotFoundException("user not found: " + email));
-		return new UserPrincipal(user);
+		return new UserPrincipal(cachedUserLookup.findByEmail(email));
 	}
 
 }
