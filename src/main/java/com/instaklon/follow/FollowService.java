@@ -14,6 +14,8 @@ import com.instaklon.user.dto.UserSummaryResponse;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class FollowService {
@@ -57,10 +59,12 @@ public class FollowService {
 	}
 
 	public List<FollowRequestResponse> getPendingRequests(Long followeeId) {
-		return followRepository.findByFolloweeIdAndStatus(followeeId, FollowStatus.PENDING).stream()
+		List<Follow> pending = followRepository.findByFolloweeIdAndStatus(followeeId, FollowStatus.PENDING);
+		Map<Long, User> followersById = usersById(pending.stream().map(Follow::getFollowerId).toList());
+
+		return pending.stream()
 				.map(follow -> {
-					User follower = userRepository.findById(follow.getFollowerId())
-							.orElseThrow(() -> new NotFoundException("user not found: " + follow.getFollowerId()));
+					User follower = followersById.get(follow.getFollowerId());
 					return new FollowRequestResponse(follow.getId(), follower.getId(), follower.getUsername(),
 							follow.getCreatedAt());
 				})
@@ -69,16 +73,14 @@ public class FollowService {
 
 	public List<UserSummaryResponse> getFollowers(Long targetUserId, Long requesterId) {
 		assertListVisible(targetUserId, requesterId);
-		return followRepository.findByFolloweeIdAndStatus(targetUserId, FollowStatus.ACCEPTED).stream()
-				.map(follow -> toSummary(follow.getFollowerId()))
-				.toList();
+		List<Follow> follows = followRepository.findByFolloweeIdAndStatus(targetUserId, FollowStatus.ACCEPTED);
+		return toSummaries(follows.stream().map(Follow::getFollowerId).toList());
 	}
 
 	public List<UserSummaryResponse> getFollowing(Long targetUserId, Long requesterId) {
 		assertListVisible(targetUserId, requesterId);
-		return followRepository.findByFollowerIdAndStatus(targetUserId, FollowStatus.ACCEPTED).stream()
-				.map(follow -> toSummary(follow.getFolloweeId()))
-				.toList();
+		List<Follow> follows = followRepository.findByFollowerIdAndStatus(targetUserId, FollowStatus.ACCEPTED);
+		return toSummaries(follows.stream().map(Follow::getFolloweeId).toList());
 	}
 
 	// Follower/following lists of a private account are visible only to the
@@ -94,10 +96,18 @@ public class FollowService {
 		}
 	}
 
-	private UserSummaryResponse toSummary(Long userId) {
-		User user = userRepository.findById(userId)
-				.orElseThrow(() -> new NotFoundException("user not found: " + userId));
-		return new UserSummaryResponse(user.getId(), user.getUsername(), user.isPrivateAccount(), user.getCreatedAt());
+	private Map<Long, User> usersById(List<Long> userIds) {
+		return userRepository.findAllById(userIds.stream().distinct().toList()).stream()
+				.collect(Collectors.toMap(User::getId, user -> user));
+	}
+
+	private List<UserSummaryResponse> toSummaries(List<Long> userIds) {
+		Map<Long, User> usersById = usersById(userIds);
+		return userIds.stream()
+				.map(usersById::get)
+				.map(user -> new UserSummaryResponse(user.getId(), user.getUsername(), user.isPrivateAccount(),
+						user.getCreatedAt()))
+				.toList();
 	}
 
 	public FollowResponse approve(Long requestId, Long actingUserId) {

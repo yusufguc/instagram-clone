@@ -8,6 +8,8 @@ import com.instaklon.user.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class NotificationService {
@@ -21,8 +23,18 @@ public class NotificationService {
 	}
 
 	public List<NotificationResponse> getNotifications(Long userId) {
-		return notificationRepository.findByRecipientUserIdOrderByCreatedAtDesc(userId).stream()
-				.map(this::toResponse)
+		List<Notification> notifications = notificationRepository.findByRecipientUserIdOrderByCreatedAtDesc(userId);
+
+		List<Long> actorIds = notifications.stream()
+				.map(Notification::getActorUserId)
+				.filter(id -> id != null)
+				.distinct()
+				.toList();
+		Map<Long, String> usernamesByActorId = userRepository.findAllById(actorIds).stream()
+				.collect(Collectors.toMap(User::getId, User::getUsername));
+
+		return notifications.stream()
+				.map(notification -> toResponse(notification, usernamesByActorId.get(notification.getActorUserId())))
 				.toList();
 	}
 
@@ -36,13 +48,7 @@ public class NotificationService {
 		notificationRepository.save(notification);
 	}
 
-	private NotificationResponse toResponse(Notification notification) {
-		String actorUsername = null;
-		if (notification.getActorUserId() != null) {
-			actorUsername = userRepository.findById(notification.getActorUserId())
-					.map(User::getUsername)
-					.orElse(null);
-		}
+	private NotificationResponse toResponse(Notification notification, String actorUsername) {
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getActorUserId(),
 				actorUsername, notification.getPostId(), notification.isRead(), notification.getCreatedAt());
 	}
