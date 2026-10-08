@@ -2,6 +2,7 @@ package com.instaklon.media;
 
 import com.instaklon.common.BadRequestException;
 import io.minio.BucketExistsArgs;
+import io.minio.GetObjectArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
@@ -77,6 +78,15 @@ public class MediaService {
 		}
 		catch (Exception e) {
 			throw new IllegalStateException("unable to generate presigned URL for: " + key, e);
+		}
+	}
+
+	public byte[] download(String key) {
+		try (InputStream stream = minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(key).build())) {
+			return stream.readAllBytes();
+		}
+		catch (Exception e) {
+			throw new IllegalStateException("unable to download media: " + key, e);
 		}
 	}
 

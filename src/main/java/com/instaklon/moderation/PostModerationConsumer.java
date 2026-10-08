@@ -1,5 +1,6 @@
 package com.instaklon.moderation;
 
+import com.instaklon.media.MediaService;
 import com.instaklon.notification.NotificationPublisher;
 import com.instaklon.notification.NotificationType;
 import com.instaklon.notification.event.NotificationEvent;
@@ -17,12 +18,14 @@ public class PostModerationConsumer {
 	private final PostRepository postRepository;
 	private final NsfwChecker nsfwChecker;
 	private final NotificationPublisher notificationPublisher;
+	private final MediaService mediaService;
 
 	public PostModerationConsumer(PostRepository postRepository, NsfwChecker nsfwChecker,
-			NotificationPublisher notificationPublisher) {
+			NotificationPublisher notificationPublisher, MediaService mediaService) {
 		this.postRepository = postRepository;
 		this.nsfwChecker = nsfwChecker;
 		this.notificationPublisher = notificationPublisher;
+		this.mediaService = mediaService;
 	}
 
 	@KafkaListener(topics = PostService.POST_UPLOADED_TOPIC)
@@ -30,7 +33,7 @@ public class PostModerationConsumer {
 		Post post = postRepository.findById(event.postId())
 				.orElseThrow(() -> new IllegalStateException("post not found: " + event.postId()));
 
-		NsfwVerdict verdict = nsfwChecker.check(post.getId());
+		NsfwVerdict verdict = nsfwChecker.check(mediaService.download(post.getMediaKey()));
 
 		post.setStatus(switch (verdict) {
 			case SAFE -> PostStatus.PUBLISHED;

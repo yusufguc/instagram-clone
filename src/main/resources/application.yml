@@ -46,3 +46,11 @@ media:
   bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
   access-key: ${INSTAKLON_MEDIA_ACCESS_KEY:GKe81be038c656c93a3a01f83e}
   secret-key: ${INSTAKLON_MEDIA_SECRET_KEY:c3e8ccd20011251f5a73dcbe838af65043dd2c3c2497817c25859ba0aaa0e4fe}
+
+moderation:
+  nsfw:
+    url: ${INSTAKLON_NSFW_MODEL_URL:http://localhost:8001}
+    # unsafe_score >= flagged -> FLAGGED (admin review), >= rejected -> REJECTED.
+    # Starting values, not tuned against real data.
+    flagged-threshold: ${INSTAKLON_NSFW_FLAGGED_THRESHOLD:0.4}
+    rejected-threshold: ${INSTAKLON_NSFW_REJECTED_THRESHOLD:0.7}
