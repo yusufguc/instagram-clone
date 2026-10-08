@@ -36,6 +36,10 @@ bin/
 ### Go ###
 tools/seeder/seeder
 
+### Python ###
+__pycache__/
+*.pyc
+
 ### Local backups ###
 backups/
 
