@@ -4,11 +4,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Always returns SAFE, without looking at the image. Active unless the
- * "nsfw-model" profile selects RealNsfwChecker.
+ * Always returns SAFE, without looking at the image. Only active under the
+ * "test" profile so integration tests run without the nsfw-model service.
  */
 @Component
-@Profile("!nsfw-model")
+@Profile("test")
 public class StubNsfwChecker implements NsfwChecker {
 
 	@Override

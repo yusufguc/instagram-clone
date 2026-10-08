@@ -105,7 +105,7 @@ collide with the application's Flyway-managed schema in the main
 
 ```
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw spring-boot:run   # start the API on :8080
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
@@ -161,5 +161,5 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 | Garage (S3 API)       | 3900 | running |
 | Garage (admin API)    | 3903 | running |
 | Redis                 | 6379 | running |
-| NSFW model (FastAPI)  | 8001 | running (not yet called by the API) |
+| NSFW model (FastAPI)  | 8001 | running (called by the moderation worker) |
 | Spring Boot API       | 8080 | `./mvnw spring-boot:run` |

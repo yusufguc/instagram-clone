@@ -20,7 +20,7 @@ import java.time.Duration;
  * published unchecked.
  */
 @Component
-@Profile("nsfw-model")
+@Profile("!test")
 public class RealNsfwChecker implements NsfwChecker {
 
 	private record ClassifyResponse(@JsonProperty("unsafe_score") double unsafeScore) {
