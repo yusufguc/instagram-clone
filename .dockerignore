@@ -1,0 +1,15 @@
+.git
+.gitignore
+.idea
+.vscode
+target
+backups
+k6
+docs
+services
+tools
+scripts
+plan.md
+*.md
+.env
+.env.*
