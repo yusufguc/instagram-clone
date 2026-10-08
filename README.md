@@ -90,7 +90,7 @@ local tracking only).
 ### Infrastructure
 
 ```
-./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6379) + Garage (3900), bucket/key bootstrapped
+./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6379) + Garage (3900) + NSFW model (8001), bucket/key bootstrapped
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
@@ -161,4 +161,5 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 | Garage (S3 API)       | 3900 | running |
 | Garage (admin API)    | 3903 | running |
 | Redis                 | 6379 | running |
+| NSFW model (FastAPI)  | 8001 | running (not yet called by the API) |
 | Spring Boot API       | 8080 | `./mvnw spring-boot:run` |

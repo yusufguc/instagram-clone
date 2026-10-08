@@ -45,6 +45,12 @@ services:
       - instaklon_garage_meta:/var/lib/garage/meta
       - instaklon_garage_data:/var/lib/garage/data
 
+  nsfw-model:
+    build: ./services/nsfw-model
+    container_name: instaklon-nsfw-model
+    ports:
+      - "8001:8001"
+
 volumes:
   instaklon_pg_data:
   instaklon_garage_meta:
