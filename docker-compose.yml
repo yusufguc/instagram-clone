@@ -20,10 +20,12 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # PLAINTEXT (localhost:9092) is for clients on the host; INTERNAL
+      # (kafka:29092) is for other containers, where "localhost" is themselves.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
@@ -50,6 +52,31 @@ services:
     container_name: instaklon-nsfw-model
     ports:
       - "8001:8001"
+
+  # Opt-in so a plain `docker compose up` keeps working next to
+  # `./mvnw spring-boot:run` (both want :8080). Start with scripts/setup.sh
+  # --with-app: Garage's bucket/key must be bootstrapped before the API boots.
+  app:
+    profiles: ["app"]
+    build: .
+    container_name: instaklon-app
+    restart: on-failure
+    depends_on:
+      - postgres
+      - kafka
+      - redis
+      - garage
+      - nsfw-model
+    ports:
+      - "8080:8080"
+    environment:
+      INSTAKLON_DB_HOST: postgres
+      INSTAKLON_DB_PORT: 5432
+      INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INSTAKLON_REDIS_HOST: redis
+      INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
+      INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
+      INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
 
 volumes:
   instaklon_pg_data:

@@ -94,6 +94,7 @@ local tracking only).
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
+./scripts/setup.sh --with-app  # same, plus the API itself in a container (http://localhost:8080)
 ```
 
 `seed.sh` wraps the Go CLI in `tools/seeder`, which talks to its own
@@ -162,4 +163,4 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 | Garage (admin API)    | 3903 | running |
 | Redis                 | 6379 | running |
 | NSFW model (FastAPI)  | 8001 | running (called by the moderation worker) |
-| Spring Boot API       | 8080 | `./mvnw spring-boot:run` |
+| Spring Boot API       | 8080 | `./mvnw spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
