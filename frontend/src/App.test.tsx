@@ -1,11 +1,222 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { AuthProvider } from './auth/AuthProvider'
+import { getAccessToken, setAccessToken } from './auth/session'
+import { authBody, json, mockApi, user } from './test/mockApi'
 
-describe('App', () => {
-  it('renders the app name in the header', () => {
-    render(<App />)
+afterEach(() => {
+  setAccessToken(null)
+  vi.unstubAllGlobals()
+})
 
+function renderApp(path = '/', { strict = false } = {}) {
+  const tree = (
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </MemoryRouter>
+  )
+  return render(strict ? <StrictMode>{tree}</StrictMode> : tree)
+}
+
+const loggedOut = { 'POST /api/auth/refresh': () => json(401, { error: 'invalid credentials' }) }
+const loggedIn = {
+  'POST /api/auth/refresh': () => json(200, authBody('tok')),
+  'GET /api/users/me': () => json(200, user),
+}
+
+async function fillAndSubmitLogin(email = 'alice@example.com', password = 'password123') {
+  const person = userEvent.setup()
+  await person.type(await screen.findByLabelText('E-posta'), email)
+  await person.type(screen.getByLabelText('Şifre'), password)
+  await person.click(screen.getByRole('button', { name: 'Giriş yap' }))
+}
+
+describe('session', () => {
+  it('sends a visitor without a session to the login page', async () => {
+    mockApi(loggedOut)
+    renderApp('/')
+
+    expect(await screen.findByRole('heading', { name: 'Giriş yap' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'InstaKlon' })).toBeInTheDocument()
+  })
+
+  it('restores the session on load from the refresh cookie', async () => {
+    mockApi(loggedIn)
+    renderApp('/')
+
+    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+  })
+
+  it('refreshes only once even when React mounts the provider twice (StrictMode)', async () => {
+    const api = mockApi(loggedIn)
+    renderApp('/', { strict: true })
+
+    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+    expect(api.count('POST /api/auth/refresh')).toBe(1)
+  })
+
+  it('keeps a logged-in user away from the login page', async () => {
+    mockApi(loggedIn)
+    renderApp('/login')
+
+    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+  })
+
+  it('logs out: calls the API, drops the token and returns to login', async () => {
+    const api = mockApi({ ...loggedIn, 'POST /api/auth/logout': () => json(204) })
+    renderApp('/')
+    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış yap' }))
+
+    expect(await screen.findByRole('heading', { name: 'Giriş yap' })).toBeInTheDocument()
+    expect(api.count('POST /api/auth/logout')).toBe(1)
+    expect(getAccessToken()).toBeNull()
+  })
+
+  it('stays logged in and says so when the logout request cannot be sent', async () => {
+    mockApi({
+      ...loggedIn,
+      'POST /api/auth/logout': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    renderApp('/')
+    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış yap' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Çıkış yapılamadı')
+    expect(screen.getByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(getAccessToken()).toBe('tok')
+  })
+
+  it('stays logged in when the server refuses the logout', async () => {
+    mockApi({ ...loggedIn, 'POST /api/auth/logout': () => json(403) })
+    renderApp('/')
+    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış yap' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Çıkış yapılamadı')
+    expect(screen.getByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+  })
+})
+
+describe('login page', () => {
+  it('logs in and lands on the home page', async () => {
+    const api = mockApi({
+      ...loggedOut,
+      'POST /api/auth/login': () => json(200, authBody('tok')),
+      'GET /api/users/me': () => json(200, user),
+    })
+    renderApp('/login')
+
+    await fillAndSubmitLogin()
+
+    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await api.to('POST /api/auth/login')[0].request.json()).toEqual({
+      email: 'alice@example.com',
+      password: 'password123',
+    })
+    expect(getAccessToken()).toBe('tok')
+  })
+
+  it('shows a generic message for wrong credentials and stays on the page', async () => {
+    mockApi({ ...loggedOut, 'POST /api/auth/login': () => json(401, { error: 'invalid credentials' }) })
+    renderApp('/login')
+
+    await fillAndSubmitLogin()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('E-posta veya şifre hatalı.')
+    expect(screen.getByRole('heading', { name: 'Giriş yap' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Giriş yap' })).toBeEnabled()
+  })
+
+  it('says so when the server cannot be reached', async () => {
+    mockApi({
+      ...loggedOut,
+      'POST /api/auth/login': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    renderApp('/login')
+
+    await fillAndSubmitLogin()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı')
+  })
+
+  it('returns to the page the visitor was trying to open', async () => {
+    mockApi({
+      ...loggedOut,
+      'POST /api/auth/login': () => json(200, authBody('tok')),
+      'GET /api/users/me': () => json(200, user),
+    })
+    renderApp('/')
+
+    await fillAndSubmitLogin()
+
+    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+  })
+})
+
+describe('register page', () => {
+  async function fillAndSubmitRegister() {
+    const person = userEvent.setup()
+    await person.type(await screen.findByLabelText('Kullanıcı adı'), 'alice')
+    await person.type(screen.getByLabelText('E-posta'), 'alice@example.com')
+    await person.type(screen.getByLabelText('Şifre'), 'password123')
+    await person.click(screen.getByRole('button', { name: 'Kayıt ol' }))
+  }
+
+  it('creates the account and logs in', async () => {
+    const api = mockApi({
+      ...loggedOut,
+      'POST /api/auth/register': () => json(201, authBody('tok')),
+      'GET /api/users/me': () => json(200, user),
+    })
+    renderApp('/register')
+
+    await fillAndSubmitRegister()
+
+    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await api.to('POST /api/auth/register')[0].request.json()).toEqual({
+      username: 'alice',
+      email: 'alice@example.com',
+      password: 'password123',
+    })
+  })
+
+  it('explains a duplicate email', async () => {
+    mockApi({
+      ...loggedOut,
+      'POST /api/auth/register': () => json(409, { error: 'email already registered: alice@example.com' }),
+    })
+    renderApp('/register')
+
+    await fillAndSubmitRegister()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu e-posta zaten kayıtlı.')
+  })
+
+  it('shows the server\'s field errors next to the fields', async () => {
+    mockApi({
+      ...loggedOut,
+      'POST /api/auth/register': () => json(400, { username: "boyut '3' ile '50' arasında olmalı" }),
+    })
+    renderApp('/register')
+
+    await fillAndSubmitRegister()
+
+    const username = await screen.findByLabelText('Kullanıcı adı')
+    await waitFor(() => expect(username).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.getByText("boyut '3' ile '50' arasında olmalı")).toBeInTheDocument()
   })
 })
