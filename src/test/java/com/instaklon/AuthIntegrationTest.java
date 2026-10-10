@@ -133,6 +133,7 @@ class AuthIntegrationTest {
 		assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
 		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(FRONTEND_ORIGIN);
 		assertThat(response.getHeaders().getAccessControlAllowMethods()).contains(HttpMethod.POST);
+		assertThat(response.getHeaders().getAccessControlAllowCredentials()).isTrue();
 	}
 
 	@Test
@@ -155,6 +156,126 @@ class AuthIntegrationTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(FRONTEND_ORIGIN);
+	}
+
+	private static String refreshSetCookie(ResponseEntity<?> response) {
+		return response.getHeaders().get(HttpHeaders.SET_COOKIE).stream()
+				.filter(c -> c.startsWith("refresh_token="))
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("no refresh_token Set-Cookie header"));
+	}
+
+	// "refresh_token=<value>" as a browser would send it back.
+	private static String cookieToSend(ResponseEntity<?> response) {
+		String setCookie = refreshSetCookie(response);
+		return setCookie.substring(0, setCookie.indexOf(';'));
+	}
+
+	private ResponseEntity<String> registerRaw(String username) {
+		return restTemplate.postForEntity("/api/auth/register",
+				new RegisterRequest(username, username + "@example.com", "password123"), String.class);
+	}
+
+	private HttpEntity<Void> withCookie(String cookie, String origin) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.add(HttpHeaders.COOKIE, cookie);
+		if (origin != null) {
+			headers.set(HttpHeaders.ORIGIN, origin);
+		}
+		return new HttpEntity<>(headers);
+	}
+
+	@Test
+	void refreshTokenIsAnHttpOnlyCookieAndNeverInTheBody() {
+		ResponseEntity<String> response = registerRaw("cookieuser");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(response.getBody()).doesNotContain("refreshToken");
+		assertThat(refreshSetCookie(response))
+				.contains("HttpOnly")
+				.contains("SameSite=Strict")
+				.contains("Path=/api/auth")
+				.contains("Max-Age=604800")
+				.doesNotContain("Secure");
+	}
+
+	@Test
+	void refreshRotatesTheCookieAndTheOldOneStopsWorking() {
+		String firstCookie = cookieToSend(registerRaw("rotateuser"));
+
+		ResponseEntity<AuthResponse> refreshed = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(firstCookie, null), AuthResponse.class);
+		assertThat(refreshed.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(refreshed.getBody().accessToken()).isNotBlank();
+		String secondCookie = cookieToSend(refreshed);
+		assertThat(secondCookie).isNotEqualTo(firstCookie);
+
+		ResponseEntity<String> profile = restTemplate.exchange("/api/users/me", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(refreshed.getBody().accessToken())), String.class);
+		assertThat(profile.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+		ResponseEntity<String> reused = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(firstCookie, null), String.class);
+		assertThat(reused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(refreshSetCookie(reused)).contains("Max-Age=0");
+
+		ResponseEntity<String> current = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(secondCookie, null), String.class);
+		assertThat(current.getStatusCode()).isEqualTo(HttpStatus.OK);
+	}
+
+	@Test
+	void refreshWithoutACookieIsUnauthorized() {
+		ResponseEntity<String> response = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				HttpEntity.EMPTY, String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void logoutRevokesTheRefreshTokenAndClearsTheCookie() {
+		String cookie = cookieToSend(registerRaw("logoutuser"));
+
+		ResponseEntity<String> logout = restTemplate.exchange("/api/auth/logout", HttpMethod.POST,
+				withCookie(cookie, null), String.class);
+		assertThat(logout.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(refreshSetCookie(logout)).contains("Max-Age=0");
+
+		ResponseEntity<String> refreshed = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(cookie, null), String.class);
+		assertThat(refreshed.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+		ResponseEntity<String> logoutWithoutCookie = restTemplate.exchange("/api/auth/logout", HttpMethod.POST,
+				HttpEntity.EMPTY, String.class);
+		assertThat(logoutWithoutCookie.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+	}
+
+	// CSRF: a cross-site page can make the browser attach the cookie, so the
+	// server must refuse requests from origins it doesn't know, without
+	// consuming the token.
+	@Test
+	void refreshFromAnUnknownOriginIsRejectedAndLeavesTheTokenUsable() {
+		String cookie = cookieToSend(registerRaw("csrfuser"));
+
+		ResponseEntity<String> forged = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(cookie, "http://evil.example"), String.class);
+		assertThat(forged.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+		ResponseEntity<String> legitimate = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(cookie, null), String.class);
+		assertThat(legitimate.getStatusCode()).isEqualTo(HttpStatus.OK);
+	}
+
+	@Test
+	void refreshFromTheFrontendOriginAllowsCredentials() {
+		String cookie = cookieToSend(registerRaw("originuser"));
+
+		ResponseEntity<String> response = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(cookie, FRONTEND_ORIGIN), String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(FRONTEND_ORIGIN);
+		assertThat(response.getHeaders().getAccessControlAllowCredentials()).isTrue();
 	}
 
 }

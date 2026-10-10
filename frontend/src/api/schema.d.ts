@@ -408,14 +408,10 @@ export interface components {
             password?: string;
         };
         AuthResponse: {
-            accessToken?: string;
-            refreshToken?: string;
+            accessToken: string;
             /** Format: int64 */
-            userId?: number;
-            username?: string;
-        };
-        RefreshTokenRequest: {
-            refreshToken?: string;
+            userId: number;
+            username: string;
         };
         LoginRequest: {
             email?: string;
@@ -426,12 +422,12 @@ export interface components {
         };
         UserResponse: {
             /** Format: int64 */
-            id?: number;
-            username?: string;
-            email?: string;
-            privateAccount?: boolean;
+            id: number;
+            username: string;
+            email: string;
+            privateAccount: boolean;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
         };
         UserSummaryResponse: {
             /** Format: int64 */
@@ -707,13 +703,11 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"];
+            cookie?: {
+                refresh_token?: string;
             };
         };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -731,13 +725,11 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"];
+            cookie?: {
+                refresh_token?: string;
             };
         };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
