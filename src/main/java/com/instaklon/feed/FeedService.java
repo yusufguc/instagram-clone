@@ -42,15 +42,13 @@ public class FeedService {
 			return List.of();
 		}
 
-		return postRepository
-				.findByUserIdInAndStatusOrderByCreatedAtDesc(followeeIds, PostStatus.PUBLISHED, PageRequest.of(0, limit))
-				.stream()
-				.map(postService::toResponse)
-				.toList();
+		List<Post> posts = postRepository
+				.findByUserIdInAndStatusOrderByCreatedAtDesc(followeeIds, PostStatus.PUBLISHED, PageRequest.of(0, limit));
+		return postService.toResponses(posts, userId);
 	}
 
 	// Trending: most-liked posts regardless of who you follow (user story 9).
-	public List<PostResponse> getDiscover(int limit) {
+	public List<PostResponse> getDiscover(Long viewerId, int limit) {
 		List<Long> topIds = trendingService.topPostIds(limit);
 		if (topIds.isEmpty()) {
 			return List.of();
@@ -59,11 +57,11 @@ public class FeedService {
 		Map<Long, Post> postsById = postRepository.findByIdInAndStatus(topIds, PostStatus.PUBLISHED).stream()
 				.collect(Collectors.toMap(Post::getId, post -> post));
 
-		return topIds.stream()
+		List<Post> posts = topIds.stream()
 				.map(postsById::get)
 				.filter(Objects::nonNull)
-				.map(postService::toResponse)
 				.toList();
+		return postService.toResponses(posts, viewerId);
 	}
 
 }

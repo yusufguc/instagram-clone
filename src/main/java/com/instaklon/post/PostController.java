@@ -33,8 +33,8 @@ public class PostController {
 	}
 
 	@GetMapping("/{id}")
-	public PostResponse getPost(@PathVariable Long id) {
-		return postService.getPost(id);
+	public PostResponse getPost(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id) {
+		return postService.getPost(id, principal.getUserId());
 	}
 
 }

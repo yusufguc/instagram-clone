@@ -25,8 +25,9 @@ public class FeedController {
 	}
 
 	@GetMapping("/api/discover")
-	public List<PostResponse> discover(@RequestParam(defaultValue = "20") int limit) {
-		return feedService.getDiscover(limit);
+	public List<PostResponse> discover(@AuthenticationPrincipal UserPrincipal principal,
+			@RequestParam(defaultValue = "20") int limit) {
+		return feedService.getDiscover(principal.getUserId(), limit);
 	}
 
 }
