@@ -1,4 +1,9 @@
 package com.instaklon.user.dto;
 
-public record AuthResponse(String accessToken, String refreshToken, Long userId, String username) {
+import io.swagger.v3.oas.annotations.media.Schema;
+
+public record AuthResponse(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String accessToken,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long userId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String username) {
 }

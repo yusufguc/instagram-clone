@@ -3,9 +3,7 @@ package com.instaklon.user;
 import com.instaklon.common.ConflictException;
 import com.instaklon.common.security.JwtService;
 import com.instaklon.common.security.UserPrincipal;
-import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.LoginRequest;
-import com.instaklon.user.dto.RefreshTokenRequest;
 import com.instaklon.user.dto.RegisterRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -44,7 +42,7 @@ public class AuthService {
 	}
 
 	@Transactional
-	public AuthResponse register(RegisterRequest request) {
+	public AuthResult register(RegisterRequest request) {
 		if (userRepository.existsByEmail(request.email())) {
 			throw new ConflictException("email already registered: " + request.email());
 		}
@@ -56,23 +54,23 @@ public class AuthService {
 				.build();
 		userRepository.save(user);
 
-		return buildAuthResponse(user);
+		return buildAuthResult(user);
 	}
 
 	@Transactional
-	public AuthResponse login(LoginRequest request) {
+	public AuthResult login(LoginRequest request) {
 		authenticationManager.authenticate(
 				new UsernamePasswordAuthenticationToken(request.email(), request.password()));
 
 		User user = userRepository.findByEmail(request.email())
 				.orElseThrow(() -> new BadCredentialsException("invalid credentials"));
 
-		return buildAuthResponse(user);
+		return buildAuthResult(user);
 	}
 
 	@Transactional
-	public AuthResponse refresh(RefreshTokenRequest request) {
-		RefreshToken stored = refreshTokenRepository.findByToken(request.refreshToken())
+	public AuthResult refresh(String refreshToken) {
+		RefreshToken stored = refreshTokenRepository.findByToken(refreshToken)
 				.orElseThrow(() -> new BadCredentialsException("invalid refresh token"));
 
 		if (stored.isRevoked() || stored.getExpiresAt().isBefore(Instant.now())) {
@@ -80,19 +78,19 @@ public class AuthService {
 		}
 
 		stored.setRevoked(true);
-		return buildAuthResponse(stored.getUser());
+		return buildAuthResult(stored.getUser());
 	}
 
 	@Transactional
-	public void logout(RefreshTokenRequest request) {
-		refreshTokenRepository.findByToken(request.refreshToken())
+	public void logout(String refreshToken) {
+		refreshTokenRepository.findByToken(refreshToken)
 				.ifPresent(stored -> stored.setRevoked(true));
 	}
 
-	private AuthResponse buildAuthResponse(User user) {
+	private AuthResult buildAuthResult(User user) {
 		String accessToken = jwtService.generateToken(new UserPrincipal(user));
 		String refreshToken = createRefreshToken(user);
-		return new AuthResponse(accessToken, refreshToken, user.getId(), user.getUsername());
+		return new AuthResult(accessToken, refreshToken, user.getId(), user.getUsername());
 	}
 
 	private String createRefreshToken(User user) {

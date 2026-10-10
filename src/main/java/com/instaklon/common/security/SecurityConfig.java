@@ -60,8 +60,10 @@ public class SecurityConfig {
 		return new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
 	}
 
-	// Bearer tokens travel in the Authorization header, not cookies, so
-	// credentials stay off. Origins are configurable per environment.
+	// Credentials are on because the refresh token is an httpOnly cookie; that
+	// requires explicit origins (never "*"), configurable per environment.
+	// A request from an origin not on the list is rejected here, which also
+	// blocks cross-site forms from hitting the cookie-authenticated endpoints.
 	@Bean
 	public CorsConfigurationSource corsConfigurationSource(
 			@Value("${app.cors.allowed-origins}") List<String> allowedOrigins) {
@@ -69,6 +71,7 @@ public class SecurityConfig {
 		config.setAllowedOrigins(allowedOrigins);
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+		config.setAllowCredentials(true);
 		config.setMaxAge(3600L);
 
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

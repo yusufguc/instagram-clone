@@ -115,16 +115,16 @@ the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
 flow:
 
 ```
-curl -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+curl -c cookies.txt -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
   -d '{"username":"yusufguc","email":"yusuf@example.com","password":"changeme123"}'
-# -> { "accessToken": "...", "refreshToken": "...", "userId": 1, "username": "yusufguc" }
+# -> { "accessToken": "...", "userId": 1, "username": "yusufguc" }, plus a refresh_token httpOnly cookie (saved by -c)
 
 curl -X POST localhost:8080/api/posts -H 'Authorization: Bearer <accessToken>' \
   -F 'caption=ilk post' -F 'image=@photo.jpg;type=image/jpeg'   # returns status: PENDING, imageUrl, thumbnailUrl
 curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a moment later: status: PUBLISHED
 
-curl -X POST localhost:8080/api/auth/refresh -H 'Content-Type: application/json' \
-  -d '{"refreshToken":"<refreshToken>"}'   # rotates it, returns a new access+refresh pair
+curl -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh   # rotates the cookie, returns a new access token
+curl -b cookies.txt -X POST localhost:8080/api/auth/logout                    # revokes it and clears the cookie
 
 curl -X PATCH localhost:8080/api/users/me/privacy -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <accessToken>' -d '{"privateAccount": true}'
