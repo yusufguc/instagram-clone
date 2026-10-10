@@ -21,3 +21,33 @@ committed, so builds and CI don't need a running backend. Regenerate it
 The generator runs through `npx` at a pinned version instead of being a
 dependency: it requires TypeScript 5, while this project is on TypeScript 6,
 and `npx` gives it its own copy.
+
+## Configuration
+
+`VITE_API_BASE_URL` (see `.env.example`) is the API address, `http://localhost:8080`
+by default. The API must list this app's origin in `INSTAKLON_CORS_ALLOWED_ORIGINS`.
+
+## How sign-in works
+
+- The access token (15 min) lives only in memory (`src/auth/session.ts`): not in
+  `localStorage`, gone on reload.
+- The refresh token is an httpOnly cookie set by the API, so script can't read it.
+  On load the app trades it for a new access token to restore the session.
+- A 401 on any request triggers one refresh and one replay of that request
+  (`src/api/client.ts`). Refresh tokens rotate, so two refreshes using the same
+  cookie would log the user out. Within a tab, concurrent refreshes share one
+  request; across tabs (one cookie jar, separate memory) a Web Lock makes them
+  take turns, so the second goes out carrying the cookie the first just rotated.
+  Without this, a browser restoring several tabs at once logs one of them out.
+- A failed refresh leaves the cookie alone on the server side: a stale request
+  from one tab must not wipe the valid cookie another tab just received.
+- Logging out needs the server (only it can clear the cookie); if the request
+  fails the user stays signed in and is told so.
+
+## Language
+
+The UI is Turkish. Every request carries `Accept-Language: tr`, so the API's
+validation messages are Turkish whatever the browser's language. The header
+matters in deployment: without it the API falls back to the server JVM's default
+locale, which is not necessarily Turkish. The API's own English `error` texts
+are never shown; `src/api/errors.ts` maps each status to a Turkish message.
