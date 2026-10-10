@@ -153,6 +153,16 @@ curl localhost:8080/api/notifications -H 'Authorization: Bearer <accessToken>'  
 curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <accessToken>'
 ```
 
+### Frontend
+
+```
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
+
+See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw spring-boot:run`
+or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
+`INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
+
 ### Ports
 
 | Service              | Port | Status  |
@@ -163,4 +173,5 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 | Garage (admin API)    | 3903 | running |
 | Redis                 | 6379 | running |
 | NSFW model (FastAPI)  | 8001 | running (called by the moderation worker) |
+| Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | Spring Boot API       | 8080 | `./mvnw spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
