@@ -217,7 +217,9 @@ class AuthIntegrationTest {
 		ResponseEntity<String> reused = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
 				withCookie(firstCookie, null), String.class);
 		assertThat(reused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-		assertThat(refreshSetCookie(reused)).contains("Max-Age=0");
+		// A stale token must not clear the browser's cookie: it may already hold the
+		// new one from another tab's refresh.
+		assertThat(reused.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
 
 		ResponseEntity<String> current = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
 				withCookie(secondCookie, null), String.class);
