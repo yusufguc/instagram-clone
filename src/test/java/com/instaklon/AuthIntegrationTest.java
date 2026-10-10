@@ -115,4 +115,46 @@ class AuthIntegrationTest {
 		return headers;
 	}
 
+	private static final String FRONTEND_ORIGIN = "http://localhost:5173";
+
+	private HttpHeaders preflightHeaders(String origin) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set(HttpHeaders.ORIGIN, origin);
+		headers.set(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST");
+		headers.set(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type");
+		return headers;
+	}
+
+	@Test
+	void preflightFromTheFrontendOriginIsAllowed() {
+		ResponseEntity<String> response = restTemplate.exchange("/api/auth/login", HttpMethod.OPTIONS,
+				new HttpEntity<>(preflightHeaders(FRONTEND_ORIGIN)), String.class);
+
+		assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(FRONTEND_ORIGIN);
+		assertThat(response.getHeaders().getAccessControlAllowMethods()).contains(HttpMethod.POST);
+	}
+
+	@Test
+	void preflightFromAnUnknownOriginIsRejected() {
+		ResponseEntity<String> response = restTemplate.exchange("/api/auth/login", HttpMethod.OPTIONS,
+				new HttpEntity<>(preflightHeaders("http://evil.example")), String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isNull();
+	}
+
+	// A browser can only read a 401 (to trigger a token refresh) if it carries CORS headers.
+	@Test
+	void unauthorizedResponsesStillCarryCorsHeadersForTheFrontend() {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set(HttpHeaders.ORIGIN, FRONTEND_ORIGIN);
+
+		ResponseEntity<String> response = restTemplate.exchange("/api/users/me", HttpMethod.GET,
+				new HttpEntity<>(headers), String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(FRONTEND_ORIGIN);
+	}
+
 }
