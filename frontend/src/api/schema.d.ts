@@ -372,16 +372,22 @@ export interface components {
         };
         PostResponse: {
             /** Format: int64 */
-            id?: number;
+            id: number;
             /** Format: int64 */
-            userId?: number;
-            caption?: string;
+            userId: number;
+            authorUsername: string;
+            caption: string;
             /** @enum {string} */
-            status?: "PENDING" | "PUBLISHED" | "FLAGGED" | "REJECTED";
+            status: "PENDING" | "PUBLISHED" | "FLAGGED" | "REJECTED";
+            /** Format: int64 */
+            likeCount: number;
+            likedByMe: boolean;
+            /** Format: int64 */
+            commentCount: number;
             imageUrl?: string;
             thumbnailUrl?: string;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
         };
         LikeResponse: {
             liked?: boolean;

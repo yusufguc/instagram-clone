@@ -6,9 +6,16 @@ import com.instaklon.media.MediaService;
 import com.instaklon.media.UploadedMedia;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.post.event.PostUploadedEvent;
+import com.instaklon.user.User;
+import com.instaklon.user.UserRepository;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class PostService {
@@ -19,12 +26,16 @@ public class PostService {
 	private final PostRepository postRepository;
 	private final KafkaTemplate<String, Object> kafkaTemplate;
 	private final MediaService mediaService;
+	private final UserRepository userRepository;
+	private final PostEngagementStats engagementStats;
 
 	public PostService(PostRepository postRepository, KafkaTemplate<String, Object> kafkaTemplate,
-			MediaService mediaService) {
+			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats) {
 		this.postRepository = postRepository;
 		this.kafkaTemplate = kafkaTemplate;
 		this.mediaService = mediaService;
+		this.userRepository = userRepository;
+		this.engagementStats = engagementStats;
 	}
 
 	public PostResponse createPost(Long userId, String caption, MultipartFile image) {
@@ -44,13 +55,13 @@ public class PostService {
 		// the moderation consumer re-reads from Postgres, so ordering here is not critical.
 		kafkaTemplate.send(POST_UPLOADED_TOPIC, saved.getId().toString(), new PostUploadedEvent(saved.getId()));
 
-		return toResponse(saved);
+		return toResponse(saved, userId);
 	}
 
-	public PostResponse getPost(Long id) {
+	public PostResponse getPost(Long id, Long viewerId) {
 		Post post = postRepository.findById(id)
 				.orElseThrow(() -> new NotFoundException("post not found: " + id));
-		return toResponse(post);
+		return toResponse(post, viewerId);
 	}
 
 	private void validateCaption(String caption) {
@@ -62,11 +73,38 @@ public class PostService {
 		}
 	}
 
-	public PostResponse toResponse(Post post) {
-		String imageUrl = post.getMediaKey() != null ? mediaService.presignedUrl(post.getMediaKey()) : null;
-		String thumbnailUrl = post.getThumbnailKey() != null ? mediaService.presignedUrl(post.getThumbnailKey()) : null;
-		return new PostResponse(post.getId(), post.getUserId(), post.getCaption(), post.getStatus(),
-				imageUrl, thumbnailUrl, post.getCreatedAt());
+	public PostResponse toResponse(Post post, Long viewerId) {
+		return toResponses(List.of(post), viewerId).get(0);
+	}
+
+	/**
+	 * Builds the cards for a list of posts with a fixed number of queries
+	 * (authors, like counts, the viewer's likes, comment counts) however long the
+	 * list is, instead of asking per post.
+	 */
+	public List<PostResponse> toResponses(List<Post> posts, Long viewerId) {
+		if (posts.isEmpty()) {
+			return List.of();
+		}
+		List<Long> postIds = posts.stream().map(Post::getId).toList();
+		List<Long> authorIds = posts.stream().map(Post::getUserId).distinct().toList();
+
+		Map<Long, String> usernames = userRepository.findAllById(authorIds).stream()
+				.collect(Collectors.toMap(User::getId, User::getUsername));
+		Map<Long, Long> likeCounts = engagementStats.likeCounts(postIds);
+		Set<Long> likedByViewer = engagementStats.likedByViewer(viewerId, postIds);
+		Map<Long, Long> commentCounts = engagementStats.commentCounts(postIds);
+
+		return posts.stream()
+				.map(post -> new PostResponse(post.getId(), post.getUserId(), usernames.get(post.getUserId()),
+						post.getCaption(), post.getStatus(), likeCounts.getOrDefault(post.getId(), 0L),
+						likedByViewer.contains(post.getId()), commentCounts.getOrDefault(post.getId(), 0L),
+						presign(post.getMediaKey()), presign(post.getThumbnailKey()), post.getCreatedAt()))
+				.toList();
+	}
+
+	private String presign(String key) {
+		return key != null ? mediaService.presignedUrl(key) : null;
 	}
 
 }
