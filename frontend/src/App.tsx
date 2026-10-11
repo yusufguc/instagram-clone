@@ -4,7 +4,9 @@ import { useAuth } from './auth/useAuth'
 import { ProtectedRoute, PublicOnlyRoute } from './auth/routes'
 import DiscoverPage from './pages/DiscoverPage'
 import FeedPage from './pages/FeedPage'
+import NewPostPage from './pages/NewPostPage'
 import LoginPage from './pages/LoginPage'
+import PostDetailPage from './pages/PostDetailPage'
 import RegisterPage from './pages/RegisterPage'
 
 function Header() {
@@ -32,6 +34,7 @@ function Header() {
             <nav aria-label="Ana gezinme" className="flex gap-4">
               <NavLink to="/" end className={tabClass}>Akış</NavLink>
               <NavLink to="/kesfet" className={tabClass}>Keşfet</NavLink>
+              <NavLink to="/yeni" className={tabClass}>Yeni</NavLink>
             </nav>
             <span className="text-neutral-400" aria-hidden="true">|</span>
             <span className="text-neutral-600">{state.user.username}</span>
@@ -63,6 +66,8 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<FeedPage />} />
             <Route path="/kesfet" element={<DiscoverPage />} />
+            <Route path="/yeni" element={<NewPostPage />} />
+            <Route path="/gonderi/:id" element={<PostDetailPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { formatRelativeTime } from '../lib/relativeTime'
@@ -82,7 +83,9 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
             className={post.likedByMe ? 'text-red-600' : 'text-neutral-700'}>
             <HeartIcon filled={post.likedByMe} />
           </button>
-          <span className="text-sm text-neutral-600">{post.commentCount} yorum</span>
+          <Link to={`/gonderi/${post.id}`} className="text-sm text-neutral-600 hover:underline">
+            {post.commentCount} yorum
+          </Link>
         </div>
         <p className="mt-2 text-sm font-semibold">{post.likeCount} beğeni</p>
         <p className="mt-1 text-sm">

@@ -120,6 +120,60 @@ class PostModerationIntegrationTest {
 				.isEqualTo(PostStatus.PUBLISHED));
 	}
 
+	@Test
+	void photoLargerThanTheSpringDefaultIsAccepted() throws IOException {
+		byte[] photo = noisePngBytes(800);
+		assertThat(photo.length).isGreaterThan(1024 * 1024);
+
+		ResponseEntity<PostResponse> response = upload(register("bigphoto"), photo, PostResponse.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+	}
+
+	@Test
+	void uploadOverTheLimitIsRejectedWith413() {
+		byte[] tooBig = new byte[11 * 1024 * 1024];
+
+		ResponseEntity<String> response = upload(register("hugefile"), tooBig, String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+	}
+
+	private String register(String username) {
+		return restTemplate.postForEntity("/api/auth/register",
+				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class)
+				.getBody().accessToken();
+	}
+
+	private <T> ResponseEntity<T> upload(String accessToken, byte[] image, Class<T> type) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(accessToken);
+		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+		body.add("caption", "size test");
+		body.add("image", new ByteArrayResource(image) {
+			@Override
+			public String getFilename() {
+				return "photo.png";
+			}
+		});
+		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), type);
+	}
+
+	// Random pixels do not compress, so this stands in for a real photo's size.
+	private byte[] noisePngBytes(int side) throws IOException {
+		java.util.Random random = new java.util.Random(7);
+		BufferedImage image = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
+		for (int x = 0; x < side; x++) {
+			for (int y = 0; y < side; y++) {
+				image.setRGB(x, y, random.nextInt(0x1000000));
+			}
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		javax.imageio.ImageIO.write(image, "png", out);
+		return out.toByteArray();
+	}
+
 	private byte[] tinyPngBytes() throws IOException {
 		BufferedImage image = new BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB);
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
