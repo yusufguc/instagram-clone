@@ -4,6 +4,7 @@ import com.instaklon.engagement.TrendingService;
 import com.instaklon.follow.FollowRepository;
 import com.instaklon.follow.FollowStatus;
 import com.instaklon.post.Post;
+import com.instaklon.post.PostAccessPolicy;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
 import com.instaklon.post.PostStatus;
@@ -19,17 +20,21 @@ import java.util.stream.Collectors;
 @Service
 public class FeedService {
 
+	private static final int DISCOVER_OVERFETCH = 3;
+
 	private final FollowRepository followRepository;
 	private final PostRepository postRepository;
 	private final PostService postService;
 	private final TrendingService trendingService;
+	private final PostAccessPolicy accessPolicy;
 
 	public FeedService(FollowRepository followRepository, PostRepository postRepository, PostService postService,
-			TrendingService trendingService) {
+			TrendingService trendingService, PostAccessPolicy accessPolicy) {
 		this.followRepository = followRepository;
 		this.postRepository = postRepository;
 		this.postService = postService;
 		this.trendingService = trendingService;
+		this.accessPolicy = accessPolicy;
 	}
 
 	// Chronological: posts from accounts this user follows (user story 8).
@@ -49,7 +54,9 @@ public class FeedService {
 
 	// Trending: most-liked posts regardless of who you follow (user story 9).
 	public List<PostResponse> getDiscover(Long viewerId, int limit) {
-		List<Long> topIds = trendingService.topPostIds(limit);
+		// Posts this viewer may not see are dropped after ranking, so ask for more than the limit
+		// or a few hidden favourites would leave the list short.
+		List<Long> topIds = trendingService.topPostIds((int) Math.min(limit * (long) DISCOVER_OVERFETCH, Integer.MAX_VALUE));
 		if (topIds.isEmpty()) {
 			return List.of();
 		}
@@ -57,10 +64,11 @@ public class FeedService {
 		Map<Long, Post> postsById = postRepository.findByIdInAndStatus(topIds, PostStatus.PUBLISHED).stream()
 				.collect(Collectors.toMap(Post::getId, post -> post));
 
-		List<Post> posts = topIds.stream()
+		List<Post> candidates = topIds.stream()
 				.map(postsById::get)
 				.filter(Objects::nonNull)
 				.toList();
+		List<Post> posts = accessPolicy.visibleTo(viewerId, candidates).stream().limit(limit).toList();
 		return postService.toResponses(posts, viewerId);
 	}
 

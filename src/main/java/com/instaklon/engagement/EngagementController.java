@@ -46,8 +46,8 @@ public class EngagementController {
 	}
 
 	@GetMapping("/comments")
-	public List<CommentResponse> getComments(@PathVariable Long id) {
-		return engagementService.getComments(id);
+	public List<CommentResponse> getComments(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id) {
+		return engagementService.getComments(id, principal.getUserId());
 	}
 
 }

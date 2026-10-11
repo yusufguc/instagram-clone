@@ -28,14 +28,17 @@ public class PostService {
 	private final MediaService mediaService;
 	private final UserRepository userRepository;
 	private final PostEngagementStats engagementStats;
+	private final PostAccessPolicy accessPolicy;
 
 	public PostService(PostRepository postRepository, KafkaTemplate<String, Object> kafkaTemplate,
-			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats) {
+			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats,
+			PostAccessPolicy accessPolicy) {
 		this.postRepository = postRepository;
 		this.kafkaTemplate = kafkaTemplate;
 		this.mediaService = mediaService;
 		this.userRepository = userRepository;
 		this.engagementStats = engagementStats;
+		this.accessPolicy = accessPolicy;
 	}
 
 	public PostResponse createPost(Long userId, String caption, MultipartFile image) {
@@ -59,7 +62,9 @@ public class PostService {
 	}
 
 	public PostResponse getPost(Long id, Long viewerId) {
+		// Not visible to this viewer looks exactly like not existing, so a private post's id reveals nothing.
 		Post post = postRepository.findById(id)
+				.filter(found -> accessPolicy.canView(found, viewerId))
 				.orElseThrow(() -> new NotFoundException("post not found: " + id));
 		return toResponse(post, viewerId);
 	}
