@@ -204,6 +204,24 @@ class PostEnrichmentIntegrationTest {
 		assertThat(card.likedByMe()).isFalse();
 	}
 
+	@Test
+	void aPostWhoseLastLikeWasTakenBackLeavesDiscover() {
+		AuthResponse alice = register("enr6_alice");
+		AuthResponse bob = register("enr6_bob");
+		AuthResponse carol = register("enr6_carol");
+		Post kept = publishedPost(alice, "keeps one like");
+		Post dropped = publishedPost(alice, "loses its only like");
+		like(bob, kept);
+		like(carol, kept);
+		like(bob, dropped);
+		assertThat(discover(bob)).extracting(PostResponse::id).contains(kept.getId(), dropped.getId());
+
+		restTemplate.exchange("/api/posts/" + dropped.getId() + "/like", HttpMethod.DELETE, as(bob), String.class);
+		restTemplate.exchange("/api/posts/" + kept.getId() + "/like", HttpMethod.DELETE, as(carol), String.class);
+
+		assertThat(discover(bob)).extracting(PostResponse::id).contains(kept.getId()).doesNotContain(dropped.getId());
+	}
+
 	// The guard against N+1: the number of SQL statements for a feed must not
 	// depend on how many posts it holds.
 	@Test
