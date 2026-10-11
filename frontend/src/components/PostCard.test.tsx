@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, mockApi, postFixture } from '../test/mockApi'
 import { PostCard, type Post } from './PostCard'
@@ -9,12 +10,21 @@ afterEach(() => vi.unstubAllGlobals())
 
 function Harness({ initial, onStale = () => {} }: { initial: Post; onStale?: () => void }) {
   const [post, setPost] = useState(initial)
-  return <PostCard post={post} onChange={setPost} onStale={onStale} onImageError={() => {}} />
+  return (
+    <MemoryRouter>
+      <PostCard post={post} onChange={setPost} onStale={onStale} onImageError={() => {}} />
+    </MemoryRouter>
+  )
 }
 
 const card = (overrides = {}) => postFixture(overrides) as Post
 
 describe('PostCard', () => {
+  it('links the comment count to the post page', () => {
+    render(<Harness initial={card({ id: 42, commentCount: 5 })} />)
+    expect(screen.getByRole('link', { name: '5 yorum' })).toHaveAttribute('href', '/gonderi/42')
+  })
+
   it('shows who posted, what, how it is doing and when', () => {
     render(<Harness initial={card({ createdAt: new Date().toISOString() })} />)
 

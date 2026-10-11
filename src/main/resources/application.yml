@@ -2,6 +2,11 @@ spring:
   application:
     name: instagram-clone
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
   datasource:
     url: jdbc:postgresql://${INSTAKLON_DB_HOST:localhost}:${INSTAKLON_DB_PORT:5433}/${INSTAKLON_DB_NAME:instaklon}
     username: ${INSTAKLON_DB_USER:instaklon}

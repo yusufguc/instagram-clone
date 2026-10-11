@@ -12,10 +12,15 @@ import com.instaklon.post.Post;
 import com.instaklon.post.PostAccessPolicy;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
+import com.instaklon.user.User;
+import com.instaklon.user.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class EngagementService {
@@ -26,16 +31,19 @@ public class EngagementService {
 	private final TrendingService trendingService;
 	private final NotificationPublisher notificationPublisher;
 	private final PostAccessPolicy accessPolicy;
+	private final UserRepository userRepository;
 
 	public EngagementService(LikeRepository likeRepository, CommentRepository commentRepository,
 			PostRepository postRepository, TrendingService trendingService,
-			NotificationPublisher notificationPublisher, PostAccessPolicy accessPolicy) {
+			NotificationPublisher notificationPublisher, PostAccessPolicy accessPolicy,
+			UserRepository userRepository) {
 		this.likeRepository = likeRepository;
 		this.commentRepository = commentRepository;
 		this.postRepository = postRepository;
 		this.trendingService = trendingService;
 		this.notificationPublisher = notificationPublisher;
 		this.accessPolicy = accessPolicy;
+		this.userRepository = userRepository;
 	}
 
 	@Transactional
@@ -72,7 +80,7 @@ public class EngagementService {
 		Post post = requirePublishedPost(postId, userId);
 
 		Comment comment = Comment.builder().postId(postId).userId(userId).body(body).build();
-		CommentResponse response = toResponse(commentRepository.save(comment));
+		CommentResponse response = toResponses(List.of(commentRepository.save(comment))).get(0);
 
 		if (!post.getUserId().equals(userId)) {
 			notificationPublisher.publish(
@@ -84,9 +92,7 @@ public class EngagementService {
 
 	public List<CommentResponse> getComments(Long postId, Long viewerId) {
 		findVisiblePost(postId, viewerId);
-		return commentRepository.findByPostIdOrderByCreatedAtAsc(postId).stream()
-				.map(this::toResponse)
-				.toList();
+		return toResponses(commentRepository.findByPostIdOrderByCreatedAtAsc(postId));
 	}
 
 	// A post the viewer may not see is a 404, the same as one that does not exist.
@@ -104,9 +110,15 @@ public class EngagementService {
 		return post;
 	}
 
-	private CommentResponse toResponse(Comment comment) {
-		return new CommentResponse(comment.getId(), comment.getPostId(), comment.getUserId(), comment.getBody(),
-				comment.getCreatedAt());
+	// One query for all authors, not one per comment.
+	private List<CommentResponse> toResponses(List<Comment> comments) {
+		Map<Long, String> usernames = userRepository
+				.findAllById(comments.stream().map(Comment::getUserId).distinct().toList()).stream()
+				.collect(Collectors.toMap(User::getId, User::getUsername));
+		return comments.stream()
+				.map(c -> new CommentResponse(c.getId(), c.getPostId(), c.getUserId(), usernames.get(c.getUserId()),
+						c.getBody(), c.getCreatedAt()))
+				.toList();
 	}
 
 }

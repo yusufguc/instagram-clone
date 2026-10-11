@@ -399,14 +399,15 @@ export interface components {
         };
         CommentResponse: {
             /** Format: int64 */
-            id?: number;
+            id: number;
             /** Format: int64 */
-            postId?: number;
+            postId: number;
             /** Format: int64 */
-            userId?: number;
-            body?: string;
+            userId: number;
+            authorUsername: string;
+            body: string;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
         };
         RegisterRequest: {
             username?: string;
@@ -499,9 +500,7 @@ export interface operations {
     };
     createPost: {
         parameters: {
-            query: {
-                caption: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -509,6 +508,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "multipart/form-data": {
+                    caption: string;
                     /** Format: binary */
                     image: string;
                 };

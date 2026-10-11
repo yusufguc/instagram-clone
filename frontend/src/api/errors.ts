@@ -14,6 +14,7 @@ const MESSAGES: Record<number, string> = {
   403: 'Bu işlem için yetkin yok.',
   404: 'Aradığın şey bulunamadı.',
   409: 'Bu işlem şu an yapılamıyor.',
+  413: 'Dosya çok büyük. En fazla 10 MB yükleyebilirsin.',
 }
 const FIELD_ERRORS_MESSAGE = 'İşaretli alanları düzeltip tekrar dene.'
 const DEFAULT_MESSAGE = 'Bir şeyler ters gitti. Lütfen tekrar dene.'

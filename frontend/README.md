@@ -62,4 +62,11 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 - Image links are signed and expire after an hour. When an image fails to load the list is refetched once
   for fresh links (not more than once every 30 seconds, so a page full of expired images doesn't refetch
   per image).
+- **Gönderi** (`/gonderi/:id`): one post with its comments (author name, oldest first) and a comment box. The
+  card's comment count links here. A post that is hidden from you (private account, not yet published) looks
+  exactly like one that does not exist: "Gönderi bulunamadı."
+- **Yeni** (`/yeni`): pick a photo (an image, at most 10 MB, checked before upload) and a caption, with a
+  preview. Moderation runs asynchronously, so a new post starts as PENDING and the page asks again every 2
+  seconds (up to 30 times) until it is PUBLISHED, FLAGGED (waits for a moderator, visible only to you) or
+  REJECTED; after that it says the review is slow and points to the post page.
 

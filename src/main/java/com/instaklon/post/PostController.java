@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,8 +26,8 @@ public class PostController {
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<PostResponse> createPost(@AuthenticationPrincipal UserPrincipal principal,
-			@RequestParam("caption") String caption,
-			@RequestParam("image") MultipartFile image) {
+			@RequestPart("caption") String caption,
+			@RequestPart("image") MultipartFile image) {
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(postService.createPost(principal.getUserId(), caption, image));
 	}

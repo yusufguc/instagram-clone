@@ -150,6 +150,7 @@ class EngagementIntegrationTest {
 				new HttpEntity<>(authHeaders(author.accessToken())), CommentResponse[].class);
 		assertThat(comments.getBody()).hasSize(1);
 		assertThat(comments.getBody()[0].body()).isEqualTo("nice shot!");
+		assertThat(comments.getBody()[0].authorUsername()).isEqualTo("eng_commenter");
 	}
 
 	@Test
