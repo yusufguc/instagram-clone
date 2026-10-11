@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Navigate, NavLink, Route, Routes } from 'react-router'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { ProtectedRoute, PublicOnlyRoute } from './auth/routes'
 import DiscoverPage from './pages/DiscoverPage'
 import FeedPage from './pages/FeedPage'
 import NewPostPage from './pages/NewPostPage'
 import LoginPage from './pages/LoginPage'
+import ProfilePage from './pages/ProfilePage'
 import PostDetailPage from './pages/PostDetailPage'
 import RegisterPage from './pages/RegisterPage'
 
@@ -37,7 +38,7 @@ function Header() {
               <NavLink to="/yeni" className={tabClass}>Yeni</NavLink>
             </nav>
             <span className="text-neutral-400" aria-hidden="true">|</span>
-            <span className="text-neutral-600">{state.user.username}</span>
+            <Link to={`/profil/${state.user.id}`} className="text-neutral-600 hover:underline">{state.user.username}</Link>
             <button type="button" onClick={() => void handleLogout()} className="text-neutral-600 underline">
               Çıkış yap
             </button>
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="/kesfet" element={<DiscoverPage />} />
             <Route path="/yeni" element={<NewPostPage />} />
             <Route path="/gonderi/:id" element={<PostDetailPage />} />
+            <Route path="/profil/:id" element={<ProfilePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

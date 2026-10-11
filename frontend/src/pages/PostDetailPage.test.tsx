@@ -40,6 +40,15 @@ describe('PostDetailPage', () => {
     expect(list.getByText('güzel')).toBeInTheDocument()
   })
 
+  it('links each comment author to their profile', async () => {
+    mockApi(okRoutes())
+    renderPage()
+    await screen.findByText('harika!')
+    const list = within(screen.getByRole('region', { name: 'Yorumlar' }))
+    expect(list.getByRole('link', { name: 'carol' })).toHaveAttribute('href', '/profil/1')
+    expect(list.getByRole('link', { name: 'dave' })).toHaveAttribute('href', '/profil/2')
+  })
+
   it('invites the first comment when there are none', async () => {
     mockApi(okRoutes([]))
     renderPage()

@@ -20,6 +20,11 @@ function Harness({ initial, onStale = () => {} }: { initial: Post; onStale?: () 
 const card = (overrides = {}) => postFixture(overrides) as Post
 
 describe('PostCard', () => {
+  it('links the author name to their profile', () => {
+    render(<Harness initial={card({ userId: 7, authorUsername: 'carol' })} />)
+    expect(screen.getByRole('link', { name: 'carol' })).toHaveAttribute('href', '/profil/7')
+  })
+
   it('links the comment count to the post page', () => {
     render(<Harness initial={card({ id: 42, commentCount: 5 })} />)
     expect(screen.getByRole('link', { name: '5 yorum' })).toHaveAttribute('href', '/gonderi/42')

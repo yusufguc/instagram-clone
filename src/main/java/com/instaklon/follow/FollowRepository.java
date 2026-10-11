@@ -13,4 +13,8 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
 
 	List<Follow> findByFollowerIdAndStatus(Long followerId, FollowStatus status);
 
+	long countByFolloweeIdAndStatus(Long followeeId, FollowStatus status);
+
+	long countByFollowerIdAndStatus(Long followerId, FollowStatus status);
+
 }

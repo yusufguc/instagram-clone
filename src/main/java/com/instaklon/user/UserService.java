@@ -3,12 +3,15 @@ package com.instaklon.user;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.user.dto.UserResponse;
 import com.instaklon.user.dto.UserSummaryResponse;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Service
 public class UserService {
+
+	private static final int MAX_SEARCH_RESULTS = 20;
 
 	private final UserRepository userRepository;
 
@@ -22,14 +25,6 @@ public class UserService {
 		return toResponse(user);
 	}
 
-	// Public profile view — no email, unlike getMe(). Anyone can look up
-	// another user's id/username/privacy/join-date, but not their email.
-	public UserSummaryResponse getPublicProfile(Long id) {
-		User user = userRepository.findById(id)
-				.orElseThrow(() -> new NotFoundException("user not found: " + id));
-		return toSummary(user);
-	}
-
 	public UserResponse updatePrivacy(Long id, boolean privateAccount) {
 		User user = userRepository.findById(id)
 				.orElseThrow(() -> new NotFoundException("user not found: " + id));
@@ -38,7 +33,12 @@ public class UserService {
 	}
 
 	public List<UserSummaryResponse> searchUsers(String query) {
-		return userRepository.findByUsernameContainingIgnoreCase(query).stream()
+		String trimmed = query.trim();
+		// An empty query would match every user.
+		if (trimmed.isEmpty()) {
+			return List.of();
+		}
+		return userRepository.findByUsernameContainingIgnoreCaseOrderByUsernameAsc(trimmed, PageRequest.of(0, MAX_SEARCH_RESULTS)).stream()
 				.map(this::toSummary)
 				.toList();
 	}

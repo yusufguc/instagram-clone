@@ -30,6 +30,19 @@ export const postFixture = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
+export const profileFixture = (overrides: Record<string, unknown> = {}) => ({
+  id: 2,
+  username: 'bob',
+  privateAccount: false,
+  createdAt: '2026-01-01T00:00:00Z',
+  postCount: 2,
+  followerCount: 5,
+  followingCount: 3,
+  relationship: 'NONE',
+  canViewPosts: true,
+  ...overrides,
+})
+
 export const authBody = (accessToken: string) => ({ accessToken, userId: 1, username: 'alice' })
 
 export type Call = { key: string; request: Request }

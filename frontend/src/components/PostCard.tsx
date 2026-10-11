@@ -63,7 +63,7 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
   return (
     <article className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
       <header className="flex items-baseline justify-between px-4 py-3">
-        <span className="font-semibold">{post.authorUsername}</span>
+        <Link to={`/profil/${post.userId}`} className="font-semibold hover:underline">{post.authorUsername}</Link>
         <time dateTime={post.createdAt} className="text-xs text-neutral-500">
           {formatRelativeTime(post.createdAt)}
         </time>
