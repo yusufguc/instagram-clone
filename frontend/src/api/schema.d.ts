@@ -390,9 +390,9 @@ export interface components {
             createdAt: string;
         };
         LikeResponse: {
-            liked?: boolean;
+            liked: boolean;
             /** Format: int64 */
-            likeCount?: number;
+            likeCount: number;
         };
         CommentRequest: {
             body?: string;
