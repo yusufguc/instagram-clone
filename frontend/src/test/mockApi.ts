@@ -16,6 +16,20 @@ export const user = {
   createdAt: '2026-01-01T00:00:00Z',
 }
 
+export const postFixture = (overrides: Record<string, unknown> = {}) => ({
+  id: 1,
+  userId: 2,
+  authorUsername: 'bob',
+  caption: 'a day at the lake',
+  status: 'PUBLISHED',
+  likeCount: 3,
+  likedByMe: false,
+  commentCount: 2,
+  imageUrl: 'http://localhost:3900/instaklon-media/posts/1.png?X-Amz-Signature=abc',
+  createdAt: '2026-01-01T00:00:00Z',
+  ...overrides,
+})
+
 export const authBody = (accessToken: string) => ({ accessToken, userId: 1, username: 'alice' })
 
 export type Call = { key: string; request: Request }

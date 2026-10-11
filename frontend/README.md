@@ -51,3 +51,15 @@ validation messages are Turkish whatever the browser's language. The header
 matters in deployment: without it the API falls back to the server JVM's default
 locale, which is not necessarily Turkish. The API's own English `error` texts
 are never shown; `src/api/errors.ts` maps each status to a Turkish message.
+
+## Pages
+
+- **Akış** (`/`): the latest posts of the people you follow. **Keşfet** (`/kesfet`): the most liked posts.
+  Both show up to 20 posts; there is no paging yet.
+- Liking updates the card at once and is settled with the server's answer; if the request fails the like is
+  taken back and the user is told. If the server says the state differs from what was shown (409/404) the
+  list is refetched.
+- Image links are signed and expire after an hour. When an image fails to load the list is refetched once
+  for fresh links (not more than once every 30 seconds, so a page full of expired images doesn't refetch
+  per image).
+

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, NavLink, Route, Routes } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { ProtectedRoute, PublicOnlyRoute } from './auth/routes'
-import HomePage from './pages/HomePage'
+import DiscoverPage from './pages/DiscoverPage'
+import FeedPage from './pages/FeedPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 
@@ -19,14 +20,25 @@ function Header() {
     }
   }
 
+  const tabClass = ({ isActive }: { isActive: boolean }) =>
+    isActive ? 'font-semibold text-neutral-900' : 'text-neutral-500 hover:text-neutral-900'
+
   return (
     <header className="border-b border-neutral-200 bg-white">
       <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
         <h1 className="text-xl font-semibold">InstaKlon</h1>
         {state.status === 'authenticated' && (
-          <button type="button" onClick={() => void handleLogout()} className="text-sm text-neutral-600 underline">
-            Çıkış yap
-          </button>
+          <div className="flex items-center gap-4 text-sm">
+            <nav aria-label="Ana gezinme" className="flex gap-4">
+              <NavLink to="/" end className={tabClass}>Akış</NavLink>
+              <NavLink to="/kesfet" className={tabClass}>Keşfet</NavLink>
+            </nav>
+            <span className="text-neutral-400" aria-hidden="true">|</span>
+            <span className="text-neutral-600">{state.user.username}</span>
+            <button type="button" onClick={() => void handleLogout()} className="text-neutral-600 underline">
+              Çıkış yap
+            </button>
+          </div>
         )}
       </div>
       {logoutError && (
@@ -49,7 +61,8 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
           </Route>
           <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<FeedPage />} />
+            <Route path="/kesfet" element={<DiscoverPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
