@@ -36,11 +36,6 @@ public class UserController {
 		return userService.getMe(principal.getUserId());
 	}
 
-	@GetMapping("/{id}")
-	public UserSummaryResponse getUser(@PathVariable Long id) {
-		return userService.getPublicProfile(id);
-	}
-
 	@PatchMapping("/me/privacy")
 	public UserResponse updatePrivacy(@AuthenticationPrincipal UserPrincipal principal,
 			@Valid @RequestBody UpdatePrivacyRequest request) {

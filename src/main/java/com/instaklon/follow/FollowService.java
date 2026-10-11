@@ -58,6 +58,13 @@ public class FollowService {
 		return toResponse(saved);
 	}
 
+	// Ends an accepted follow or withdraws a pending request.
+	public void unfollow(Long followerId, Long followeeId) {
+		Follow follow = followRepository.findByFollowerIdAndFolloweeId(followerId, followeeId)
+				.orElseThrow(() -> new NotFoundException("not following user: " + followeeId));
+		followRepository.delete(follow);
+	}
+
 	public List<FollowRequestResponse> getPendingRequests(Long followeeId) {
 		List<Follow> pending = followRepository.findByFolloweeIdAndStatus(followeeId, FollowStatus.PENDING);
 		Map<Long, User> followersById = usersById(pending.stream().map(Follow::getFollowerId).toList());

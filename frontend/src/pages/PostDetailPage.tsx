@@ -150,7 +150,7 @@ function CommentSection({ postId, comments, onAdded }: {
         <ul className="space-y-3">
           {comments.map((comment) => (
             <li key={comment.id} className="text-sm">
-              <span className="font-semibold">{comment.authorUsername}</span> {comment.body}
+              <Link to={`/profil/${comment.userId}`} className="font-semibold hover:underline">{comment.authorUsername}</Link> {comment.body}
               <time dateTime={comment.createdAt} className="ml-2 text-xs text-neutral-500">
                 {formatRelativeTime(comment.createdAt)}
               </time>

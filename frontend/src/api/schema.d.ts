@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["follow"];
-        delete?: never;
+        delete: operations["unfollow"];
         options?: never;
         head?: never;
         patch?: never;
@@ -203,7 +203,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getUser"];
+        get: operations["getProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPosts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -436,13 +452,30 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        ProfileResponse: {
+            /** Format: int64 */
+            id: number;
+            username: string;
+            privateAccount: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            postCount: number;
+            /** Format: int64 */
+            followerCount: number;
+            /** Format: int64 */
+            followingCount: number;
+            /** @enum {string} */
+            relationship: "SELF" | "FOLLOWING" | "REQUESTED" | "NONE";
+            canViewPosts: boolean;
+        };
         UserSummaryResponse: {
             /** Format: int64 */
-            id?: number;
-            username?: string;
-            privateAccount?: boolean;
+            id: number;
+            username: string;
+            privateAccount: boolean;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
         };
         NotificationResponse: {
             /** Format: int64 */
@@ -495,6 +528,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["FollowResponse"];
                 };
+            };
+        };
+    };
+    unfollow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -794,7 +847,7 @@ export interface operations {
             };
         };
     };
-    getUser: {
+    getProfile: {
         parameters: {
             query?: never;
             header?: never;
@@ -811,7 +864,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["UserSummaryResponse"];
+                    "*/*": components["schemas"]["ProfileResponse"];
+                };
+            };
+        };
+    };
+    getPosts: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostResponse"][];
                 };
             };
         };

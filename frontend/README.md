@@ -65,6 +65,11 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 - **Gönderi** (`/gonderi/:id`): one post with its comments (author name, oldest first) and a comment box. The
   card's comment count links here. A post that is hidden from you (private account, not yet published) looks
   exactly like one that does not exist: "Gönderi bulunamadı."
+- **Profil** (`/profil/:id`): name, post/follower/following counts and a grid of thumbnails (up to 30, each links
+  to the post). The button follows (`Takip et`), withdraws a pending request (`İsteği geri çek`) or unfollows
+  (`Takipten çık`); after any of them the page is refetched, since counts and access change. A private account
+  you do not follow shows only its header and a lock message, with no post count. On your own profile the button
+  is replaced by a `Gizli hesap` switch. Author names on cards and comments and your name in the header link here.
 - **Yeni** (`/yeni`): pick a photo (an image, at most 10 MB, checked before upload) and a caption, with a
   preview. Moderation runs asynchronously, so a new post starts as PENDING and the page asks again every 2
   seconds (up to 30 times) until it is PUBLISHED, FLAGGED (waits for a moderator, visible only to you) or

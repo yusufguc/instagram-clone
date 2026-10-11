@@ -55,6 +55,13 @@ describe('session', () => {
     expect(screen.getByText('alice')).toBeInTheDocument()
   })
 
+  it('links your name in the header to your own profile', async () => {
+    mockApi(loggedIn)
+    renderApp('/')
+
+    expect(await screen.findByRole('link', { name: 'alice' })).toHaveAttribute('href', '/profil/1')
+  })
+
   it('refreshes only once even when React mounts the provider twice (StrictMode)', async () => {
     const api = mockApi(loggedIn)
     renderApp('/', { strict: true })

@@ -53,6 +53,10 @@ class OpenApiContractIntegrationTest {
 			"AuthResponse", List.of("accessToken", "userId", "username"),
 			"UserResponse", List.of("id", "username", "email", "privateAccount", "createdAt"),
 			"LikeResponse", List.of("liked", "likeCount"),
+			"UserSummaryResponse", List.of("id", "username", "privateAccount", "createdAt"),
+			"CommentResponse", List.of("id", "postId", "userId", "authorUsername", "body", "createdAt"),
+			"ProfileResponse", List.of("id", "username", "privateAccount", "createdAt", "postCount", "followerCount",
+					"followingCount", "relationship", "canViewPosts"),
 			"PostResponse", List.of("id", "userId", "authorUsername", "caption", "status", "likeCount", "likedByMe",
 					"commentCount", "createdAt"));
 
