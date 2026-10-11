@@ -9,6 +9,7 @@ import com.instaklon.notification.NotificationPublisher;
 import com.instaklon.notification.NotificationType;
 import com.instaklon.notification.event.NotificationEvent;
 import com.instaklon.post.Post;
+import com.instaklon.post.PostAccessPolicy;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import org.springframework.stereotype.Service;
@@ -24,20 +25,22 @@ public class EngagementService {
 	private final PostRepository postRepository;
 	private final TrendingService trendingService;
 	private final NotificationPublisher notificationPublisher;
+	private final PostAccessPolicy accessPolicy;
 
 	public EngagementService(LikeRepository likeRepository, CommentRepository commentRepository,
 			PostRepository postRepository, TrendingService trendingService,
-			NotificationPublisher notificationPublisher) {
+			NotificationPublisher notificationPublisher, PostAccessPolicy accessPolicy) {
 		this.likeRepository = likeRepository;
 		this.commentRepository = commentRepository;
 		this.postRepository = postRepository;
 		this.trendingService = trendingService;
 		this.notificationPublisher = notificationPublisher;
+		this.accessPolicy = accessPolicy;
 	}
 
 	@Transactional
 	public LikeResponse like(Long postId, Long userId) {
-		Post post = requirePublishedPost(postId);
+		Post post = requirePublishedPost(postId, userId);
 
 		if (likeRepository.findByPostIdAndUserId(postId, userId).isPresent()) {
 			throw new ConflictException("already liked: " + postId);
@@ -66,7 +69,7 @@ public class EngagementService {
 	}
 
 	public CommentResponse addComment(Long postId, Long userId, String body) {
-		Post post = requirePublishedPost(postId);
+		Post post = requirePublishedPost(postId, userId);
 
 		Comment comment = Comment.builder().postId(postId).userId(userId).body(body).build();
 		CommentResponse response = toResponse(commentRepository.save(comment));
@@ -79,15 +82,22 @@ public class EngagementService {
 		return response;
 	}
 
-	public List<CommentResponse> getComments(Long postId) {
+	public List<CommentResponse> getComments(Long postId, Long viewerId) {
+		findVisiblePost(postId, viewerId);
 		return commentRepository.findByPostIdOrderByCreatedAtAsc(postId).stream()
 				.map(this::toResponse)
 				.toList();
 	}
 
-	private Post requirePublishedPost(Long postId) {
-		Post post = postRepository.findById(postId)
+	// A post the viewer may not see is a 404, the same as one that does not exist.
+	private Post findVisiblePost(Long postId, Long viewerId) {
+		return postRepository.findById(postId)
+				.filter(post -> accessPolicy.canView(post, viewerId))
 				.orElseThrow(() -> new NotFoundException("post not found: " + postId));
+	}
+
+	private Post requirePublishedPost(Long postId, Long viewerId) {
+		Post post = findVisiblePost(postId, viewerId);
 		if (post.getStatus() != PostStatus.PUBLISHED) {
 			throw new BadRequestException("post is not published: " + postId);
 		}
