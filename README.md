@@ -94,6 +94,7 @@ local tracking only).
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
+./scripts/seed-demo.sh        # demo users, follows, posts (real uploads), likes and comments through the API (needs the API, Kafka, Garage and the model service running)
 ./scripts/setup.sh --with-app  # same, plus the API itself in a container (http://localhost:8080)
 ```
 
@@ -159,6 +160,7 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
+After `./scripts/seed-demo.sh`, log in as `demo@example.com` / `demo12345` (the other demo users share the password).
 See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw spring-boot:run`
 or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 `INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
