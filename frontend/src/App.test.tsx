@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { getAccessToken, setAccessToken } from './auth/session'
-import { authBody, json, mockApi, user } from './test/mockApi'
+import { authBody, json, mockApi, postFixture, user } from './test/mockApi'
 
 afterEach(() => {
   setAccessToken(null)
@@ -28,6 +28,7 @@ const loggedOut = { 'POST /api/auth/refresh': () => json(401, { error: 'invalid 
 const loggedIn = {
   'POST /api/auth/refresh': () => json(200, authBody('tok')),
   'GET /api/users/me': () => json(200, user),
+  'GET /api/feed': () => json(200, []),
 }
 
 async function fillAndSubmitLogin(email = 'alice@example.com', password = 'password123') {
@@ -50,14 +51,15 @@ describe('session', () => {
     mockApi(loggedIn)
     renderApp('/')
 
-    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Akış' })).toBeInTheDocument()
+    expect(screen.getByText('alice')).toBeInTheDocument()
   })
 
   it('refreshes only once even when React mounts the provider twice (StrictMode)', async () => {
     const api = mockApi(loggedIn)
     renderApp('/', { strict: true })
 
-    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+    await screen.findByRole('heading', { name: 'Akış' })
     expect(api.count('POST /api/auth/refresh')).toBe(1)
   })
 
@@ -65,13 +67,13 @@ describe('session', () => {
     mockApi(loggedIn)
     renderApp('/login')
 
-    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Akış' })).toBeInTheDocument()
   })
 
   it('logs out: calls the API, drops the token and returns to login', async () => {
     const api = mockApi({ ...loggedIn, 'POST /api/auth/logout': () => json(204) })
     renderApp('/')
-    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+    await screen.findByRole('heading', { name: 'Akış' })
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış yap' }))
 
@@ -88,24 +90,24 @@ describe('session', () => {
       },
     })
     renderApp('/')
-    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+    await screen.findByRole('heading', { name: 'Akış' })
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış yap' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Çıkış yapılamadı')
-    expect(screen.getByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Akış' })).toBeInTheDocument()
     expect(getAccessToken()).toBe('tok')
   })
 
   it('stays logged in when the server refuses the logout', async () => {
     mockApi({ ...loggedIn, 'POST /api/auth/logout': () => json(403) })
     renderApp('/')
-    await screen.findByRole('heading', { name: 'Hoş geldin, alice' })
+    await screen.findByRole('heading', { name: 'Akış' })
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış yap' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Çıkış yapılamadı')
-    expect(screen.getByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Akış' })).toBeInTheDocument()
   })
 })
 
@@ -115,12 +117,13 @@ describe('login page', () => {
       ...loggedOut,
       'POST /api/auth/login': () => json(200, authBody('tok')),
       'GET /api/users/me': () => json(200, user),
+      'GET /api/feed': () => json(200, []),
     })
     renderApp('/login')
 
     await fillAndSubmitLogin()
 
-    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Akış' })).toBeInTheDocument()
     expect(await api.to('POST /api/auth/login')[0].request.json()).toEqual({
       email: 'alice@example.com',
       password: 'password123',
@@ -158,12 +161,13 @@ describe('login page', () => {
       ...loggedOut,
       'POST /api/auth/login': () => json(200, authBody('tok')),
       'GET /api/users/me': () => json(200, user),
+      'GET /api/feed': () => json(200, []),
     })
     renderApp('/')
 
     await fillAndSubmitLogin()
 
-    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Akış' })).toBeInTheDocument()
   })
 })
 
@@ -181,12 +185,13 @@ describe('register page', () => {
       ...loggedOut,
       'POST /api/auth/register': () => json(201, authBody('tok')),
       'GET /api/users/me': () => json(200, user),
+      'GET /api/feed': () => json(200, []),
     })
     renderApp('/register')
 
     await fillAndSubmitRegister()
 
-    expect(await screen.findByRole('heading', { name: 'Hoş geldin, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Akış' })).toBeInTheDocument()
     expect(await api.to('POST /api/auth/register')[0].request.json()).toEqual({
       username: 'alice',
       email: 'alice@example.com',
@@ -218,5 +223,30 @@ describe('register page', () => {
     const username = await screen.findByLabelText('Kullanıcı adı')
     await waitFor(() => expect(username).toHaveAttribute('aria-invalid', 'true'))
     expect(screen.getByText("boyut '3' ile '50' arasında olmalı")).toBeInTheDocument()
+  })
+})
+
+describe('navigation', () => {
+  it('switches between Akış and Keşfet from the header and marks the current one', async () => {
+    const api = mockApi({ ...loggedIn, 'GET /api/discover': () => json(200, [postFixture({ caption: 'trending now' })]) })
+    renderApp('/')
+    await screen.findByRole('heading', { name: 'Akış' })
+    expect(screen.getByRole('link', { name: 'Akış' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Keşfet' })).not.toHaveAttribute('aria-current')
+
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Keşfet' }))
+
+    expect(await screen.findByRole('heading', { name: 'Keşfet' })).toBeInTheDocument()
+    expect(await screen.findByText(/trending now/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Keşfet' })).toHaveAttribute('aria-current', 'page')
+    expect(api.count('GET /api/discover')).toBe(1)
+  })
+
+  it('shows no navigation to a visitor who is not signed in', async () => {
+    mockApi(loggedOut)
+    renderApp('/')
+
+    await screen.findByRole('heading', { name: 'Giriş yap' })
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 })
