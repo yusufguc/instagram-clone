@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Fills a running InstaKlon API with demo data through its public endpoints:
+users, follows, posts with real image uploads, likes and comments.
+
+It goes through the real flow (upload, moderation, publishing), so the API, Kafka,
+the NSFW model service and Garage must all be running. Re-running is safe: when
+the demo users already exist it stops, unless --force is given to add more posts.
+"""
+import argparse
+import json
+import os
+import random
+import struct
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+import zlib
+
+API = os.environ.get("INSTAKLON_API", "http://localhost:8080")
+PASSWORD = "demo12345"
+USERS = ["demo", "ayse", "mehmet", "zeynep", "can"]
+FOLLOWS = [("demo", "ayse"), ("demo", "mehmet"), ("demo", "zeynep"), ("can", "demo"), ("ayse", "mehmet"),
+           ("mehmet", "ayse"), ("zeynep", "ayse"), ("can", "ayse")]
+
+# (author, caption, pattern, seed). The seeds are not arbitrary: the NSFW model scores
+# roughly two thirds of random striped images as 0.25-0.52 (flagged at 0.4), and a flagged
+# post never shows up in a feed. These were each checked against the model and score 0.0.
+POSTS = [
+    ("ayse", "Morning coffee and a good book", "rings", 0),
+    ("ayse", "Found this little street on the way home", "stripes", 13),
+    ("ayse", "Weekend plans: absolutely nothing", "blocks", 2),
+    ("mehmet", "New desk setup, finally done", "checker", 3),
+    ("mehmet", "Trying out a new recipe tonight", "rings", 4),
+    ("mehmet", "Sunday ride", "stripes", 5),
+    ("zeynep", "The view from the top was worth it", "blocks", 6),
+    ("zeynep", "Quiet evening", "checker", 7),
+    ("can", "Match day!", "stripes", 8),
+    ("can", "Late night coding session", "rings", 9),
+    ("demo", "Hello from the demo account", "blocks", 10),
+]
+# (liker, post index)
+LIKES = [("mehmet", 0), ("zeynep", 0), ("can", 0), ("demo", 0), ("demo", 3), ("ayse", 3), ("zeynep", 3),
+         ("demo", 6), ("ayse", 6), ("ayse", 9), ("mehmet", 9), ("demo", 4), ("can", 1), ("demo", 8)]
+# (commenter, post index, text)
+COMMENTS = [("mehmet", 0, "Which book is it?"), ("zeynep", 0, "Love this"), ("can", 0, "Same here"),
+            ("ayse", 3, "That monitor arm is a great idea"), ("demo", 6, "Wow"), ("ayse", 6, "Where was this?"),
+            ("mehmet", 9, "Do you ever sleep?")]
+
+PALETTES = [((233, 84, 32), (244, 205, 74), (30, 60, 114)), ((46, 134, 171), (246, 247, 235), (233, 79, 55)),
+            ((95, 173, 86), (242, 193, 78), (53, 53, 53)), ((155, 93, 229), (241, 91, 181), (254, 228, 64)),
+            ((0, 109, 119), (255, 221, 210), (226, 149, 120))]
+
+
+def make_png(pattern, seed, size=480):
+    """A hard-edged pattern, not a smooth gradient: the NSFW model flagged a plain
+    gradient as nudity once, and flagged posts never show up in anyone's feed."""
+    rng = random.Random(seed)
+    a, b, c = PALETTES[seed % len(PALETTES)]
+    cell = rng.choice([40, 60, 80])
+    blocks = {}
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            if pattern == "stripes":
+                color = (a, b, c)[((x + y) // cell) % 3]
+            elif pattern == "checker":
+                color = a if ((x // cell) + (y // cell)) % 2 == 0 else b
+            elif pattern == "rings":
+                dist = int(((x - size / 2) ** 2 + (y - size / 2) ** 2) ** 0.5)
+                color = (a, b, c)[(dist // cell) % 3]
+            else:
+                key = (x // cell, y // cell)
+                color = blocks.setdefault(key, (a, b, c)[rng.randrange(3)])
+            row.extend(color)
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def call(method, path, token=None, body=None, raw=None, content_type=None):
+    headers = {"Accept-Language": "en"}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    if raw is not None:
+        data, headers["Content-Type"] = raw, content_type
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request(API + path, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = response.read()
+            return response.status, (json.loads(payload) if payload else None)
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode(errors="replace")
+
+
+def multipart(caption, png):
+    boundary = uuid.uuid4().hex
+    parts = [
+        ("--%s\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n%s\r\n" % (boundary, caption)).encode(),
+        ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"demo.png\"\r\n"
+         "Content-Type: image/png\r\n\r\n" % boundary).encode() + png + b"\r\n",
+        ("--%s--\r\n" % boundary).encode(),
+    ]
+    return b"".join(parts), "multipart/form-data; boundary=" + boundary
+
+
+def sign_in(name):
+    """Returns (session, existed_already)."""
+    email = name + "@example.com"
+    status, body = call("POST", "/api/auth/register", body={"username": name, "email": email, "password": PASSWORD})
+    if status == 201:
+        return body, False
+    if status == 409:
+        status, body = call("POST", "/api/auth/login", body={"email": email, "password": PASSWORD})
+        if status == 200:
+            return body, True
+    sys.exit("could not sign in as %s: HTTP %s %s" % (name, status, body))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--force", action="store_true", help="add posts, likes and comments even if the demo users exist")
+    args = parser.parse_args()
+
+    status, _ = call("GET", "/v3/api-docs")
+    if status != 200:
+        sys.exit("the API does not answer at %s (HTTP %s). Start it first." % (API, status))
+
+    sessions, existed = {}, {}
+    for name in USERS:
+        sessions[name], existed[name] = sign_in(name)
+    print("users: %s" % ", ".join("%s%s" % (n, " (already there)" if existed[n] else "") for n in USERS))
+
+    if all(existed.values()) and not args.force:
+        print("The demo users already exist, so nothing else was added (use --force to add more posts).")
+        return print_summary()
+
+    for follower, followee in FOLLOWS:
+        status, _ = call("POST", "/api/users/%d/follow" % sessions[followee]["userId"], sessions[follower]["accessToken"])
+        if status not in (200, 201, 409):
+            sys.exit("follow %s -> %s failed: HTTP %s" % (follower, followee, status))
+    print("follows: %d" % len(FOLLOWS))
+
+    post_ids = []
+    for author, caption, pattern, seed in POSTS:
+        raw, content_type = multipart(caption, make_png(pattern, seed))
+        status, post = call("POST", "/api/posts", sessions[author]["accessToken"], raw=raw, content_type=content_type)
+        if status != 201:
+            sys.exit("upload by %s failed: HTTP %s %s" % (author, status, post))
+        post_ids.append(post["id"])
+
+    outcome = {}
+    for index, post_id in enumerate(post_ids):
+        token = sessions[POSTS[index][0]]["accessToken"]
+        for _ in range(60):
+            status, post = call("GET", "/api/posts/%d" % post_id, token)
+            if post["status"] != "PENDING":
+                break
+            time.sleep(0.5)
+        outcome[post_id] = post["status"]
+    counts = {s: list(outcome.values()).count(s) for s in set(outcome.values())}
+    print("posts: %d uploaded, moderation: %s" % (len(post_ids), counts))
+    for index, post_id in enumerate(post_ids):
+        if outcome[post_id] != "PUBLISHED":
+            print("WARNING: %s's post %r is %s and will not appear in any feed" % (POSTS[index][0], POSTS[index][1], outcome[post_id]))
+
+    for liker, index in LIKES:
+        if outcome[post_ids[index]] == "PUBLISHED":
+            call("POST", "/api/posts/%d/like" % post_ids[index], sessions[liker]["accessToken"])
+    for commenter, index, text in COMMENTS:
+        if outcome[post_ids[index]] == "PUBLISHED":
+            call("POST", "/api/posts/%d/comments" % post_ids[index], sessions[commenter]["accessToken"], body={"body": text})
+    print("likes: %d, comments: %d" % (len(LIKES), len(COMMENTS)))
+    print_summary()
+
+
+def print_summary():
+    print("\nLog in with any of these (password %s for all):" % PASSWORD)
+    for name in USERS:
+        print("  %s@example.com%s" % (name, "   <- follows ayse, mehmet and zeynep, so its feed has posts" if name == "demo" else ""))
+
+
+if __name__ == "__main__":
+    main()
