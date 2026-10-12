@@ -55,6 +55,13 @@ describe('session', () => {
     expect(screen.getByText('alice')).toBeInTheDocument()
   })
 
+  it('has a search tab in the header', async () => {
+    mockApi(loggedIn)
+    renderApp('/')
+
+    expect(await screen.findByRole('link', { name: 'Ara' })).toHaveAttribute('href', '/ara')
+  })
+
   it('links your name in the header to your own profile', async () => {
     mockApi(loggedIn)
     renderApp('/')

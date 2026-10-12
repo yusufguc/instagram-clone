@@ -90,17 +90,24 @@ public class FollowService {
 		return toSummaries(follows.stream().map(Follow::getFolloweeId).toList());
 	}
 
-	// Follower/following lists of a private account are visible only to the
-	// account owner; public accounts' lists are visible to anyone.
+	// A private account's follower/following lists are open to the owner and to
+	// approved followers (a pending request does not count); public accounts' lists
+	// are open to anyone.
 	private void assertListVisible(Long targetUserId, Long requesterId) {
 		if (targetUserId.equals(requesterId)) {
 			return;
 		}
 		User target = userRepository.findById(targetUserId)
 				.orElseThrow(() -> new NotFoundException("user not found: " + targetUserId));
-		if (target.isPrivateAccount()) {
+		if (target.isPrivateAccount() && !followsWithAcceptedRequest(requesterId, targetUserId)) {
 			throw new ForbiddenException("this account's follow lists are private");
 		}
+	}
+
+	private boolean followsWithAcceptedRequest(Long followerId, Long followeeId) {
+		return followRepository.findByFollowerIdAndFolloweeId(followerId, followeeId)
+				.map(follow -> follow.getStatus() == FollowStatus.ACCEPTED)
+				.orElse(false);
 	}
 
 	private Map<Long, User> usersById(List<Long> userIds) {

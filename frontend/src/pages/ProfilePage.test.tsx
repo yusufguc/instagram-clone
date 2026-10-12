@@ -55,6 +55,21 @@ describe('ProfilePage', () => {
     expect(screen.queryByText('Henüz gönderi yok.')).not.toBeInTheDocument()
   })
 
+  it('still shows how many posts a locked profile has', async () => {
+    mockApi(baseRoutes(profileFixture({ privateAccount: true, canViewPosts: false, postCount: 4 }), []))
+    renderPage()
+    await screen.findByText(/Bu hesap gizli\./)
+    expect(screen.getByText('gönderi').previousSibling).toHaveTextContent('4')
+  })
+
+  it('links the follower and following counts to their lists', async () => {
+    mockApi(baseRoutes(profileFixture({ id: 2 })))
+    renderPage()
+    await screen.findByRole('heading', { name: 'bob' })
+    expect(screen.getByRole('link', { name: /5\s*takipçi/ })).toHaveAttribute('href', '/profil/2/takipciler')
+    expect(screen.getByRole('link', { name: /3\s*takip$/ })).toHaveAttribute('href', '/profil/2/takip-edilenler')
+  })
+
   it('marks a private account in the header', async () => {
     mockApi(baseRoutes(profileFixture({ privateAccount: true })))
     renderPage()

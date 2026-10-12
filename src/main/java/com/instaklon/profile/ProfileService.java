@@ -40,8 +40,7 @@ public class ProfileService {
 		User user = findUser(profileId);
 		Relationship relationship = relationship(profileId, viewerId);
 		boolean canViewPosts = canViewPosts(user, relationship);
-		long postCount = !canViewPosts ? 0
-				: relationship == Relationship.SELF ? postRepository.countByUserId(profileId)
+		long postCount = relationship == Relationship.SELF ? postRepository.countByUserId(profileId)
 				: postRepository.countByUserIdAndStatus(profileId, PostStatus.PUBLISHED);
 
 		return new ProfileResponse(user.getId(), user.getUsername(), user.isPrivateAccount(), user.getCreatedAt(),
