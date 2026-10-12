@@ -142,27 +142,30 @@ class ProfileIntegrationTest {
 	}
 
 	@Test
-	void aPrivateProfileShowsItsHeaderButNoPostsToNonFollowers() {
+	void aPrivateProfileShowsItsPostCountButNoPostsToNonFollowers() {
 		AuthResponse owner = register("pf2_owner");
 		AuthResponse fan = register("pf2_fan");
 		AuthResponse stranger = register("pf2_stranger");
 		AuthResponse applicant = register("pf2_applicant");
 		post(owner, PostStatus.PUBLISHED, "secret");
+		post(owner, PostStatus.PUBLISHED, "secret2");
+		post(owner, PostStatus.FLAGGED, "never counted for others");
 		makePrivate(owner);
 		approve(owner, follow(fan, owner));
 		follow(applicant, owner);
 
 		ProfileResponse seenByStranger = profile(stranger, owner);
 		assertThat(seenByStranger.canViewPosts()).isFalse();
-		assertThat(seenByStranger.postCount()).isZero();
+		assertThat(seenByStranger.postCount()).isEqualTo(2); // the number is public, the photos are not
 		assertThat(captions(stranger, owner, "")).isEmpty();
 		assertThat(profile(applicant, owner).canViewPosts()).isFalse();
+		assertThat(profile(applicant, owner).postCount()).isEqualTo(2);
 		assertThat(captions(applicant, owner, "")).isEmpty();
 
 		ProfileResponse seenByFan = profile(fan, owner);
 		assertThat(seenByFan.canViewPosts()).isTrue();
-		assertThat(seenByFan.postCount()).isEqualTo(1);
-		assertThat(captions(fan, owner, "")).containsExactly("secret");
+		assertThat(seenByFan.postCount()).isEqualTo(2);
+		assertThat(captions(fan, owner, "")).containsExactly("secret2", "secret");
 	}
 
 	@Test

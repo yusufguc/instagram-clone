@@ -9,7 +9,7 @@ public record ProfileResponse(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String username,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean privateAccount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
-		// Posts the viewer may see, so the number never reveals what is hidden from them.
+		// Published posts (all of them for the owner); the number is public even when the photos are not.
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long postCount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long followerCount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long followingCount,

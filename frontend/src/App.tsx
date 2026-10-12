@@ -6,6 +6,8 @@ import DiscoverPage from './pages/DiscoverPage'
 import FeedPage from './pages/FeedPage'
 import NewPostPage from './pages/NewPostPage'
 import LoginPage from './pages/LoginPage'
+import FollowListPage from './pages/FollowListPage'
+import SearchPage from './pages/SearchPage'
 import ProfilePage from './pages/ProfilePage'
 import PostDetailPage from './pages/PostDetailPage'
 import RegisterPage from './pages/RegisterPage'
@@ -35,6 +37,7 @@ function Header() {
             <nav aria-label="Ana gezinme" className="flex gap-4">
               <NavLink to="/" end className={tabClass}>Akış</NavLink>
               <NavLink to="/kesfet" className={tabClass}>Keşfet</NavLink>
+              <NavLink to="/ara" className={tabClass}>Ara</NavLink>
               <NavLink to="/yeni" className={tabClass}>Yeni</NavLink>
             </nav>
             <span className="text-neutral-400" aria-hidden="true">|</span>
@@ -70,6 +73,9 @@ export default function App() {
             <Route path="/yeni" element={<NewPostPage />} />
             <Route path="/gonderi/:id" element={<PostDetailPage />} />
             <Route path="/profil/:id" element={<ProfilePage />} />
+            <Route path="/profil/:id/takipciler" element={<FollowListPage kind="followers" />} />
+            <Route path="/profil/:id/takip-edilenler" element={<FollowListPage kind="following" />} />
+            <Route path="/ara" element={<SearchPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

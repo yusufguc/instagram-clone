@@ -102,8 +102,8 @@ export default function ProfilePage() {
 
       <dl className="mt-4 flex gap-6 px-1 text-sm">
         <Stat label="gönderi" value={profile.postCount} />
-        <Stat label="takipçi" value={profile.followerCount} />
-        <Stat label="takip" value={profile.followingCount} />
+        <Stat label="takipçi" value={profile.followerCount} to={`/profil/${profile.id}/takipciler`} />
+        <Stat label="takip" value={profile.followingCount} to={`/profil/${profile.id}/takip-edilenler`} />
       </dl>
 
       <div className="mt-6">
@@ -134,13 +134,16 @@ export default function ProfilePage() {
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex gap-1">
+function Stat({ label, value, to }: { label: string; value: number; to?: string }) {
+  const content = (
+    <>
       <dd className="font-semibold">{value}</dd>
       <dt className="text-neutral-600">{label}</dt>
-    </div>
+    </>
   )
+  return to
+    ? <div><Link to={to} className="flex gap-1 hover:underline">{content}</Link></div>
+    : <div className="flex gap-1">{content}</div>
 }
 
 const FOLLOW_ACTIONS = {

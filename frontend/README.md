@@ -70,6 +70,13 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
   (`Takipten çık`); after any of them the page is refetched, since counts and access change. A private account
   you do not follow shows only its header and a lock message, with no post count. On your own profile the button
   is replaced by a `Gizli hesap` switch. Author names on cards and comments and your name in the header link here.
+- **Takipçiler / Takip edilenler** (`/profil/:id/takipciler`, `/takip-edilenler`): reached from the counts on a
+  profile. Each row opens that profile; a box filters the list as you type (client-side, Turkish-aware, so "I"
+  finds "ı"). A private account's lists open for its owner and approved followers; everyone else sees
+  "Bu hesabın listelerini görmek için onu takip etmelisin." A private profile still shows its post count to
+  everyone, but the photos only to approved followers.
+- **Ara** (`/ara`): finds users by name (up to 20) after a 300 ms pause in typing; an older answer never replaces
+  a newer search. Private accounts are marked.
 - **Yeni** (`/yeni`): pick a photo (an image, at most 10 MB, checked before upload) and a caption, with a
   preview. Moderation runs asynchronously, so a new post starts as PENDING and the page asks again every 2
   seconds (up to 30 times) until it is PUBLISHED, FLAGGED (waits for a moderator, visible only to you) or

@@ -144,23 +144,59 @@ class FollowIntegrationTest {
 	}
 
 	@Test
-	void followersListIsHiddenForAPrivateAccountExceptTheOwner() {
+	void aPrivateAccountsFollowListsAreOpenToItsOwnerAndApprovedFollowersOnly() {
 		AuthResponse owner = register("private_owner", "private_owner@example.com");
 		AuthResponse stranger = register("private_stranger", "private_stranger@example.com");
+		AuthResponse insider = register("private_insider", "private_insider@example.com");
+		AuthResponse applicant = register("private_applicant", "private_applicant@example.com");
 
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
 				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())),
 				UserResponse.class);
+		FollowResponse accepted = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(insider.accessToken())), FollowResponse.class).getBody();
+		restTemplate.exchange("/api/follow-requests/" + accepted.id() + "/approve", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(owner.accessToken())), String.class);
+		restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(applicant.accessToken())), FollowResponse.class); // stays pending
 
-		ResponseEntity<String> forbidden = restTemplate.exchange(
-				"/api/users/" + owner.userId() + "/followers", HttpMethod.GET,
-				new HttpEntity<>(authHeaders(stranger.accessToken())), String.class);
-		assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		for (String list : new String[] { "followers", "following" }) {
+			String url = "/api/users/" + owner.userId() + "/" + list;
+			assertThat(listStatus(url, stranger)).as(list + " for a stranger").isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(listStatus(url, applicant)).as(list + " for a pending applicant").isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(listStatus(url, insider)).as(list + " for an approved follower").isEqualTo(HttpStatus.OK);
+			assertThat(listStatus(url, owner)).as(list + " for the owner").isEqualTo(HttpStatus.OK);
+		}
 
-		ResponseEntity<UserSummaryResponse[]> ownView = restTemplate.exchange(
+		ResponseEntity<UserSummaryResponse[]> seenByInsider = restTemplate.exchange(
 				"/api/users/" + owner.userId() + "/followers", HttpMethod.GET,
-				new HttpEntity<>(authHeaders(owner.accessToken())), UserSummaryResponse[].class);
-		assertThat(ownView.getStatusCode()).isEqualTo(HttpStatus.OK);
+				new HttpEntity<>(authHeaders(insider.accessToken())), UserSummaryResponse[].class);
+		assertThat(seenByInsider.getBody()).extracting(UserSummaryResponse::username).containsExactly("private_insider");
+	}
+
+	@Test
+	void anApprovedFollowerLosesAccessToTheListsWhenTheyUnfollow() {
+		AuthResponse owner = register("private_owner2", "private_owner2@example.com");
+		AuthResponse insider = register("private_insider2", "private_insider2@example.com");
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
+				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())),
+				UserResponse.class);
+		FollowResponse request = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(insider.accessToken())), FollowResponse.class).getBody();
+		restTemplate.exchange("/api/follow-requests/" + request.id() + "/approve", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(owner.accessToken())), String.class);
+		String url = "/api/users/" + owner.userId() + "/followers";
+		assertThat(listStatus(url, insider)).isEqualTo(HttpStatus.OK);
+
+		restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.DELETE,
+				new HttpEntity<>(authHeaders(insider.accessToken())), String.class);
+
+		assertThat(listStatus(url, insider)).isEqualTo(HttpStatus.FORBIDDEN);
+	}
+
+	private HttpStatus listStatus(String url, AuthResponse viewer) {
+		return (HttpStatus) restTemplate.exchange(url, HttpMethod.GET,
+				new HttpEntity<>(authHeaders(viewer.accessToken())), String.class).getStatusCode();
 	}
 
 }
