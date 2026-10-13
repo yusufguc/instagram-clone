@@ -4,6 +4,7 @@ import com.instaklon.common.ConflictException;
 import com.instaklon.common.ForbiddenException;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.follow.dto.FollowRequestResponse;
+import com.instaklon.follow.dto.PendingCountResponse;
 import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.notification.NotificationPublisher;
 import com.instaklon.notification.NotificationType;
@@ -63,6 +64,10 @@ public class FollowService {
 		Follow follow = followRepository.findByFollowerIdAndFolloweeId(followerId, followeeId)
 				.orElseThrow(() -> new NotFoundException("not following user: " + followeeId));
 		followRepository.delete(follow);
+	}
+
+	public PendingCountResponse countPendingRequests(Long followeeId) {
+		return new PendingCountResponse(followRepository.countByFolloweeIdAndStatus(followeeId, FollowStatus.PENDING));
 	}
 
 	public List<FollowRequestResponse> getPendingRequests(Long followeeId) {
@@ -128,10 +133,11 @@ public class FollowService {
 		Follow follow = getOwnedPendingRequest(requestId, actingUserId);
 		follow.setStatus(FollowStatus.ACCEPTED);
 		Follow saved = followRepository.save(follow);
-
 		notificationPublisher.publish(
 				new NotificationEvent(NotificationType.FOLLOW, follow.getFolloweeId(), follow.getFollowerId(), null));
-
+		// Only an approval is announced to the requester; a rejection is silent.
+		notificationPublisher.publish(new NotificationEvent(NotificationType.FOLLOW_ACCEPTED, follow.getFollowerId(),
+				follow.getFolloweeId(), null));
 		return toResponse(saved);
 	}
 
@@ -145,6 +151,10 @@ public class FollowService {
 				.orElseThrow(() -> new NotFoundException("follow request not found: " + requestId));
 		if (!follow.getFolloweeId().equals(actingUserId)) {
 			throw new ForbiddenException("not your follow request: " + requestId);
+		}
+		// An accepted follow is no longer a request: answering it again must neither notify twice nor undo it.
+		if (follow.getStatus() != FollowStatus.PENDING) {
+			throw new NotFoundException("follow request not found: " + requestId);
 		}
 		return follow;
 	}

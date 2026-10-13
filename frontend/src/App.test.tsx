@@ -55,6 +55,39 @@ describe('session', () => {
     expect(screen.getByText('alice')).toBeInTheDocument()
   })
 
+  it('shows the unread count on the notifications tab', async () => {
+    mockApi({
+      ...loggedIn,
+      'GET /api/notifications/unread-count': () => json(200, { count: 3 }),
+      'GET /api/follow-requests/count': () => json(200, { count: 2 }),
+    })
+    renderApp('/')
+
+    expect(await screen.findByRole('link', { name: /Bildirimler.*5 yeni/ })).toHaveAttribute('href', '/bildirimler')
+  })
+
+  it('shows no badge when there is nothing new', async () => {
+    mockApi({
+      ...loggedIn,
+      'GET /api/notifications/unread-count': () => json(200, { count: 0 }),
+      'GET /api/follow-requests/count': () => json(200, { count: 0 }),
+    })
+    renderApp('/')
+
+    expect(await screen.findByRole('link', { name: 'Bildirimler' })).toBeInTheDocument()
+  })
+
+  it('caps a huge count at 99+', async () => {
+    mockApi({
+      ...loggedIn,
+      'GET /api/notifications/unread-count': () => json(200, { count: 150 }),
+      'GET /api/follow-requests/count': () => json(200, { count: 0 }),
+    })
+    renderApp('/')
+
+    expect(await screen.findByRole('link', { name: /Bildirimler.*99\+ yeni/ })).toBeInTheDocument()
+  })
+
   it('has a search tab in the header', async () => {
     mockApi(loggedIn)
     renderApp('/')

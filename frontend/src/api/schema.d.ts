@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markAllRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/follow-requests/{id}/reject": {
         parameters: {
             query?: never;
@@ -324,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unreadCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/follow-requests": {
         parameters: {
             query?: never;
@@ -332,6 +364,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getPendingRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/follow-requests/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["countPendingRequests"];
         put?: never;
         post?: never;
         delete?: never;
@@ -378,13 +426,13 @@ export interface components {
     schemas: {
         FollowResponse: {
             /** Format: int64 */
-            id?: number;
+            id: number;
             /** Format: int64 */
-            followerId?: number;
+            followerId: number;
             /** Format: int64 */
-            followeeId?: number;
+            followeeId: number;
             /** @enum {string} */
-            status?: "PENDING" | "ACCEPTED";
+            status: "PENDING" | "ACCEPTED";
         };
         PostResponse: {
             /** Format: int64 */
@@ -479,26 +527,34 @@ export interface components {
         };
         NotificationResponse: {
             /** Format: int64 */
-            id?: number;
+            id: number;
             /** @enum {string} */
-            type?: "FOLLOW" | "LIKE" | "COMMENT" | "POST_REJECTED";
+            type: "FOLLOW" | "FOLLOW_ACCEPTED" | "LIKE" | "COMMENT" | "POST_REJECTED";
             /** Format: int64 */
             actorUserId?: number;
             actorUsername?: string;
             /** Format: int64 */
             postId?: number;
-            read?: boolean;
+            read: boolean;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
+        };
+        UnreadCountResponse: {
+            /** Format: int64 */
+            count: number;
         };
         FollowRequestResponse: {
             /** Format: int64 */
-            id?: number;
+            id: number;
             /** Format: int64 */
-            followerId?: number;
-            followerUsername?: string;
+            followerId: number;
+            followerUsername: string;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
+        };
+        PendingCountResponse: {
+            /** Format: int64 */
+            count: number;
         };
     };
     responses: never;
@@ -678,6 +734,24 @@ export interface operations {
             path: {
                 id: number;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    markAllRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -1003,7 +1077,9 @@ export interface operations {
     };
     getNotifications: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1017,6 +1093,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["NotificationResponse"][];
+                };
+            };
+        };
+    };
+    unreadCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnreadCountResponse"];
                 };
             };
         };
@@ -1037,6 +1133,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FollowRequestResponse"][];
+                };
+            };
+        };
+    };
+    countPendingRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PendingCountResponse"];
                 };
             };
         };
