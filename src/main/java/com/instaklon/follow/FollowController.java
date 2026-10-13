@@ -2,6 +2,7 @@ package com.instaklon.follow;
 
 import com.instaklon.common.security.UserPrincipal;
 import com.instaklon.follow.dto.FollowRequestResponse;
+import com.instaklon.follow.dto.PendingCountResponse;
 import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.user.dto.UserSummaryResponse;
 import org.springframework.http.HttpStatus;
@@ -47,6 +48,11 @@ public class FollowController {
 	public List<UserSummaryResponse> getFollowing(@AuthenticationPrincipal UserPrincipal principal,
 			@PathVariable Long id) {
 		return followService.getFollowing(id, principal.getUserId());
+	}
+
+	@GetMapping("/api/follow-requests/count")
+	public PendingCountResponse countPendingRequests(@AuthenticationPrincipal UserPrincipal principal) {
+		return followService.countPendingRequests(principal.getUserId());
 	}
 
 	@GetMapping("/api/follow-requests")

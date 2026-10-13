@@ -49,16 +49,21 @@ class OpenApiContractIntegrationTest {
 	@Autowired
 	TestRestTemplate restTemplate;
 
-	private static final Map<String, List<String>> REQUIRED_FIELDS = Map.of(
-			"AuthResponse", List.of("accessToken", "userId", "username"),
-			"UserResponse", List.of("id", "username", "email", "privateAccount", "createdAt"),
-			"LikeResponse", List.of("liked", "likeCount"),
-			"UserSummaryResponse", List.of("id", "username", "privateAccount", "createdAt"),
-			"CommentResponse", List.of("id", "postId", "userId", "authorUsername", "body", "createdAt"),
-			"ProfileResponse", List.of("id", "username", "privateAccount", "createdAt", "postCount", "followerCount",
-					"followingCount", "relationship", "canViewPosts"),
-			"PostResponse", List.of("id", "userId", "authorUsername", "caption", "status", "likeCount", "likedByMe",
-					"commentCount", "createdAt"));
+	private static final Map<String, List<String>> REQUIRED_FIELDS = Map.ofEntries(
+			Map.entry("AuthResponse", List.of("accessToken", "userId", "username")),
+			Map.entry("UserResponse", List.of("id", "username", "email", "privateAccount", "createdAt")),
+			Map.entry("LikeResponse", List.of("liked", "likeCount")),
+			Map.entry("UserSummaryResponse", List.of("id", "username", "privateAccount", "createdAt")),
+			Map.entry("CommentResponse", List.of("id", "postId", "userId", "authorUsername", "body", "createdAt")),
+			Map.entry("NotificationResponse", List.of("id", "type", "read", "createdAt")),
+			Map.entry("UnreadCountResponse", List.of("count")),
+			Map.entry("PendingCountResponse", List.of("count")),
+			Map.entry("FollowRequestResponse", List.of("id", "followerId", "followerUsername", "createdAt")),
+			Map.entry("FollowResponse", List.of("id", "followerId", "followeeId", "status")),
+			Map.entry("ProfileResponse", List.of("id", "username", "privateAccount", "createdAt", "postCount", "followerCount",
+					"followingCount", "relationship", "canViewPosts")),
+			Map.entry("PostResponse", List.of("id", "userId", "authorUsername", "caption", "status", "likeCount", "likedByMe",
+					"commentCount", "createdAt")));
 
 	@Test
 	void dtosTheFrontendReliesOnListTheirAlwaysPresentFieldsAsRequired() throws Exception {

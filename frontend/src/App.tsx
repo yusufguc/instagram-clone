@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { useAuth } from './auth/useAuth'
+import { InboxProvider } from './inbox/InboxProvider'
+import { useInbox } from './inbox/useInbox'
 import { ProtectedRoute, PublicOnlyRoute } from './auth/routes'
 import DiscoverPage from './pages/DiscoverPage'
 import FeedPage from './pages/FeedPage'
+import NotificationsPage from './pages/NotificationsPage'
 import NewPostPage from './pages/NewPostPage'
 import LoginPage from './pages/LoginPage'
 import FollowListPage from './pages/FollowListPage'
@@ -15,6 +18,7 @@ import RegisterPage from './pages/RegisterPage'
 function Header() {
   const { state, logout } = useAuth()
   const [logoutError, setLogoutError] = useState<string | null>(null)
+  const { total: inboxTotal } = useInbox()
 
   async function handleLogout() {
     setLogoutError(null)
@@ -39,6 +43,15 @@ function Header() {
               <NavLink to="/kesfet" className={tabClass}>Keşfet</NavLink>
               <NavLink to="/ara" className={tabClass}>Ara</NavLink>
               <NavLink to="/yeni" className={tabClass}>Yeni</NavLink>
+              <NavLink to="/bildirimler" className={tabClass}>
+                Bildirimler
+                {inboxTotal > 0 && (
+                  <span className="ml-1 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-medium text-white">
+                    {inboxTotal > 99 ? '99+' : inboxTotal}{' '}
+                    <span className="sr-only">yeni</span>
+                  </span>
+                )}
+              </NavLink>
             </nav>
             <span className="text-neutral-400" aria-hidden="true">|</span>
             <Link to={`/profil/${state.user.id}`} className="text-neutral-600 hover:underline">{state.user.username}</Link>
@@ -59,27 +72,30 @@ function Header() {
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900">
-      <Header />
-      <main className="mx-auto max-w-xl px-4 py-2">
-        <Routes>
-          <Route element={<PublicOnlyRoute />}>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-          </Route>
-          <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<FeedPage />} />
-            <Route path="/kesfet" element={<DiscoverPage />} />
-            <Route path="/yeni" element={<NewPostPage />} />
-            <Route path="/gonderi/:id" element={<PostDetailPage />} />
-            <Route path="/profil/:id" element={<ProfilePage />} />
-            <Route path="/profil/:id/takipciler" element={<FollowListPage kind="followers" />} />
-            <Route path="/profil/:id/takip-edilenler" element={<FollowListPage kind="following" />} />
-            <Route path="/ara" element={<SearchPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-    </div>
+    <InboxProvider>
+      <div className="min-h-screen bg-neutral-50 text-neutral-900">
+        <Header />
+        <main className="mx-auto max-w-xl px-4 py-2">
+          <Routes>
+            <Route element={<PublicOnlyRoute />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+            </Route>
+            <Route element={<ProtectedRoute />}>
+              <Route path="/" element={<FeedPage />} />
+              <Route path="/kesfet" element={<DiscoverPage />} />
+              <Route path="/yeni" element={<NewPostPage />} />
+              <Route path="/gonderi/:id" element={<PostDetailPage />} />
+              <Route path="/profil/:id" element={<ProfilePage />} />
+              <Route path="/profil/:id/takipciler" element={<FollowListPage kind="followers" />} />
+              <Route path="/profil/:id/takip-edilenler" element={<FollowListPage kind="following" />} />
+              <Route path="/ara" element={<SearchPage />} />
+              <Route path="/bildirimler" element={<NotificationsPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+    </InboxProvider>
   )
 }

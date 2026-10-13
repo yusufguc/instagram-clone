@@ -3,6 +3,7 @@ package com.instaklon;
 import com.instaklon.follow.FollowStatus;
 import com.instaklon.follow.dto.FollowRequestResponse;
 import com.instaklon.follow.dto.FollowResponse;
+import com.instaklon.follow.dto.PendingCountResponse;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
@@ -197,6 +198,38 @@ class FollowIntegrationTest {
 	private HttpStatus listStatus(String url, AuthResponse viewer) {
 		return (HttpStatus) restTemplate.exchange(url, HttpMethod.GET,
 				new HttpEntity<>(authHeaders(viewer.accessToken())), String.class).getStatusCode();
+	}
+
+	@Test
+	void thePendingRequestCountIgnoresAcceptedFollowsAndTracksApprovals() {
+		AuthResponse owner = register("fr_cnt_owner", "fr_cnt_owner@example.com");
+		AuthResponse a = register("fr_cnt_a", "fr_cnt_a@example.com");
+		AuthResponse b = register("fr_cnt_b", "fr_cnt_b@example.com");
+		AuthResponse other = register("fr_cnt_other", "fr_cnt_other@example.com");
+		assertThat(pendingCount(owner)).isZero();
+
+		// a public account's follows are accepted at once and are not requests
+		restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(other.accessToken())), FollowResponse.class);
+		assertThat(pendingCount(owner)).isZero();
+
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
+				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())), UserResponse.class);
+		FollowResponse first = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(a.accessToken())), FollowResponse.class).getBody();
+		restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(b.accessToken())), FollowResponse.class);
+		assertThat(pendingCount(owner)).isEqualTo(2);
+		assertThat(pendingCount(a)).isZero(); // counts are per recipient
+
+		restTemplate.exchange("/api/follow-requests/" + first.id() + "/approve", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(owner.accessToken())), String.class);
+		assertThat(pendingCount(owner)).isEqualTo(1);
+	}
+
+	private long pendingCount(AuthResponse who) {
+		return restTemplate.exchange("/api/follow-requests/count", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(who.accessToken())), PendingCountResponse.class).getBody().count();
 	}
 
 }

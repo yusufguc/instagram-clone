@@ -3,9 +3,11 @@ package com.instaklon;
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.notification.NotificationType;
 import com.instaklon.notification.dto.NotificationResponse;
+import com.instaklon.notification.dto.UnreadCountResponse;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
+import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
 import com.instaklon.user.dto.UserResponse;
 import org.awaitility.Awaitility;
@@ -199,6 +201,156 @@ class NotificationIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
 		assertThat(getNotifications(followee.accessToken())[0].read()).isTrue();
+	}
+
+	private long unreadCount(AuthResponse who) {
+		return restTemplate.exchange("/api/notifications/unread-count", HttpMethod.GET,
+				new HttpEntity<>(authHeaders(who.accessToken())), UnreadCountResponse.class).getBody().count();
+	}
+
+	private void follow(AuthResponse follower, AuthResponse target) {
+		restTemplate.exchange("/api/users/" + target.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(follower.accessToken())), String.class);
+	}
+
+	@Test
+	void theUnreadCountFollowsReadingOneAndReadingAll() {
+		AuthResponse owner = register("notif_cnt_owner", "notif_cnt_owner@example.com");
+		AuthResponse a = register("notif_cnt_a", "notif_cnt_a@example.com");
+		AuthResponse b = register("notif_cnt_b", "notif_cnt_b@example.com");
+		AuthResponse c = register("notif_cnt_c", "notif_cnt_c@example.com");
+		assertThat(unreadCount(owner)).isZero();
+
+		follow(a, owner);
+		follow(b, owner);
+		follow(c, owner);
+		Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(unreadCount(owner)).isEqualTo(3));
+
+		Long first = getNotifications(owner.accessToken())[0].id();
+		restTemplate.exchange("/api/notifications/" + first + "/read", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(owner.accessToken())), Void.class);
+		assertThat(unreadCount(owner)).isEqualTo(2);
+
+		ResponseEntity<Void> all = restTemplate.exchange("/api/notifications/read-all", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(owner.accessToken())), Void.class);
+		assertThat(all.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(unreadCount(owner)).isZero();
+		assertThat(getNotifications(owner.accessToken())).hasSize(3).allMatch(NotificationResponse::read);
+	}
+
+	@Test
+	void readingAllLeavesOtherPeoplesNotificationsUntouched() {
+		AuthResponse one = register("notif_iso_one", "notif_iso_one@example.com");
+		AuthResponse two = register("notif_iso_two", "notif_iso_two@example.com");
+		AuthResponse fan = register("notif_iso_fan", "notif_iso_fan@example.com");
+		follow(fan, one);
+		follow(fan, two);
+		Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+			assertThat(unreadCount(one)).isEqualTo(1);
+			assertThat(unreadCount(two)).isEqualTo(1);
+		});
+
+		restTemplate.exchange("/api/notifications/read-all", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(one.accessToken())), Void.class);
+
+		assertThat(unreadCount(one)).isZero();
+		assertThat(unreadCount(two)).isEqualTo(1);
+	}
+
+	@Test
+	void theListIsNewestFirstAndCappedByTheLimit() {
+		AuthResponse owner = register("notif_lim_owner", "notif_lim_owner@example.com");
+		AuthResponse[] fans = new AuthResponse[3];
+		for (int i = 0; i < 3; i++) {
+			fans[i] = register("notif_lim_fan" + i, "notif_lim_fan" + i + "@example.com");
+			follow(fans[i], owner);
+			int expected = i + 1;
+			Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(unreadCount(owner)).isEqualTo(expected));
+		}
+
+		NotificationResponse[] two = notifications(owner, "?limit=2");
+		assertThat(two).extracting(NotificationResponse::actorUserId).containsExactly(fans[2].userId(), fans[1].userId());
+		assertThat(notifications(owner, "?limit=0")).hasSize(1);
+		assertThat(notifications(owner, "?limit=-3")).hasSize(1);
+		assertThat(notifications(owner, "?limit=100000")).hasSize(3);
+	}
+
+	private NotificationResponse[] notifications(AuthResponse who, String query) {
+		return restTemplate.exchange("/api/notifications" + query, HttpMethod.GET,
+				new HttpEntity<>(authHeaders(who.accessToken())), NotificationResponse[].class).getBody();
+	}
+
+	private FollowResponse requestToFollowPrivate(AuthResponse requester, AuthResponse owner) {
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
+				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())), UserResponse.class);
+		return restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(requester.accessToken())), FollowResponse.class).getBody();
+	}
+
+	private HttpStatus answer(AuthResponse owner, FollowResponse request, String action) {
+		return (HttpStatus) restTemplate.exchange("/api/follow-requests/" + request.id() + "/" + action, HttpMethod.POST,
+				new HttpEntity<>(authHeaders(owner.accessToken())), String.class).getStatusCode();
+	}
+
+	private long countOfType(AuthResponse who, NotificationType type) {
+		return Arrays.stream(getNotifications(who.accessToken())).filter(n -> n.type() == type).count();
+	}
+
+	@Test
+	void approvingARequestTellsTheRequesterAndRejectingTellsNoOne() {
+		AuthResponse owner = register("notif_acc_owner", "notif_acc_owner@example.com");
+		AuthResponse accepted = register("notif_acc_yes", "notif_acc_yes@example.com");
+		AuthResponse rejected = register("notif_acc_no", "notif_acc_no@example.com");
+		FollowResponse yes = requestToFollowPrivate(accepted, owner);
+		FollowResponse no = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST,
+				new HttpEntity<>(authHeaders(rejected.accessToken())), FollowResponse.class).getBody();
+
+		assertThat(answer(owner, yes, "approve")).isEqualTo(HttpStatus.OK);
+		assertThat(answer(owner, no, "reject")).isEqualTo(HttpStatus.NO_CONTENT);
+
+		Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+				assertThat(getNotifications(accepted.accessToken())).anyMatch(n ->
+						n.type() == NotificationType.FOLLOW_ACCEPTED && n.actorUserId().equals(owner.userId())
+								&& n.actorUsername().equals("notif_acc_owner") && !n.read()));
+		// give a wrongly sent notification time to arrive before saying there is none
+		Awaitility.await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(6)).untilAsserted(() -> {
+			assertThat(getNotifications(rejected.accessToken())).isEmpty();
+			assertThat(countOfType(accepted, NotificationType.FOLLOW_ACCEPTED)).isEqualTo(1);
+		});
+	}
+
+	@Test
+	void aPublicAccountsInstantFollowDoesNotSendAnAcceptedNotice() {
+		AuthResponse follower = register("notif_pub_follower", "notif_pub_follower@example.com");
+		AuthResponse publicOne = register("notif_pub_target", "notif_pub_target@example.com");
+
+		follow(follower, publicOne);
+
+		Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+				assertThat(getNotifications(publicOne.accessToken())).isNotEmpty());
+		Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+				assertThat(getNotifications(follower.accessToken())).isEmpty());
+	}
+
+	@Test
+	void aRequestCanBeAnsweredOnlyWhileItIsPending() {
+		AuthResponse owner = register("notif_once_owner", "notif_once_owner@example.com");
+		AuthResponse requester = register("notif_once_req", "notif_once_req@example.com");
+		FollowResponse request = requestToFollowPrivate(requester, owner);
+
+		assertThat(answer(owner, request, "approve")).isEqualTo(HttpStatus.OK);
+		assertThat(answer(owner, request, "approve")).isEqualTo(HttpStatus.NOT_FOUND);
+		assertThat(answer(owner, request, "reject")).isEqualTo(HttpStatus.NOT_FOUND); // must not undo the follow
+
+		Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+				assertThat(countOfType(requester, NotificationType.FOLLOW_ACCEPTED)).isEqualTo(1));
+		Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+			assertThat(countOfType(requester, NotificationType.FOLLOW_ACCEPTED)).isEqualTo(1);
+			assertThat(countOfType(owner, NotificationType.FOLLOW)).isEqualTo(1);
+		});
+		ResponseEntity<String> followers = restTemplate.exchange("/api/users/" + owner.userId() + "/followers",
+				HttpMethod.GET, new HttpEntity<>(authHeaders(owner.accessToken())), String.class);
+		assertThat(followers.getBody()).contains("notif_once_req");
 	}
 
 }

@@ -3,6 +3,9 @@ package com.instaklon.notification;
 import com.instaklon.common.ForbiddenException;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.notification.dto.NotificationResponse;
+import com.instaklon.notification.dto.UnreadCountResponse;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Transactional;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
 import org.springframework.stereotype.Service;
@@ -14,6 +17,8 @@ import java.util.stream.Collectors;
 @Service
 public class NotificationService {
 
+	private static final int MAX_NOTIFICATIONS = 100;
+
 	private final NotificationRepository notificationRepository;
 	private final UserRepository userRepository;
 
@@ -22,8 +27,9 @@ public class NotificationService {
 		this.userRepository = userRepository;
 	}
 
-	public List<NotificationResponse> getNotifications(Long userId) {
-		List<Notification> notifications = notificationRepository.findByRecipientUserIdOrderByCreatedAtDesc(userId);
+	public List<NotificationResponse> getNotifications(Long userId, int limit) {
+		List<Notification> notifications = notificationRepository.findByRecipientUserIdOrderByCreatedAtDescIdDesc(
+				userId, PageRequest.of(0, Math.max(1, Math.min(limit, MAX_NOTIFICATIONS))));
 
 		List<Long> actorIds = notifications.stream()
 				.map(Notification::getActorUserId)
@@ -36,6 +42,15 @@ public class NotificationService {
 		return notifications.stream()
 				.map(notification -> toResponse(notification, usernamesByActorId.get(notification.getActorUserId())))
 				.toList();
+	}
+
+	public UnreadCountResponse countUnread(Long userId) {
+		return new UnreadCountResponse(notificationRepository.countByRecipientUserIdAndReadFalse(userId));
+	}
+
+	@Transactional
+	public void markAllRead(Long userId) {
+		notificationRepository.markAllRead(userId);
 	}
 
 	public void markRead(Long notificationId, Long userId) {
