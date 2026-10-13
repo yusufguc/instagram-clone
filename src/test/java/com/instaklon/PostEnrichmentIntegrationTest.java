@@ -1,6 +1,7 @@
 package com.instaklon;
 
 import com.instaklon.engagement.dto.CommentRequest;
+import com.instaklon.notification.NotificationRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -8,6 +9,7 @@ import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
 import jakarta.persistence.EntityManagerFactory;
+import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
@@ -62,6 +65,9 @@ class PostEnrichmentIntegrationTest {
 
 	@Autowired
 	PostRepository postRepository;
+
+	@Autowired
+	NotificationRepository notificationRepository;
 
 	@Autowired
 	EntityManagerFactory entityManagerFactory;
@@ -222,6 +228,16 @@ class PostEnrichmentIntegrationTest {
 		assertThat(discover(bob)).extracting(PostResponse::id).contains(kept.getId()).doesNotContain(dropped.getId());
 	}
 
+	// Notifications are written by a Kafka consumer on its own thread, and Hibernate's statistics count
+	// every thread, so a late insert inside a measuring window looks like an extra query. Wait until
+	// all of them are in before measuring.
+	private void awaitNotificationsWritten(List<AuthResponse> recipients, long expected) {
+		Awaitility.await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
+				assertThat(recipients.stream()
+						.mapToLong(recipient -> notificationRepository.countByRecipientUserIdAndReadFalse(recipient.userId()))
+						.sum()).isEqualTo(expected));
+	}
+
 	// The guard against N+1: the number of SQL statements for a feed must not
 	// depend on how many posts it holds.
 	@Test
@@ -234,6 +250,7 @@ class PostEnrichmentIntegrationTest {
 		publishedPost(authors.get(0), "p1");
 		publishedPost(authors.get(1), "p2");
 		feed(viewer); // warm-up: the first authenticated call fills the user cache
+		awaitNotificationsWritten(authors, 3); // one FOLLOW each
 		statistics.clear();
 		assertThat(feed(viewer)).hasSize(2);
 		long withTwoPosts = statistics.getPrepareStatementCount();
@@ -244,6 +261,7 @@ class PostEnrichmentIntegrationTest {
 			comment(viewer, post, "c" + i);
 		}
 		feed(viewer);
+		awaitNotificationsWritten(authors, 3 + 10 + 10); // the follows, then a like and a comment per new post
 		statistics.clear();
 		assertThat(feed(viewer)).hasSize(12);
 		long withTwelvePosts = statistics.getPrepareStatementCount();
