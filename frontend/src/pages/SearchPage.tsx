@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { UserList, type UserSummary } from '../components/UserRow'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 const DEBOUNCE_MS = 300
 
 type Result = { query: string; users: UserSummary[] } | { query: string; error: true }
 
 export default function SearchPage() {
+  useDocumentTitle('Ara')
   const [text, setText] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const query = text.trim()

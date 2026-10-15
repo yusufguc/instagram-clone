@@ -52,6 +52,18 @@ matters in deployment: without it the API falls back to the server JVM's default
 locale, which is not necessarily Turkish. The API's own English `error` texts
 are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 
+## Navigation and accessibility
+
+- Every page sets the browser tab title (`Bildirimler · InstaKlon`; a post is titled by its author, a profile by its
+  name), so history, tabs and screen readers say where you are.
+- On every page change the view returns to the top and focus moves to the content (not on the first load); a skip link
+  ("İçeriğe geç") is the first thing Tab reaches. The current tab carries `aria-current="page"`.
+- The header is two rows at every width (title + name + sign-out, then the tabs, which scroll sideways when they do
+  not fit), so nothing falls off a phone screen.
+- An unknown address shows "Sayfa bulunamadı" (no silent redirect, also for visitors who are not signed in). A page
+  that crashes while rendering shows a message with a reload button instead of a white screen, and the next
+  navigation gives the app a fresh try.
+
 ## Pages
 
 - **Akış** (`/`): the latest posts of the people you follow. **Keşfet** (`/kesfet`): the most liked posts.

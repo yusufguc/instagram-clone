@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { ForbiddenNotice } from '../auth/routes'
 import type { Post } from '../components/PostCard'
 import { formatRelativeTime } from '../lib/relativeTime'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 const LIMIT = 50
 // Same reason as the lists: image links are signed and expire, so a broken image refetches the
@@ -20,6 +21,7 @@ async function load(): Promise<Loaded> {
 }
 
 export default function AdminPage() {
+  useDocumentTitle('İnceleme kuyruğu')
   const [posts, setPosts] = useState<Post[]>([])
   const [state, setState] = useState<'loading' | 'error' | 'forbidden' | 'ready'>('loading')
   const [notice, setNotice] = useState<string | null>(null)

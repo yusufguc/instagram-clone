@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { LoadMore } from '../components/LoadMore'
 import type { Post } from '../components/PostCard'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 type Profile = components['schemas']['ProfileResponse']
 
@@ -31,6 +32,7 @@ export default function ProfilePage() {
   const validId = Number.isSafeInteger(id) && id > 0
   const [state, setState] = useState<'loading' | 'error' | 'not-found' | 'ready'>('loading')
   const [profile, setProfile] = useState<Profile | null>(null)
+  useDocumentTitle(profile?.username ?? 'Profil')
   const [posts, setPosts] = useState<Post[]>([])
   const [reloadToken, setReloadToken] = useState(0)
   const loadedFor = useRef<number | null>(null)

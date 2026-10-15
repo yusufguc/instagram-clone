@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { PostCard, type Post } from '../components/PostCard'
 import { formatRelativeTime } from '../lib/relativeTime'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 type Comment = components['schemas']['CommentResponse']
 
@@ -32,6 +33,7 @@ export default function PostDetailPage() {
   const [state, setState] = useState<'loading' | 'error' | 'not-found' | 'ready'>('loading')
   const [post, setPost] = useState<Post | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
+  useDocumentTitle(post ? `${post.authorUsername} gönderisi` : 'Gönderi')
   const [reloadToken, setReloadToken] = useState(0)
   const loadedFor = useRef<number | null>(null)
   const lastImageRefresh = useRef(0)

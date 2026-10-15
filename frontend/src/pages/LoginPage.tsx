@@ -3,8 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
 import { FormField } from '../components/FormField'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 export default function LoginPage() {
+  useDocumentTitle('Giriş yap')
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
