@@ -5,7 +5,8 @@ export type CurrentUser = components['schemas']['UserResponse']
 
 export type AuthState =
   | { status: 'loading' }
-  | { status: 'anonymous' }
+  // sessionExpired: the user WAS signed in and the server stopped accepting the session (not a first visit, not a sign-out)
+  | { status: 'anonymous'; sessionExpired?: boolean }
   | { status: 'authenticated'; user: CurrentUser }
 
 export type AuthContextValue = {
