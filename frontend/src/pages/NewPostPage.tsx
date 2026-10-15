@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Post } from '../components/PostCard'
 import { toApiError } from '../api/errors'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 const MAX_CAPTION_LENGTH = 2200
 const MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -17,6 +18,7 @@ const STATUS_TEXT: Record<Post['status'], string> = {
 }
 
 export default function NewPostPage() {
+  useDocumentTitle('Yeni gönderi')
   const [file, setFile] = useState<File | null>(null)
   const [caption, setCaption] = useState('')
   const [error, setError] = useState<string | null>(null)

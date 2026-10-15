@@ -3,8 +3,10 @@ import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
 import { FormField } from '../components/FormField'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 export default function RegisterPage() {
+  useDocumentTitle('Hesap oluştur')
   const { register } = useAuth()
   const navigate = useNavigate()
 

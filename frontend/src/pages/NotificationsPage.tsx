@@ -5,6 +5,7 @@ import type { components } from '../api/schema'
 import { LoadMore } from '../components/LoadMore'
 import { useInbox } from '../inbox/useInbox'
 import { formatRelativeTime } from '../lib/relativeTime'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 type Notification = components['schemas']['NotificationResponse']
 type FollowRequest = components['schemas']['FollowRequestResponse']
@@ -38,6 +39,7 @@ function describe(notification: Notification): { text: string; to: string } {
 }
 
 export default function NotificationsPage() {
+  useDocumentTitle('Bildirimler')
   const { refresh: refreshBadge } = useInbox()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [requests, setRequests] = useState<FollowRequest[]>([])

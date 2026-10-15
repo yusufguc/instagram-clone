@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
 import { UserList, type UserSummary } from '../components/UserRow'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 type Kind = 'followers' | 'following'
 
@@ -32,6 +33,7 @@ export default function FollowListPage({ kind }: { kind: Kind }) {
   const id = Number(useParams().id)
   const validId = Number.isSafeInteger(id) && id > 0
   const [result, setResult] = useState<Loaded | null>(null)
+  useDocumentTitle(result && result.kind !== 'not-found' ? `${COPY[kind].title}: ${result.username}` : COPY[kind].title)
   const [failed, setFailed] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   const [filter, setFilter] = useState('')
