@@ -56,6 +56,9 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 
 - Every page sets the browser tab title (`Bildirimler · InstaKlon`; a post is titled by its author, a profile by its
   name), so history, tabs and screen readers say where you are.
+- When the session runs out while the app is open (the server refuses the access token and the refresh token), the
+  user lands on the sign-in page with "Oturumunun süresi doldu…" and, after signing in, goes back to exactly the page
+  (and query) that was open. A first visit or signing out yourself shows no such message.
 - On every page change the view returns to the top and focus moves to the content (not on the first load); a skip link
   ("İçeriğe geç") is the first thing Tab reaches. The current tab carries `aria-current="page"`.
 - The header is two rows at every width (title + name + sign-out, then the tabs, which scroll sideways when they do

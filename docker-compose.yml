@@ -60,7 +60,10 @@ services:
     profiles: ["app"]
     build: .
     container_name: instaklon-app
-    restart: on-failure
+    # No restart policy: Docker brings back any container that has one whenever it restarts itself, so a
+    # stale image of the API would come up on its own and hold :8080 while the infrastructure stays down.
+    # setup.sh starts the API after Postgres and Garage are ready, which is all it needs.
+    restart: "no"
     depends_on:
       - postgres
       - kafka

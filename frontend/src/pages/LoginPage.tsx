@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { ApiError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
 import { FormField } from '../components/FormField'
@@ -7,10 +7,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 export default function LoginPage() {
   useDocumentTitle('Giriş yap')
-  const { login } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
+  const { login, state } = useAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -22,8 +19,8 @@ export default function LoginPage() {
     setError(null)
     setSubmitting(true)
     try {
+      // Signing in turns the session on, and PublicOnlyRoute then sends the user back where they were.
       await login(email, password)
-      navigate(from, { replace: true })
     } catch (e) {
       setError(
         e instanceof ApiError
@@ -39,6 +36,11 @@ export default function LoginPage() {
   return (
     <div className="mx-auto mt-10 max-w-sm rounded-lg border border-neutral-200 bg-white p-6">
       <h2 className="mb-4 text-lg font-semibold">Giriş yap</h2>
+      {state.status === 'anonymous' && state.sessionExpired && (
+        <p role="status" className="mb-4 rounded-md bg-neutral-100 px-3 py-2 text-sm">
+          Oturumunun süresi doldu. Devam etmek için tekrar giriş yap.
+        </p>
+      )}
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormField label="E-posta" name="email" type="email" autoComplete="email" required value={email}
           onChange={(e) => setEmail(e.target.value)} />

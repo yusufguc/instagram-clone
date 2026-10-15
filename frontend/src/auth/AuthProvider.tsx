@@ -28,7 +28,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  useEffect(() => onSessionExpired(() => setState({ status: 'anonymous' })), [])
+  // Only a session that was live can expire; the flag lets the sign-in page say why the user is back there.
+  useEffect(
+    () => onSessionExpired(() => setState((current) => (current.status === 'authenticated' ? { status: 'anonymous', sessionExpired: true } : current))),
+    [],
+  )
 
   const signIn = useCallback(async (accessToken: string) => {
     setAccessToken(accessToken)

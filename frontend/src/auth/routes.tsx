@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { pathToReturnTo } from './returnTo'
 import { useAuth } from './useAuth'
 
 export function ProtectedRoute() {
@@ -16,12 +17,15 @@ export function ProtectedRoute() {
 
 export function PublicOnlyRoute() {
   const { state } = useAuth()
+  const location = useLocation()
 
   if (state.status === 'loading') {
     return <p className="p-6 text-neutral-500">Yükleniyor…</p>
   }
+  // Signing in flips the state to authenticated before the sign-in page can navigate, so this is the
+  // redirect that actually runs: it has to go back to where the user was, not always to the feed.
   if (state.status === 'authenticated') {
-    return <Navigate to="/" replace />
+    return <Navigate to={pathToReturnTo(location.state)} replace />
   }
   return <Outlet />
 }
