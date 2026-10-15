@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { getAccessToken, setAccessToken } from './auth/session'
-import { authBody, json, mockApi, postFixture, user } from './test/mockApi'
+import { adminUser, authBody, json, mockApi, postFixture, user } from './test/mockApi'
 
 afterEach(() => {
   setAccessToken(null)
@@ -86,6 +86,42 @@ describe('session', () => {
     renderApp('/')
 
     expect(await screen.findByRole('link', { name: /Bildirimler.*99\+ yeni/ })).toBeInTheDocument()
+  })
+
+  describe('admin area', () => {
+    const asAdmin = { ...loggedIn, 'GET /api/users/me': () => json(200, adminUser) }
+
+    it('shows the Yönetim tab only to admins', async () => {
+      mockApi(asAdmin)
+      const view = renderApp('/')
+      expect(await screen.findByRole('link', { name: 'Yönetim' })).toHaveAttribute('href', '/yonetim')
+      view.unmount()
+
+      mockApi(loggedIn)
+      renderApp('/')
+      await screen.findByRole('link', { name: 'Ara' })
+      expect(screen.queryByRole('link', { name: 'Yönetim' })).not.toBeInTheDocument()
+    })
+
+    it('turns an ordinary user away from /yonetim without asking the API', async () => {
+      const api = mockApi(loggedIn)
+      renderApp('/yonetim')
+
+      expect(await screen.findByText('Bu sayfaya erişim yetkin yok.')).toBeInTheDocument()
+      expect(api.calls.some((call) => call.key.includes('/api/admin'))).toBe(false)
+    })
+
+    it('lets an admin into /yonetim', async () => {
+      mockApi({ ...asAdmin, 'GET /api/admin/moderation/flagged': () => json(200, []) })
+      renderApp('/yonetim')
+      expect(await screen.findByText('İncelenecek gönderi yok.')).toBeInTheDocument()
+    })
+
+    it('sends a visitor who is not signed in to the login page', async () => {
+      mockApi(loggedOut)
+      renderApp('/yonetim')
+      expect(await screen.findByRole('heading', { name: 'Giriş yap' })).toBeInTheDocument()
+    })
   })
 
   it('has a search tab in the header', async () => {

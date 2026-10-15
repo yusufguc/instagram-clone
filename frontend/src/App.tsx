@@ -3,8 +3,9 @@ import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { InboxProvider } from './inbox/InboxProvider'
 import { useInbox } from './inbox/useInbox'
-import { ProtectedRoute, PublicOnlyRoute } from './auth/routes'
+import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from './auth/routes'
 import DiscoverPage from './pages/DiscoverPage'
+import AdminPage from './pages/AdminPage'
 import FeedPage from './pages/FeedPage'
 import NotificationsPage from './pages/NotificationsPage'
 import NewPostPage from './pages/NewPostPage'
@@ -43,6 +44,7 @@ function Header() {
               <NavLink to="/kesfet" className={tabClass}>Keşfet</NavLink>
               <NavLink to="/ara" className={tabClass}>Ara</NavLink>
               <NavLink to="/yeni" className={tabClass}>Yeni</NavLink>
+                {state.user.role === 'ADMIN' && <NavLink to="/yonetim" className={tabClass}>Yönetim</NavLink>}
               <NavLink to="/bildirimler" className={tabClass}>
                 Bildirimler
                 {inboxTotal > 0 && (
@@ -91,6 +93,9 @@ export default function App() {
               <Route path="/profil/:id/takip-edilenler" element={<FollowListPage kind="following" />} />
               <Route path="/ara" element={<SearchPage />} />
               <Route path="/bildirimler" element={<NotificationsPage />} />
+              <Route element={<AdminRoute />}>
+                <Route path="/yonetim" element={<AdminPage />} />
+              </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
