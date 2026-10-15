@@ -82,6 +82,10 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
   profile; "Tümünü okundu say" marks all. The header tab shows a badge: unread notifications plus pending requests,
   refreshed on every page change, when the tab regains focus, every minute, and after something on the page changed
   the numbers.
+- **Yönetim** (`/yonetim`, admins only; the tab is hidden for everyone else and the page shows a refusal): the
+  review queue of FLAGGED posts, oldest first, with the picture, author and caption. "Yayınla" approves at once;
+  "Reddet" asks first (the post is taken down and its author notified). If another admin decided first (409/404) the
+  card simply goes away. The API enforces the role; hiding the tab is only a courtesy.
 - **Yeni** (`/yeni`): pick a photo (an image, at most 10 MB, checked before upload) and a caption, with a
   preview. Moderation runs asynchronously, so a new post starts as PENDING and the page asks again every 2
   seconds (up to 30 times) until it is PUBLISHED, FLAGGED (waits for a moderator, visible only to you) or

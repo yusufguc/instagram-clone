@@ -45,7 +45,7 @@ public class UserService {
 
 	private UserResponse toResponse(User user) {
 		return new UserResponse(user.getId(), user.getUsername(), user.getEmail(),
-				user.isPrivateAccount(), user.getCreatedAt());
+				user.isPrivateAccount(), user.getRole(), user.getCreatedAt());
 	}
 
 	private UserSummaryResponse toSummary(User user) {

@@ -13,8 +13,11 @@ export const user = {
   username: 'alice',
   email: 'alice@example.com',
   privateAccount: false,
+  role: 'USER' as 'USER' | 'ADMIN',
   createdAt: '2026-01-01T00:00:00Z',
 }
+
+export const adminUser = { ...user, role: 'ADMIN' as const }
 
 export const postFixture = (overrides: Record<string, unknown> = {}) => ({
   id: 1,

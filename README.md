@@ -165,6 +165,20 @@ See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw s
 or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 `INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 
+### Admin and the review queue
+
+Posts the NSFW check cannot decide on (score between the FLAGGED and REJECTED thresholds) wait in a review queue.
+Admins see it under **Yönetim** in the UI (`/yonetim`) or through `GET /api/admin/moderation/flagged`; they publish
+(`POST .../posts/{id}/approve`, silent) or reject (`.../reject`, the author is notified) each post once. Every decision
+is recorded in `moderation_decisions`. Everything under `/api/admin/**` answers 403 to non-admins.
+
+There is deliberately no API to make someone an admin. Use the script (it also clears the 60 s user cache so the
+change applies at once):
+
+```bash
+./scripts/set-role.sh you@example.com ADMIN   # or USER to take it back
+```
+
 ### Ports
 
 | Service              | Port | Status  |
