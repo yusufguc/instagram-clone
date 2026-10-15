@@ -301,4 +301,78 @@ describe('ProfilePage', () => {
       expect(toggle).toHaveAttribute('aria-checked', 'false')
     })
   })
+
+  describe('paging the grid', () => {
+    const grid = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => postFixture({ id: from - i, caption: `g${from - i}`, thumbnailUrl: `http://img/t${from - i}.jpg` }))
+
+    it('offers no "more" for a short grid', async () => {
+      mockApi(baseRoutes(profileFixture(), grid(100, 29)))
+      renderPage()
+      await screen.findAllByRole('link', { name: /Gönderi:/ })
+      expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+    })
+
+    it('loads older posts after the last one shown and appends them', async () => {
+      const api = mockApi({
+        'GET /api/users/2': () => json(200, profileFixture({ postCount: 35 })),
+        'GET /api/users/2/posts': (request) => (new URL(request.url).searchParams.has('before') ? json(200, grid(70, 5)) : json(200, grid(100, 30))),
+      })
+      renderPage()
+      await screen.findAllByRole('link', { name: /Gönderi:/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+      await vi.waitFor(() => expect(screen.getAllByRole('link', { name: /Gönderi:/ })).toHaveLength(35))
+      const older = new URL(api.to('GET /api/users/2/posts')[1].request.url).searchParams
+      expect(older.get('limit')).toBe('30')
+      expect(older.get('before')).toBe('71')
+      expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+    })
+
+    it('keeps the grid and offers a retry when loading more fails', async () => {
+      let fail = true
+      mockApi({
+        'GET /api/users/2': () => json(200, profileFixture()),
+        'GET /api/users/2/posts': (request) => (new URL(request.url).searchParams.has('before')
+          ? (fail ? json(500, { error: 'boom' }) : json(200, grid(70, 2)))
+          : json(200, grid(100, 30))),
+      })
+      renderPage()
+      await screen.findAllByRole('link', { name: /Gönderi:/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+      expect(await screen.findByText('Daha fazlası yüklenemedi.')).toBeInTheDocument()
+      expect(screen.getAllByRole('link', { name: /Gönderi:/ })).toHaveLength(30)
+      fail = false
+      await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }))
+      await vi.waitFor(() => expect(screen.getAllByRole('link', { name: /Gönderi:/ })).toHaveLength(32))
+    })
+
+    it('a refetch keeps the extra pages by asking for as many posts as are shown', async () => {
+      const api = mockApi({
+        'GET /api/users/2': () => json(200, profileFixture()),
+        'GET /api/users/2/posts': (request) => {
+          const q = new URL(request.url).searchParams
+          return q.has('before') ? json(200, grid(70, 30)) : json(200, grid(100, Number(q.get('limit'))))
+        },
+      })
+      const { container } = renderPage()
+      await screen.findAllByRole('link', { name: /Gönderi:/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+      await vi.waitFor(() => expect(screen.getAllByRole('link', { name: /Gönderi:/ })).toHaveLength(60))
+
+      container.querySelector('img')!.dispatchEvent(new Event('error'))
+      await vi.waitFor(() => expect(api.count('GET /api/users/2/posts')).toBe(3))
+      const refresh = new URL(api.to('GET /api/users/2/posts')[2].request.url).searchParams
+      expect(refresh.get('limit')).toBe('60')
+      expect(refresh.has('before')).toBe(false)
+    })
+
+    it('a locked profile never offers more', async () => {
+      mockApi(baseRoutes(profileFixture({ privateAccount: true, canViewPosts: false, postCount: 90 }), []))
+      renderPage()
+      await screen.findByText(/Bu hesap gizli\./)
+      expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+    })
+  })
 })

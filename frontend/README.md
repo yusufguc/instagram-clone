@@ -55,7 +55,10 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 ## Pages
 
 - **Akış** (`/`): the latest posts of the people you follow. **Keşfet** (`/kesfet`): the most liked posts.
-  Both show up to 20 posts; there is no paging yet.
+  Both start with 20 posts; "Daha fazla göster" loads more. The feed walks back in time (the next page is "older than
+  the last post shown", by id, so posts arriving meanwhile cause no repeats or gaps); Discover is ranked, so more means
+  a longer list from the top (up to the API's maximum of 100). A failed attempt keeps the list and offers a retry.
+  Refreshing (expired image links, a stale like) asks for as many posts as are shown, so the extra pages are kept.
 - Liking updates the card at once and is settled with the server's answer; if the request fails the like is
   taken back and the user is told. If the server says the state differs from what was shown (409/404) the
   list is refetched.
@@ -65,8 +68,8 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 - **Gönderi** (`/gonderi/:id`): one post with its comments (author name, oldest first) and a comment box. The
   card's comment count links here. A post that is hidden from you (private account, not yet published) looks
   exactly like one that does not exist: "Gönderi bulunamadı."
-- **Profil** (`/profil/:id`): name, post/follower/following counts and a grid of thumbnails (up to 30, each links
-  to the post). The button follows (`Takip et`), withdraws a pending request (`İsteği geri çek`) or unfollows
+- **Profil** (`/profil/:id`): name, post/follower/following counts and a grid of thumbnails (30 at a time with "Daha fazla göster", each
+  links to the post). The button follows (`Takip et`), withdraws a pending request (`İsteği geri çek`) or unfollows
   (`Takipten çık`); after any of them the page is refetched, since counts and access change. A private account
   you do not follow shows only its header and a lock message, with no post count. On your own profile the button
   is replaced by a `Gizli hesap` switch. Author names on cards and comments and your name in the header link here.
@@ -78,7 +81,7 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 - **Ara** (`/ara`): finds users by name (up to 20) after a 300 ms pause in typing; an older answer never replaces
   a newer search. Private accounts are marked.
 - **Bildirimler** (`/bildirimler`): follow requests waiting for you (Onayla / Reddet) above the notification list
-  (new follower, "accepted your follow request", like, comment, rejected post; the 50 newest). Opening one marks it read and goes to the post or
+  (new follower, "accepted your follow request", like, comment, rejected post; the 50 newest, then "Daha fazla göster"). Opening one marks it read and goes to the post or
   profile; "Tümünü okundu say" marks all. The header tab shows a badge: unread notifications plus pending requests,
   refreshed on every page change, when the tab regains focus, every minute, and after something on the page changed
   the numbers.

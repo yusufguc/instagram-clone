@@ -1,6 +1,7 @@
 package com.instaklon.profile;
 
 import com.instaklon.common.NotFoundException;
+import com.instaklon.common.Paging;
 import com.instaklon.follow.Follow;
 import com.instaklon.follow.FollowRepository;
 import com.instaklon.follow.FollowStatus;
@@ -20,8 +21,6 @@ import java.util.List;
 
 @Service
 public class ProfileService {
-
-	private static final int MAX_POSTS = 50;
 
 	private final UserRepository userRepository;
 	private final FollowRepository followRepository;
@@ -50,17 +49,18 @@ public class ProfileService {
 				relationship, canViewPosts);
 	}
 
-	public List<PostResponse> getPosts(Long profileId, Long viewerId, int limit) {
+	public List<PostResponse> getPosts(Long profileId, Long viewerId, int limit, Long before) {
 		User user = findUser(profileId);
 		Relationship relationship = relationship(profileId, viewerId);
 		if (!canViewPosts(user, relationship)) {
 			return List.of();
 		}
-		PageRequest page = PageRequest.of(0, Math.max(1, Math.min(limit, MAX_POSTS)));
+		PageRequest page = PageRequest.of(0, Paging.clamp(limit));
+		long upper = Paging.before(before);
 		// Only the owner sees posts that are not (yet) published.
 		List<Post> posts = relationship == Relationship.SELF
-				? postRepository.findByUserIdOrderByCreatedAtDescIdDesc(profileId, page)
-				: postRepository.findByUserIdAndStatusOrderByCreatedAtDescIdDesc(profileId, PostStatus.PUBLISHED, page);
+				? postRepository.findByUserIdAndIdLessThanOrderByIdDesc(profileId, upper, page)
+				: postRepository.findByUserIdAndStatusAndIdLessThanOrderByIdDesc(profileId, PostStatus.PUBLISHED, upper, page);
 		return postService.toResponses(posts, viewerId);
 	}
 

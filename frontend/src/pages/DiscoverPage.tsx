@@ -5,7 +5,7 @@ export default function DiscoverPage() {
   return (
     <section>
       <h2 className="sr-only">Keşfet</h2>
-      <PostListView load={loadDiscover} empty="Henüz keşfedilecek gönderi yok." />
+      <PostListView load={loadDiscover} mode="grow" empty="Henüz keşfedilecek gönderi yok." />
     </section>
   )
 }

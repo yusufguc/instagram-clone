@@ -2,6 +2,7 @@ package com.instaklon.notification;
 
 import com.instaklon.common.ForbiddenException;
 import com.instaklon.common.NotFoundException;
+import com.instaklon.common.Paging;
 import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.notification.dto.UnreadCountResponse;
 import org.springframework.data.domain.PageRequest;
@@ -17,8 +18,6 @@ import java.util.stream.Collectors;
 @Service
 public class NotificationService {
 
-	private static final int MAX_NOTIFICATIONS = 100;
-
 	private final NotificationRepository notificationRepository;
 	private final UserRepository userRepository;
 
@@ -27,9 +26,9 @@ public class NotificationService {
 		this.userRepository = userRepository;
 	}
 
-	public List<NotificationResponse> getNotifications(Long userId, int limit) {
-		List<Notification> notifications = notificationRepository.findByRecipientUserIdOrderByCreatedAtDescIdDesc(
-				userId, PageRequest.of(0, Math.max(1, Math.min(limit, MAX_NOTIFICATIONS))));
+	public List<NotificationResponse> getNotifications(Long userId, int limit, Long before) {
+		List<Notification> notifications = notificationRepository.findByRecipientUserIdAndIdLessThanOrderByIdDesc(
+				userId, Paging.before(before), PageRequest.of(0, Paging.clamp(limit)));
 
 		List<Long> actorIds = notifications.stream()
 				.map(Notification::getActorUserId)

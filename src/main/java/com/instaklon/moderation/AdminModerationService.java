@@ -2,6 +2,7 @@ package com.instaklon.moderation;
 
 import com.instaklon.common.ConflictException;
 import com.instaklon.common.NotFoundException;
+import com.instaklon.common.Paging;
 import com.instaklon.moderation.dto.FlaggedCountResponse;
 import com.instaklon.notification.NotificationPublisher;
 import com.instaklon.notification.NotificationType;
@@ -20,8 +21,6 @@ import java.util.List;
 @Service
 public class AdminModerationService {
 
-	private static final int MAX_QUEUE = 100;
-
 	private final PostRepository postRepository;
 	private final ModerationDecisionRepository decisionRepository;
 	private final PostService postService;
@@ -38,7 +37,7 @@ public class AdminModerationService {
 	// Oldest first: the queue is worked in the order posts arrived.
 	public List<PostResponse> getFlagged(Long adminId, int limit) {
 		List<Post> flagged = postRepository.findByStatusOrderByCreatedAtAscIdAsc(PostStatus.FLAGGED,
-				PageRequest.of(0, Math.max(1, Math.min(limit, MAX_QUEUE))));
+				PageRequest.of(0, Paging.clamp(limit)));
 		return postService.toResponses(flagged, adminId);
 	}
 

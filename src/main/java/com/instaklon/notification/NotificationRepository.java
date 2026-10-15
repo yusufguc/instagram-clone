@@ -10,7 +10,7 @@ import java.util.List;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
-	List<Notification> findByRecipientUserIdOrderByCreatedAtDescIdDesc(Long recipientUserId, Pageable pageable);
+	List<Notification> findByRecipientUserIdAndIdLessThanOrderByIdDesc(Long recipientUserId, long before, Pageable pageable);
 
 	long countByRecipientUserIdAndReadFalse(Long recipientUserId);
 

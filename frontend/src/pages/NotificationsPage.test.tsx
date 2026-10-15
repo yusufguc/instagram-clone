@@ -238,4 +238,68 @@ describe('NotificationsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }))
     expect(await screen.findByRole('link', { name: /gönderini beğendi/ })).toBeInTheDocument()
   })
+
+  describe('paging', () => {
+    const many = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => notificationFixture({ id: from - i, actorUsername: `fan${from - i}`, read: true }))
+
+    it('offers no "more" for a short list', async () => {
+      mockApi(base(many(100, 49)))
+      renderPage()
+      await screen.findByRole('link', { name: /fan100/ })
+      expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+    })
+
+    it('loads older notifications after the last one shown, once, and appends them', async () => {
+      const api = mockApi({
+        ...base(),
+        'GET /api/notifications': (request) => (new URL(request.url).searchParams.has('before') ? json(200, many(50, 4)) : json(200, many(100, 50))),
+      })
+      renderPage()
+      await screen.findByRole('link', { name: /fan100/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+      expect(await screen.findByRole('link', { name: /fan47/ })).toBeInTheDocument()
+      const older = new URL(api.to('GET /api/notifications')[1].request.url).searchParams
+      expect(older.get('limit')).toBe('50')
+      expect(older.get('before')).toBe('51')
+      expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /fan100/ })).toBeInTheDocument()
+    })
+
+    it('never lists a notification twice even if a page repeats one', async () => {
+      mockApi({
+        ...base(),
+        'GET /api/notifications': (request) => (new URL(request.url).searchParams.has('before')
+          ? json(200, [...many(51, 1), ...many(49, 2)]) // 51 is already on screen
+          : json(200, many(100, 50))),
+      })
+      renderPage()
+      await screen.findByRole('link', { name: /fan100/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+      expect(await screen.findByRole('link', { name: /fan48/ })).toBeInTheDocument()
+      expect(screen.getAllByRole('link', { name: /fan51 / })).toHaveLength(1)
+      expect(screen.getAllByRole('link', { name: /fan49 / })).toHaveLength(1)
+    })
+
+    it('keeps the list and offers a retry when loading more fails', async () => {
+      let fail = true
+      mockApi({
+        ...base(),
+        'GET /api/notifications': (request) => (new URL(request.url).searchParams.has('before')
+          ? (fail ? json(500, { error: 'boom' }) : json(200, many(50, 1)))
+          : json(200, many(100, 50))),
+      })
+      renderPage()
+      await screen.findByRole('link', { name: /fan100/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+      expect(await screen.findByText('Daha fazlası yüklenemedi.')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /fan100/ })).toBeInTheDocument()
+      fail = false
+      await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }))
+      expect(await screen.findByRole('link', { name: /fan50/ })).toBeInTheDocument()
+    })
+  })
 })

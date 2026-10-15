@@ -20,8 +20,8 @@ public class FeedController {
 
 	@GetMapping("/api/feed")
 	public List<PostResponse> feed(@AuthenticationPrincipal UserPrincipal principal,
-			@RequestParam(defaultValue = "20") int limit) {
-		return feedService.getFeed(principal.getUserId(), limit);
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) Long before) {
+		return feedService.getFeed(principal.getUserId(), limit, before);
 	}
 
 	@GetMapping("/api/discover")

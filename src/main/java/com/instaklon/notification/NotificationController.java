@@ -26,8 +26,8 @@ public class NotificationController {
 
 	@GetMapping
 	public List<NotificationResponse> getNotifications(@AuthenticationPrincipal UserPrincipal principal,
-			@RequestParam(defaultValue = "50") int limit) {
-		return notificationService.getNotifications(principal.getUserId(), limit);
+			@RequestParam(defaultValue = "50") int limit, @RequestParam(required = false) Long before) {
+		return notificationService.getNotifications(principal.getUserId(), limit, before);
 	}
 
 	@GetMapping("/unread-count")

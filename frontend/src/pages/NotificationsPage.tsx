@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
+import { LoadMore } from '../components/LoadMore'
 import { useInbox } from '../inbox/useInbox'
 import { formatRelativeTime } from '../lib/relativeTime'
 
@@ -41,6 +42,8 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [requests, setRequests] = useState<FollowRequest[]>([])
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading')
+  const [hasMore, setHasMore] = useState(false)
+  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle')
   const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
@@ -51,6 +54,7 @@ export default function NotificationsPage() {
         if (cancelled) return
         setNotifications(loaded.notifications)
         setRequests(loaded.requests)
+        setHasMore(loaded.notifications.length >= LIMIT)
         setStatus('ready')
       } catch {
         if (!cancelled) setStatus('error')
@@ -65,6 +69,24 @@ export default function NotificationsPage() {
     setStatus('loading')
     setReloadToken((token) => token + 1)
   }, [])
+
+  async function loadMore() {
+    const last = notifications[notifications.length - 1]
+    if (more === 'loading' || !last) return
+    setMore('loading')
+    try {
+      const { data } = await api.GET('/api/notifications', { params: { query: { limit: LIMIT, before: last.id } } })
+      if (!data) throw new Error('notifications request failed')
+      setNotifications((current) => {
+        const known = new Set(current.map((item) => item.id))
+        return [...current, ...data.filter((item) => !known.has(item.id))]
+      })
+      setHasMore(data.length >= LIMIT)
+      setMore('idle')
+    } catch {
+      setMore('error')
+    }
+  }
 
   const unread = notifications.filter((notification) => !notification.read).length
   const [error, setError] = useState<string | null>(null)
@@ -137,6 +159,7 @@ export default function NotificationsPage() {
             ))}
           </ul>
         )}
+        {hasMore && <LoadMore onClick={() => void loadMore()} state={more} />}
       </section>
     </section>
   )
