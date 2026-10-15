@@ -27,8 +27,9 @@ public class ProfileController {
 
 	@GetMapping("/api/users/{id}/posts")
 	public List<PostResponse> getPosts(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id,
-			@RequestParam(defaultValue = "30") int limit) {
-		return profileService.getPosts(id, principal.getUserId(), limit);
+			@RequestParam(defaultValue = "30") int limit,
+			@RequestParam(required = false) Long before) {
+		return profileService.getPosts(id, principal.getUserId(), limit, before);
 	}
 
 }

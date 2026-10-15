@@ -1057,6 +1057,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                before?: number;
             };
             header?: never;
             path: {
@@ -1189,6 +1190,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                before?: number;
             };
             header?: never;
             path?: never;
@@ -1271,6 +1273,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                before?: number;
             };
             header?: never;
             path?: never;

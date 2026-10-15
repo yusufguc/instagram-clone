@@ -10,11 +10,13 @@ import java.util.List;
 
 public interface PostRepository extends JpaRepository<Post, Long> {
 
-	List<Post> findByUserIdInAndStatusOrderByCreatedAtDesc(List<Long> userIds, PostStatus status, Pageable pageable);
+	List<Post> findByUserIdInAndStatusAndIdLessThanOrderByIdDesc(List<Long> userIds, PostStatus status, long before,
+			Pageable pageable);
 
-	List<Post> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
+	List<Post> findByUserIdAndIdLessThanOrderByIdDesc(Long userId, long before, Pageable pageable);
 
-	List<Post> findByUserIdAndStatusOrderByCreatedAtDescIdDesc(Long userId, PostStatus status, Pageable pageable);
+	List<Post> findByUserIdAndStatusAndIdLessThanOrderByIdDesc(Long userId, PostStatus status, long before,
+			Pageable pageable);
 
 	long countByUserId(Long userId);
 

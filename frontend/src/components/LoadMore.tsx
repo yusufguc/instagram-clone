@@ -1,0 +1,20 @@
+type LoadMoreProps = {
+  onClick: () => void
+  state: 'idle' | 'loading' | 'error'
+}
+
+// The control under a list that can be walked further. A failed attempt keeps the list and
+// offers another go; it never replaces what is already on screen.
+export function LoadMore({ onClick, state }: LoadMoreProps) {
+  return (
+    <div className="py-4 text-center">
+      {state === 'error' && (
+        <p role="alert" className="mb-2 text-sm text-red-600">Daha fazlası yüklenemedi.</p>
+      )}
+      <button type="button" onClick={onClick} disabled={state === 'loading'}
+        className="rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium disabled:opacity-50">
+        {state === 'loading' ? 'Yükleniyor…' : state === 'error' ? 'Tekrar dene' : 'Daha fazla göster'}
+      </button>
+    </div>
+  )
+}

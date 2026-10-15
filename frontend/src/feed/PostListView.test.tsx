@@ -140,3 +140,173 @@ describe('discover page', () => {
     expect(await screen.findByText('Henüz keşfedilecek gönderi yok.')).toBeInTheDocument()
   })
 })
+
+// Posts as the feed returns them: newest (highest id) first.
+const newestFirst = (from: number, count: number) =>
+  Array.from({ length: count }, (_, i) => postFixture({ id: from - i, caption: `post ${from - i}` }))
+const queryOf = (call: { request: Request }) => new URL(call.request.url).searchParams
+
+describe('feed paging', () => {
+  it('offers no "more" when the first page is not full', async () => {
+    mockApi({ 'GET /api/feed': () => json(200, newestFirst(40, 19)) })
+    renderFeed()
+    await screen.findAllByRole('article')
+    expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+  })
+
+  it('asks for posts older than the last one shown, appends them, and stops when a page is short', async () => {
+    const pages = [() => json(200, newestFirst(100, 20)), () => json(200, newestFirst(80, 20)), () => json(200, newestFirst(60, 3))]
+    const api = mockApi({ 'GET /api/feed': () => pages.shift()!() })
+    renderFeed()
+    await screen.findAllByRole('article')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(40))
+    const second = queryOf(api.to('GET /api/feed')[1])
+    expect(second.get('limit')).toBe('20')
+    expect(second.get('before')).toBe('81') // the last post of the first page
+    expect(queryOf(api.to('GET /api/feed')[0]).get('before')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(43))
+    expect(queryOf(api.to('GET /api/feed')[2]).get('before')).toBe('61')
+    expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+    // the older posts come after the newer ones, in order
+    const ids = screen.getAllByRole('article').map((card) => card.textContent?.match(/post (\d+)/)?.[1])
+    expect(ids.slice(18, 22)).toEqual(['82', '81', '80', '79'])
+  })
+
+  it('never shows the same post twice even if a page repeats one', async () => {
+    const pages = [() => json(200, newestFirst(100, 20)), () => json(200, [...newestFirst(81, 1), ...newestFirst(79, 19)])]
+    mockApi({ 'GET /api/feed': () => pages.shift()!() })
+    renderFeed()
+    await screen.findAllByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(39))
+    const ids = screen.getAllByRole('article').map((card) => card.textContent?.match(/post (\d+)/)?.[1])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('keeps the list and offers a retry when loading more fails', async () => {
+    let fail = true
+    const api = mockApi({
+      'GET /api/feed': (request) => (new URL(request.url).searchParams.has('before')
+        ? (fail ? json(500, { error: 'boom' }) : json(200, newestFirst(80, 2)))
+        : json(200, newestFirst(100, 20))),
+    })
+    renderFeed()
+    await screen.findAllByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Daha fazlası yüklenemedi.')
+    expect(screen.getAllByRole('article')).toHaveLength(20)
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(22))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(api.count('GET /api/feed')).toBe(3)
+  })
+
+  it('ignores a second click while the next page is on its way', async () => {
+    let release: () => void = () => {}
+    const api = mockApi({
+      'GET /api/feed': (request) => (new URL(request.url).searchParams.has('before')
+        ? new Promise<Response>((resolve) => { release = () => resolve(json(200, newestFirst(80, 20))) })
+        : json(200, newestFirst(100, 20))),
+    })
+    renderFeed()
+    await screen.findAllByRole('article')
+    const more = screen.getByRole('button', { name: 'Daha fazla göster' })
+    await userEvent.click(more)
+    expect(await screen.findByRole('button', { name: 'Yükleniyor…' })).toBeDisabled()
+    release()
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(40))
+    expect(api.to('GET /api/feed').filter((call) => queryOf(call).has('before'))).toHaveLength(1)
+  })
+
+  it('a refresh asks for as many posts as are shown, from the top, instead of dropping the extra pages', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'))
+    const api = mockApi({
+      'GET /api/feed': (request) => {
+        const q = new URL(request.url).searchParams
+        if (q.has('before')) return json(200, newestFirst(80, 20))
+        return json(200, newestFirst(100, Number(q.get('limit'))))
+      },
+    })
+    renderFeed()
+    await screen.findAllByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(40))
+
+    fireEvent.error(screen.getAllByRole('img', { name: /gönderisi/ })[0])
+    await vi.waitFor(() => expect(api.count('GET /api/feed')).toBe(3))
+    const refresh = queryOf(api.to('GET /api/feed')[2])
+    expect(refresh.get('limit')).toBe('40')
+    expect(refresh.has('before')).toBe(false)
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(40))
+  })
+
+  it('a refresh never asks for more than the API will give', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'))
+    let next = 1000
+    const api = mockApi({
+      'GET /api/feed': (request) => {
+        const q = new URL(request.url).searchParams
+        if (q.has('before')) { next -= 20; return json(200, newestFirst(next, 20)) }
+        return json(200, newestFirst(1000, Number(q.get('limit'))))
+      },
+    })
+    renderFeed()
+    await screen.findAllByRole('article')
+    for (let page = 2; page <= 6; page++) {
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+      await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(page * 20))
+    }
+
+    fireEvent.error(screen.getAllByRole('img', { name: /gönderisi/ })[0])
+    await vi.waitFor(() => expect(api.to('GET /api/feed').some((call) => !queryOf(call).has('before') && queryOf(call).get('limit') === '100')).toBe(true))
+  })
+})
+
+describe('discover paging', () => {
+  const renderDiscover = () => render(<MemoryRouter><DiscoverPage /></MemoryRouter>)
+  const ranked = (count: number) => Array.from({ length: count }, (_, i) => postFixture({ id: 500 + i, caption: `rank ${i}` }))
+
+  it('asks for a longer list from the top, not for "older" posts', async () => {
+    const api = mockApi({ 'GET /api/discover': (request) => json(200, ranked(Number(new URL(request.url).searchParams.get('limit')))) })
+    renderDiscover()
+    await screen.findAllByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(40))
+    const second = queryOf(api.to('GET /api/discover')[1])
+    expect(second.get('limit')).toBe('40')
+    expect(second.has('before')).toBe(false)
+  })
+
+  it('stops offering more when the longer list came back short', async () => {
+    mockApi({ 'GET /api/discover': (request) => json(200, ranked(new URL(request.url).searchParams.get('limit') === '20' ? 20 : 27)) })
+    renderDiscover()
+    await screen.findAllByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(27))
+    expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+  })
+
+  it('stops at the most the API gives (100)', async () => {
+    const api = mockApi({ 'GET /api/discover': (request) => json(200, ranked(Number(new URL(request.url).searchParams.get('limit')))) })
+    renderDiscover()
+    await screen.findAllByRole('article')
+    for (const shown of [40, 60, 80, 100]) {
+      await userEvent.click(screen.getByRole('button', { name: 'Daha fazla göster' }))
+      await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(shown))
+    }
+
+    expect(screen.queryByRole('button', { name: 'Daha fazla göster' })).not.toBeInTheDocument()
+    expect(api.to('GET /api/discover').map((call) => queryOf(call).get('limit'))).toEqual(['20', '40', '60', '80', '100'])
+  })
+})

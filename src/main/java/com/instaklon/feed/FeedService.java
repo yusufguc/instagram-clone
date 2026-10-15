@@ -1,5 +1,6 @@
 package com.instaklon.feed;
 
+import com.instaklon.common.Paging;
 import com.instaklon.engagement.TrendingService;
 import com.instaklon.follow.FollowRepository;
 import com.instaklon.follow.FollowStatus;
@@ -38,7 +39,7 @@ public class FeedService {
 	}
 
 	// Chronological: posts from accounts this user follows (user story 8).
-	public List<PostResponse> getFeed(Long userId, int limit) {
+	public List<PostResponse> getFeed(Long userId, int limit, Long before) {
 		List<Long> followeeIds = followRepository.findByFollowerIdAndStatus(userId, FollowStatus.ACCEPTED).stream()
 				.map(follow -> follow.getFolloweeId())
 				.toList();
@@ -48,12 +49,14 @@ public class FeedService {
 		}
 
 		List<Post> posts = postRepository
-				.findByUserIdInAndStatusOrderByCreatedAtDesc(followeeIds, PostStatus.PUBLISHED, PageRequest.of(0, limit));
+				.findByUserIdInAndStatusAndIdLessThanOrderByIdDesc(followeeIds, PostStatus.PUBLISHED, Paging.before(before),
+						PageRequest.of(0, Paging.clamp(limit)));
 		return postService.toResponses(posts, userId);
 	}
 
 	// Trending: most-liked posts regardless of who you follow (user story 9).
-	public List<PostResponse> getDiscover(Long viewerId, int limit) {
+	public List<PostResponse> getDiscover(Long viewerId, int requestedLimit) {
+		int limit = Paging.clamp(requestedLimit);
 		// Posts this viewer may not see are dropped after ranking, so ask for more than the limit
 		// or a few hidden favourites would leave the list short.
 		List<Long> topIds = trendingService.topPostIds((int) Math.min(limit * (long) DISCOVER_OVERFETCH, Integer.MAX_VALUE));

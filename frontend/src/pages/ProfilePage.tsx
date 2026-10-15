@@ -2,21 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
+import { LoadMore } from '../components/LoadMore'
 import type { Post } from '../components/PostCard'
 
 type Profile = components['schemas']['ProfileResponse']
 
 const POSTS_LIMIT = 30
+// The API never returns more than this in one answer.
+const MAX_LOADED = 100
 // Same reason as the lists: image links are signed and expire, so a broken
 // thumbnail refetches the page, but not more often than this.
 const IMAGE_REFRESH_MIN_INTERVAL_MS = 30_000
 
 type Loaded = { profile: Profile; posts: Post[] }
 
-async function loadProfile(id: number): Promise<Loaded | 'not-found'> {
+async function loadProfile(id: number, limit: number): Promise<Loaded | 'not-found'> {
   const [profileResult, postsResult] = await Promise.all([
     api.GET('/api/users/{id}', { params: { path: { id } } }),
-    api.GET('/api/users/{id}/posts', { params: { path: { id }, query: { limit: POSTS_LIMIT } } }),
+    api.GET('/api/users/{id}/posts', { params: { path: { id }, query: { limit } } }),
   ])
   if (profileResult.response.status === 404 || postsResult.response.status === 404) return 'not-found'
   if (!profileResult.data || !postsResult.data) throw new Error('profile request failed')
@@ -31,6 +34,9 @@ export default function ProfilePage() {
   const [posts, setPosts] = useState<Post[]>([])
   const [reloadToken, setReloadToken] = useState(0)
   const loadedFor = useRef<number | null>(null)
+  const shownPosts = useRef<Post[]>([])
+  const [hasMore, setHasMore] = useState(false)
+  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle')
   const lastImageRefresh = useRef(0)
 
   // The first load and later refetches share this effect. A refetch that fails
@@ -38,9 +44,11 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!validId) return
     let cancelled = false
+    // A refetch asks for as many posts as are shown, so it does not throw away the pages already opened.
+    const limit = loadedFor.current === id ? Math.min(Math.max(POSTS_LIMIT, shownPosts.current.length), MAX_LOADED) : POSTS_LIMIT
     void (async () => {
       try {
-        const result = await loadProfile(id)
+        const result = await loadProfile(id, limit)
         if (cancelled) return
         if (result === 'not-found') {
           setState('not-found')
@@ -48,7 +56,10 @@ export default function ProfilePage() {
         }
         loadedFor.current = id
         setProfile(result.profile)
+        shownPosts.current = result.posts
         setPosts(result.posts)
+        setHasMore(result.posts.length >= limit)
+        setMore('idle')
         setState('ready')
       } catch {
         if (!cancelled && loadedFor.current !== id) setState('error')
@@ -60,6 +71,26 @@ export default function ProfilePage() {
   }, [id, validId, reloadToken])
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
+
+  async function loadMore() {
+    const last = shownPosts.current[shownPosts.current.length - 1]
+    if (more === 'loading' || !last) return
+    setMore('loading')
+    try {
+      const { data } = await api.GET('/api/users/{id}/posts', {
+        params: { path: { id }, query: { limit: POSTS_LIMIT, before: last.id } },
+      })
+      if (!data) throw new Error('posts request failed')
+      const known = new Set(shownPosts.current.map((post) => post.id))
+      const merged = [...shownPosts.current, ...data.filter((post) => !known.has(post.id))]
+      shownPosts.current = merged
+      setPosts(merged)
+      setHasMore(data.length >= POSTS_LIMIT)
+      setMore('idle')
+    } catch {
+      setMore('error')
+    }
+  }
   const handleImageError = useCallback(() => {
     const now = Date.now()
     if (now - lastImageRefresh.current < IMAGE_REFRESH_MIN_INTERVAL_MS) return
@@ -129,6 +160,7 @@ export default function ProfilePage() {
             ))}
           </ul>
         )}
+        {hasMore && <LoadMore onClick={() => void loadMore()} state={more} />}
       </div>
     </section>
   )
