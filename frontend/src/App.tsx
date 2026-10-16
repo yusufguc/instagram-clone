@@ -7,6 +7,7 @@ import { useInbox } from './inbox/useInbox'
 import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from './auth/routes'
 import DiscoverPage from './pages/DiscoverPage'
 import AdminPage from './pages/AdminPage'
+import RejectedPage from './pages/RejectedPage'
 import FeedPage from './pages/FeedPage'
 import NotificationsPage from './pages/NotificationsPage'
 import NewPostPage from './pages/NewPostPage'
@@ -122,6 +123,7 @@ export default function App() {
                 <Route path="/bildirimler" element={<NotificationsPage />} />
                 <Route element={<AdminRoute />}>
                   <Route path="/yonetim" element={<AdminPage />} />
+                  <Route path="/yonetim/reddedilenler" element={<RejectedPage />} />
                 </Route>
               </Route>
               <Route path="*" element={<NotFoundPage />} />

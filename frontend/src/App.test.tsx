@@ -117,6 +117,18 @@ describe('session', () => {
       expect(await screen.findByText('İncelenecek gönderi yok.')).toBeInTheDocument()
     })
 
+    it('lets an admin into the rejected list and turns an ordinary user away from it', async () => {
+      mockApi({ ...asAdmin, 'GET /api/admin/moderation/rejected': () => json(200, []) })
+      const view = renderApp('/yonetim/reddedilenler')
+      expect(await screen.findByText('Reddedilmiş gönderi yok.')).toBeInTheDocument()
+      view.unmount()
+
+      const api = mockApi(loggedIn)
+      renderApp('/yonetim/reddedilenler')
+      expect(await screen.findByText('Bu sayfaya erişim yetkin yok.')).toBeInTheDocument()
+      expect(api.calls.some((call) => call.key.includes('/api/admin'))).toBe(false)
+    })
+
     it('sends a visitor who is not signed in to the login page', async () => {
       mockApi(loggedOut)
       renderApp('/yonetim')

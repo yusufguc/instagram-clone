@@ -172,6 +172,12 @@ Admins see it under **Yönetim** in the UI (`/yonetim`) or through `GET /api/adm
 (`POST .../posts/{id}/approve`, silent) or reject (`.../reject`, the author is notified) each post once. Every decision
 is recorded in `moderation_decisions`. Everything under `/api/admin/**` answers 403 to non-admins.
 
+Rejections can be undone: **Reddedilenler** (`/yonetim/reddedilenler`, `GET /api/admin/moderation/rejected`) lists the
+rejected posts, newest first, whether the model (score at or above the REJECTED threshold, which never reach the queue)
+or an admin rejected them. `POST .../posts/{id}/restore` publishes one directly and sends its author a
+"yeniden incelendi ve yayınlandı" notification. Like every decision it is a conditional update (only a still-REJECTED
+post can be restored, once) and is recorded as RESTORED.
+
 There is deliberately no API to make someone an admin. Use the script (it also clears the 60 s user cache so the
 change applies at once):
 
