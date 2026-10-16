@@ -24,6 +24,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
 	List<Post> findByStatusOrderByCreatedAtAscIdAsc(PostStatus status, Pageable pageable);
 
+	List<Post> findByStatusAndIdLessThanOrderByIdDesc(PostStatus status, long before, Pageable pageable);
+
 	long countByStatus(PostStatus status);
 
 	// Moves a post only if it is still in the expected state, so two moderators acting at once cannot both win.

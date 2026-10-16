@@ -34,6 +34,18 @@ public class AdminModerationController {
 		return moderationService.getFlagged(principal.getUserId(), limit);
 	}
 
+	@GetMapping("/rejected")
+	public List<PostResponse> rejected(@AuthenticationPrincipal UserPrincipal principal,
+			@RequestParam(defaultValue = "30") int limit, @RequestParam(required = false) Long before) {
+		return moderationService.getRejected(principal.getUserId(), limit, before);
+	}
+
+	@PostMapping("/posts/{id}/restore")
+	public ResponseEntity<Void> restore(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id) {
+		moderationService.restore(id, principal.getUserId());
+		return ResponseEntity.noContent().build();
+	}
+
 	@GetMapping("/flagged/count")
 	public FlaggedCountResponse count() {
 		return moderationService.countFlagged();

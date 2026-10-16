@@ -61,6 +61,12 @@ describe('tab titles', () => {
     await waitFor(() => expect(document.title).toBe(`${title} · InstaKlon`))
   })
 
+  it('titles the rejected list', async () => {
+    mockApi({ ...signedIn(adminUser), 'GET /api/admin/moderation/rejected': () => json(200, []) })
+    renderApp('/yonetim/reddedilenler')
+    await waitFor(() => expect(document.title).toBe('Reddedilenler · InstaKlon'))
+  })
+
   it('titles the admin queue', async () => {
     mockApi(signedIn(adminUser))
     renderApp('/yonetim')

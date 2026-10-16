@@ -33,6 +33,8 @@ function describe(notification: Notification): { text: string; to: string } {
       return { text: `${actor} gönderini beğendi.`, to: post }
     case 'COMMENT':
       return { text: `${actor} gönderine yorum yaptı.`, to: post }
+    case 'POST_RESTORED':
+      return { text: 'Gönderin yeniden incelendi ve yayınlandı.', to: post }
     case 'POST_REJECTED':
       return { text: 'Gönderin topluluk kurallarına uymadığı için reddedildi.', to: post }
   }

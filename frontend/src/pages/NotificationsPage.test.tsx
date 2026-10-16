@@ -44,6 +44,7 @@ describe('NotificationsPage', () => {
       notificationFixture({ id: 2, type: 'LIKE', actorUsername: 'erin', postId: 11 }),
       notificationFixture({ id: 3, type: 'COMMENT', actorUsername: 'frank', postId: 12 }),
       notificationFixture({ id: 4, type: 'POST_REJECTED', actorUserId: undefined, actorUsername: undefined, postId: 13 }),
+      notificationFixture({ id: 6, type: 'POST_RESTORED', actorUserId: undefined, actorUsername: undefined, postId: 14 }),
     ]))
     renderPage()
 
@@ -52,6 +53,7 @@ describe('NotificationsPage', () => {
     expect(screen.getByRole('link', { name: /erin gönderini beğendi\./ })).toHaveAttribute('href', '/gonderi/11')
     expect(screen.getByRole('link', { name: /frank gönderine yorum yaptı\./ })).toHaveAttribute('href', '/gonderi/12')
     expect(screen.getByRole('link', { name: /topluluk kurallarına uymadığı için reddedildi/ })).toHaveAttribute('href', '/gonderi/13')
+    expect(screen.getByRole('link', { name: /Gönderin yeniden incelendi ve yayınlandı\./ })).toHaveAttribute('href', '/gonderi/14')
   })
 
   it('marks only the unread ones as unread', async () => {

@@ -311,4 +311,147 @@ class AdminModerationIntegrationTest {
 		}
 	}
 
+	// ---- undoing a rejection ----
+
+	private HttpStatus restore(AuthResponse who, Post post) {
+		return status(who, HttpMethod.POST, "/api/admin/moderation/posts/" + post.getId() + "/restore");
+	}
+
+	private List<PostResponse> rejected(AuthResponse admin, String query) {
+		return Arrays.asList(restTemplate.exchange("/api/admin/moderation/rejected" + query, HttpMethod.GET, as(admin),
+				PostResponse[].class).getBody());
+	}
+
+	private long decisionsFor(Post post, ModerationDecision.Decision decision) {
+		return decisionRepository.findAll().stream()
+				.filter(d -> d.getPostId().equals(post.getId()) && d.getDecision() == decision).count();
+	}
+
+	@Test
+	void theRejectedListAndRestoringAreForAdminsOnly() {
+		AuthResponse user = register("adm9_user");
+		AuthResponse author = register("adm9_author");
+		Post rejected = post(author, PostStatus.REJECTED, "adm9 rejected");
+
+		assertThat(restTemplate.getForEntity("/api/admin/moderation/rejected", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(status(user, HttpMethod.GET, "/api/admin/moderation/rejected")).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(restore(user, rejected)).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(statusOf(rejected)).isEqualTo(PostStatus.REJECTED);
+		assertThat(decisionsFor(rejected, ModerationDecision.Decision.RESTORED)).isZero();
+	}
+
+	@Test
+	void theRejectedListHoldsOnlyRejectedPostsNewestFirstFromAnyAccountAndPages() {
+		AuthResponse admin = registerAdmin("adm10_admin");
+		AuthResponse author = register("adm10_author");
+		AuthResponse privateAuthor = register("adm10_private");
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(privateAuthor, new UpdatePrivacyRequest(true)), String.class);
+		Post first = post(author, PostStatus.REJECTED, "adm10 first");
+		post(author, PostStatus.PUBLISHED, "adm10 published");
+		post(author, PostStatus.FLAGGED, "adm10 flagged");
+		post(author, PostStatus.PENDING, "adm10 pending");
+		Post second = post(privateAuthor, PostStatus.REJECTED, "adm10 second");
+		Post third = post(author, PostStatus.REJECTED, "adm10 third");
+
+		List<PostResponse> all = rejected(admin, "?limit=100").stream().filter(p -> p.caption().startsWith("adm10")).toList();
+		assertThat(all).extracting(PostResponse::caption).containsExactly("adm10 third", "adm10 second", "adm10 first");
+		assertThat(all.get(0).status()).isEqualTo(PostStatus.REJECTED);
+		assertThat(all.get(0).imageUrl()).isNotBlank();
+
+		// walk it two at a time with the cursor, as the page does
+		List<PostResponse> page = rejected(admin, "?limit=1&before=" + (third.getId() + 1));
+		assertThat(page).extracting(PostResponse::id).containsExactly(third.getId());
+		page = rejected(admin, "?limit=1&before=" + third.getId());
+		assertThat(page).extracting(PostResponse::id).containsExactly(second.getId());
+		page = rejected(admin, "?limit=1&before=" + second.getId());
+		assertThat(page).extracting(PostResponse::id).containsExactly(first.getId());
+	}
+
+	@Test
+	void restoringPublishesThePostTellsTheAuthorAndRecordsWhoDid() {
+		AuthResponse admin = registerAdmin("adm11_admin");
+		AuthResponse author = register("adm11_author");
+		AuthResponse stranger = register("adm11_stranger");
+		Post rejected = post(author, PostStatus.REJECTED, "adm11 rejected");
+		assertThat(status(stranger, HttpMethod.GET, "/api/posts/" + rejected.getId())).isEqualTo(HttpStatus.NOT_FOUND);
+
+		assertThat(restore(admin, rejected)).isEqualTo(HttpStatus.NO_CONTENT);
+
+		assertThat(statusOf(rejected)).isEqualTo(PostStatus.PUBLISHED);
+		assertThat(status(stranger, HttpMethod.GET, "/api/posts/" + rejected.getId())).isEqualTo(HttpStatus.OK);
+		assertThat(rejected(admin, "?limit=100")).extracting(PostResponse::caption).doesNotContain("adm11 rejected");
+		ModerationDecision decision = decisionRepository.findAll().stream()
+				.filter(d -> d.getPostId().equals(rejected.getId())).findFirst().orElseThrow();
+		assertThat(decision.getDecision()).isEqualTo(ModerationDecision.Decision.RESTORED);
+		assertThat(decision.getAdminUserId()).isEqualTo(admin.userId());
+		Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+				assertThat(notifications(author)).anyMatch(n -> n.type() == NotificationType.POST_RESTORED
+						&& rejected.getId().equals(n.postId())));
+	}
+
+	@Test
+	void anAdminCanTakeBackTheirOwnRejectionAndNothingElseIsAffected() {
+		AuthResponse admin = registerAdmin("adm12_admin");
+		AuthResponse author = register("adm12_author");
+		Post flagged = post(author, PostStatus.FLAGGED, "adm12 flagged");
+		Post other = post(author, PostStatus.FLAGGED, "adm12 other");
+
+		assertThat(reject(admin, flagged)).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(rejected(admin, "?limit=100")).extracting(PostResponse::caption).contains("adm12 flagged");
+		assertThat(restore(admin, flagged)).isEqualTo(HttpStatus.NO_CONTENT);
+
+		assertThat(statusOf(flagged)).isEqualTo(PostStatus.PUBLISHED);
+		assertThat(statusOf(other)).isEqualTo(PostStatus.FLAGGED);
+		assertThat(queueCaptions(admin)).contains("adm12 other").doesNotContain("adm12 flagged");
+		assertThat(decisionsFor(flagged, ModerationDecision.Decision.REJECTED)).isEqualTo(1);
+		assertThat(decisionsFor(flagged, ModerationDecision.Decision.RESTORED)).isEqualTo(1);
+	}
+
+	@Test
+	void onlyARejectedPostCanBeRestoredAndOnlyOnce() {
+		AuthResponse admin = registerAdmin("adm13_admin");
+		AuthResponse author = register("adm13_author");
+		Post published = post(author, PostStatus.PUBLISHED, "adm13 published");
+		Post flagged = post(author, PostStatus.FLAGGED, "adm13 flagged");
+		Post pending = post(author, PostStatus.PENDING, "adm13 pending");
+		Post rejected = post(author, PostStatus.REJECTED, "adm13 rejected");
+
+		for (Post post : List.of(published, flagged, pending)) {
+			PostStatus before = statusOf(post);
+			assertThat(restore(admin, post)).as("restore " + before).isEqualTo(HttpStatus.CONFLICT);
+			assertThat(statusOf(post)).isEqualTo(before);
+			assertThat(decisionsFor(post, ModerationDecision.Decision.RESTORED)).isZero();
+		}
+		assertThat(status(admin, HttpMethod.POST, "/api/admin/moderation/posts/999999/restore")).isEqualTo(HttpStatus.NOT_FOUND);
+
+		assertThat(restore(admin, rejected)).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(restore(admin, rejected)).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(decisionsFor(rejected, ModerationDecision.Decision.RESTORED)).isEqualTo(1);
+		Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(6)).untilAsserted(() ->
+				assertThat(notifications(author).stream().filter(n -> n.type() == NotificationType.POST_RESTORED)).hasSize(1));
+	}
+
+	@Test
+	void twoAdminsRestoringTogetherCannotBothWin() throws Exception {
+		AuthResponse one = registerAdmin("adm14_admin1");
+		AuthResponse two = registerAdmin("adm14_admin2");
+		AuthResponse author = register("adm14_author");
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			for (int round = 0; round < 5; round++) {
+				Post rejected = post(author, PostStatus.REJECTED, "adm14 race " + round);
+				CountDownLatch go = new CountDownLatch(1);
+				Future<HttpStatus> a = pool.submit((Callable<HttpStatus>) () -> { go.await(); return restore(one, rejected); });
+				Future<HttpStatus> b = pool.submit((Callable<HttpStatus>) () -> { go.await(); return restore(two, rejected); });
+				go.countDown();
+
+				assertThat(List.of(a.get(), b.get())).as("round " + round).containsExactlyInAnyOrder(HttpStatus.NO_CONTENT, HttpStatus.CONFLICT);
+				assertThat(decisionsFor(rejected, ModerationDecision.Decision.RESTORED)).as("one decision in round " + round).isEqualTo(1);
+			}
+		}
+		finally {
+			pool.shutdownNow();
+		}
+	}
+
 }

@@ -28,7 +28,8 @@ public class ModerationDecision {
 
 	public enum Decision {
 		APPROVED,
-		REJECTED
+		REJECTED,
+		RESTORED
 	}
 
 	@Id

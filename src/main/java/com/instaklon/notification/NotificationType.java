@@ -5,5 +5,6 @@ public enum NotificationType {
 	FOLLOW_ACCEPTED,
 	LIKE,
 	COMMENT,
-	POST_REJECTED
+	POST_REJECTED,
+	POST_RESTORED
 }

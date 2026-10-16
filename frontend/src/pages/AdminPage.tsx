@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { api } from '../api/client'
 import { ForbiddenNotice } from '../auth/routes'
+import { AdminTabs } from '../components/AdminTabs'
+import { ModerationPostFrame } from '../components/ModerationPostFrame'
 import type { Post } from '../components/PostCard'
-import { formatRelativeTime } from '../lib/relativeTime'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 const LIMIT = 50
@@ -77,6 +77,7 @@ export default function AdminPage() {
   return (
     <section className="py-4">
       <h2 className="text-xl font-semibold">İnceleme kuyruğu</h2>
+      <AdminTabs />
       <p className="mt-1 text-sm text-neutral-600">
         {posts.length === 0 ? 'Bekleyen gönderi yok.' : `${posts.length} gönderi karar bekliyor (en eskisi üstte).`}
         {posts.length >= LIMIT && ` İlk ${LIMIT} gönderi gösteriliyor.`}
@@ -134,54 +135,36 @@ function ReviewCard({ post, onDecided, onImageError }: {
   }
 
   return (
-    <li className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-      <div className="flex items-baseline justify-between px-4 py-3">
-        <Link to={`/profil/${post.userId}`} className="font-semibold hover:underline">{post.authorUsername}</Link>
-        <time dateTime={post.createdAt} className="text-xs text-neutral-500">
-          Yüklendi: {formatRelativeTime(post.createdAt)}
-        </time>
-      </div>
-
-      {post.imageUrl ? (
-        <img src={post.imageUrl} alt={`İncelenen gönderi: ${post.caption}`} onError={onImageError}
-          className="aspect-square w-full bg-neutral-200 object-contain" />
+    <ModerationPostFrame post={post} onImageError={onImageError}>
+      {confirmingReject ? (
+        <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm">
+          <p>Gönderi kaldırılacak ve yazarına bildirim gidecek. Emin misin?</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" disabled={pending} onClick={() => void decide('reject')}
+              className="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
+              Evet, reddet
+            </button>
+            <button type="button" disabled={pending} onClick={() => setConfirmingReject(false)}
+              className="rounded-md border border-neutral-300 px-3 py-1.5 font-medium disabled:opacity-50">
+              Vazgeç
+            </button>
+          </div>
+        </div>
       ) : (
-        <div role="img" aria-label="Görsel yok" className="aspect-square w-full bg-neutral-200" />
+        <div className="mt-3 flex gap-2">
+          <button type="button" disabled={pending} onClick={() => void decide('approve')}
+            aria-label={`${post.authorUsername} gönderisini yayınla`}
+            className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+            Yayınla
+          </button>
+          <button type="button" disabled={pending} onClick={() => setConfirmingReject(true)}
+            aria-label={`${post.authorUsername} gönderisini reddet`}
+            className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium disabled:opacity-50">
+            Reddet
+          </button>
+        </div>
       )}
-
-      <div className="px-4 py-3">
-        <p className="text-sm">{post.caption}</p>
-
-        {confirmingReject ? (
-          <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm">
-            <p>Gönderi kaldırılacak ve yazarına bildirim gidecek. Emin misin?</p>
-            <div className="mt-2 flex gap-2">
-              <button type="button" disabled={pending} onClick={() => void decide('reject')}
-                className="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
-                Evet, reddet
-              </button>
-              <button type="button" disabled={pending} onClick={() => setConfirmingReject(false)}
-                className="rounded-md border border-neutral-300 px-3 py-1.5 font-medium disabled:opacity-50">
-                Vazgeç
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3 flex gap-2">
-            <button type="button" disabled={pending} onClick={() => void decide('approve')}
-              aria-label={`${post.authorUsername} gönderisini yayınla`}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
-              Yayınla
-            </button>
-            <button type="button" disabled={pending} onClick={() => setConfirmingReject(true)}
-              aria-label={`${post.authorUsername} gönderisini reddet`}
-              className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium disabled:opacity-50">
-              Reddet
-            </button>
-          </div>
-        )}
-        {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
-      </div>
-    </li>
+      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+    </ModerationPostFrame>
   )
 }
