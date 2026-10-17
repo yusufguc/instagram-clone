@@ -1,7 +1,7 @@
 package com.instaklon.notification;
 
 import com.instaklon.notification.event.NotificationEvent;
-import org.springframework.kafka.core.KafkaTemplate;
+import com.instaklon.outbox.OutboxPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -14,14 +14,14 @@ public class NotificationPublisher {
 
 	public static final String NOTIFICATIONS_TOPIC = "notifications";
 
-	private final KafkaTemplate<String, Object> kafkaTemplate;
+	private final OutboxPublisher outbox;
 
-	public NotificationPublisher(KafkaTemplate<String, Object> kafkaTemplate) {
-		this.kafkaTemplate = kafkaTemplate;
+	public NotificationPublisher(OutboxPublisher outbox) {
+		this.outbox = outbox;
 	}
 
 	public void publish(NotificationEvent event) {
-		kafkaTemplate.send(NOTIFICATIONS_TOPIC, event.recipientUserId().toString(), event);
+		outbox.publish(NOTIFICATIONS_TOPIC, event.recipientUserId().toString(), event);
 	}
 
 }

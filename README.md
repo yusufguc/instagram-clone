@@ -165,6 +165,16 @@ See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw s
 or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 `INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 
+### How events reach Kafka (outbox)
+
+The API never waits on Kafka. An event (a post was uploaded, a notification) is written to the `outbox_events` table in
+the same database transaction as the change that causes it, and a relay sends the waiting rows to Kafka (every 500 ms,
+oldest first; `app.outbox.*`). A Kafka outage therefore costs nothing at request time, and what was waiting goes out when
+Kafka is back. Delivery is at least once, so consumers must tolerate seeing an event twice (the moderation consumer
+ignores a post that is no longer PENDING). An event that can never be sent (unknown type, unreadable payload) is set
+aside in the table (`failed_at`, `failure`) instead of blocking the ones behind it; sent rows are deleted after a day.
+Several instances of the API can run: they take different rows (`FOR UPDATE SKIP LOCKED`).
+
 ### Admin and the review queue
 
 Posts the NSFW check cannot decide on (score between the FLAGGED and REJECTED thresholds) wait in a review queue.

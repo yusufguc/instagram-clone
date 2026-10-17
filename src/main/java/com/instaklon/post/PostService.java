@@ -8,7 +8,9 @@ import com.instaklon.post.dto.PostResponse;
 import com.instaklon.post.event.PostUploadedEvent;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
-import org.springframework.kafka.core.KafkaTemplate;
+import com.instaklon.outbox.OutboxPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -24,17 +26,19 @@ public class PostService {
 	private static final int MAX_CAPTION_LENGTH = 2200;
 
 	private final PostRepository postRepository;
-	private final KafkaTemplate<String, Object> kafkaTemplate;
+	private final OutboxPublisher outbox;
+	private final TransactionTemplate transaction;
 	private final MediaService mediaService;
 	private final UserRepository userRepository;
 	private final PostEngagementStats engagementStats;
 	private final PostAccessPolicy accessPolicy;
 
-	public PostService(PostRepository postRepository, KafkaTemplate<String, Object> kafkaTemplate,
+	public PostService(PostRepository postRepository, OutboxPublisher outbox, PlatformTransactionManager transactionManager,
 			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats,
 			PostAccessPolicy accessPolicy) {
 		this.postRepository = postRepository;
-		this.kafkaTemplate = kafkaTemplate;
+		this.outbox = outbox;
+		this.transaction = new TransactionTemplate(transactionManager);
 		this.mediaService = mediaService;
 		this.userRepository = userRepository;
 		this.engagementStats = engagementStats;
@@ -45,18 +49,20 @@ public class PostService {
 		validateCaption(caption);
 		UploadedMedia media = mediaService.upload(image);
 
-		Post post = Post.builder()
-				.userId(userId)
-				.caption(caption)
-				.status(PostStatus.PENDING)
-				.mediaKey(media.mediaKey())
-				.thumbnailKey(media.thumbnailKey())
-				.build();
-		Post saved = postRepository.save(post);
-
-		// Published after the row is committed-visible in this transaction's connection;
-		// the moderation consumer re-reads from Postgres, so ordering here is not critical.
-		kafkaTemplate.send(POST_UPLOADED_TOPIC, saved.getId().toString(), new PostUploadedEvent(saved.getId()));
+		// The post and the "post uploaded" event are saved together or not at all, and Kafka is never waited on:
+		// the outbox relay sends the event once Kafka is reachable, so an outage cannot orphan a PENDING post
+		// or fail the request after the post already exists.
+		Post saved = transaction.execute(status -> {
+			Post created = postRepository.save(Post.builder()
+					.userId(userId)
+					.caption(caption)
+					.status(PostStatus.PENDING)
+					.mediaKey(media.mediaKey())
+					.thumbnailKey(media.thumbnailKey())
+					.build());
+			outbox.publish(POST_UPLOADED_TOPIC, created.getId().toString(), new PostUploadedEvent(created.getId()));
+			return created;
+		});
 
 		return toResponse(saved, userId);
 	}
