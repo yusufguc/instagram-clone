@@ -3,7 +3,10 @@ import type { components } from '../api/schema'
 
 export type UserSummary = components['schemas']['UserSummaryResponse']
 
-export function UserList({ users }: { users: UserSummary[] }) {
+// What a row needs; both search results and follow-list entries have it.
+type Listed = Pick<UserSummary, 'id' | 'username' | 'privateAccount'>
+
+export function UserList({ users }: { users: Listed[] }) {
   return (
     <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
       {users.map((user) => (

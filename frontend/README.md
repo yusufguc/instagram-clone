@@ -92,10 +92,12 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
   you do not follow shows only its header and a lock message, with no post count. On your own profile the button
   is replaced by a `Gizli hesap` switch. Author names on cards and comments and your name in the header link here.
 - **Takipçiler / Takip edilenler** (`/profil/:id/takipciler`, `/takip-edilenler`): reached from the counts on a
-  profile. Each row opens that profile; a box filters the list as you type (client-side, Turkish-aware, so "I"
-  finds "ı"). A private account's lists open for its owner and approved followers; everyone else sees
-  "Bu hesabın listelerini görmek için onu takip etmelisin." A private profile still shows its post count to
-  everyone, but the photos only to approved followers.
+  profile; newest follow first, 30 at a time ("Daha fazla göster", by follow id, so a follow arriving meanwhile shifts
+  nothing). Each row opens that profile. The search box asks the **server** (after a 300 ms pause, over the whole list,
+  not only what is on screen; case-insensitive; `%` and `_` are plain text) and is shown once the list has someone in
+  it; an older answer never replaces a newer search. A private account's lists open for its owner and approved
+  followers; everyone else sees "Bu hesabın listelerini görmek için onu takip etmelisin." A private profile still shows
+  its post count to everyone, but the photos only to approved followers.
 - **Ara** (`/ara`): finds users by name (up to 20) after a 300 ms pause in typing; an older answer never replaces
   a newer search. Private accounts are marked.
 - **Bildirimler** (`/bildirimler`): follow requests waiting for you (Onayla / Reddet) above the notification list
