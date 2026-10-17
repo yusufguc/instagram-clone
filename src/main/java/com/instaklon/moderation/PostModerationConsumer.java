@@ -33,6 +33,12 @@ public class PostModerationConsumer {
 		Post post = postRepository.findById(event.postId())
 				.orElseThrow(() -> new IllegalStateException("post not found: " + event.postId()));
 
+		// Delivery is at least once, so this event may come twice (or after an admin has already decided):
+		// only a post still waiting for its first verdict is moderated.
+		if (post.getStatus() != PostStatus.PENDING) {
+			return;
+		}
+
 		NsfwVerdict verdict = nsfwChecker.check(mediaService.download(post.getMediaKey()));
 
 		post.setStatus(switch (verdict) {
