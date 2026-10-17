@@ -3,6 +3,8 @@ package com.instaklon.follow;
 import com.instaklon.common.ConflictException;
 import com.instaklon.common.ForbiddenException;
 import com.instaklon.common.NotFoundException;
+import com.instaklon.common.Paging;
+import com.instaklon.follow.dto.FollowListEntryResponse;
 import com.instaklon.follow.dto.FollowRequestResponse;
 import com.instaklon.follow.dto.PendingCountResponse;
 import com.instaklon.follow.dto.FollowResponse;
@@ -12,10 +14,12 @@ import com.instaklon.notification.event.NotificationEvent;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
 import com.instaklon.user.dto.UserSummaryResponse;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -83,16 +87,36 @@ public class FollowService {
 				.toList();
 	}
 
-	public List<UserSummaryResponse> getFollowers(Long targetUserId, Long requesterId) {
+	// Newest follow first, paged by follow id; `search` narrows by username (a plain substring, case-insensitive).
+	public List<FollowListEntryResponse> getFollowers(Long targetUserId, Long requesterId, int limit, Long before, String search) {
 		assertListVisible(targetUserId, requesterId);
-		List<Follow> follows = followRepository.findByFolloweeIdAndStatus(targetUserId, FollowStatus.ACCEPTED);
-		return toSummaries(follows.stream().map(Follow::getFollowerId).toList());
+		List<Follow> page = followRepository.findFollowersPage(targetUserId, FollowStatus.ACCEPTED, Paging.before(before),
+				likePattern(search), PageRequest.of(0, Paging.clamp(limit)));
+		return toEntries(page, Follow::getFollowerId);
 	}
 
-	public List<UserSummaryResponse> getFollowing(Long targetUserId, Long requesterId) {
+	public List<FollowListEntryResponse> getFollowing(Long targetUserId, Long requesterId, int limit, Long before, String search) {
 		assertListVisible(targetUserId, requesterId);
-		List<Follow> follows = followRepository.findByFollowerIdAndStatus(targetUserId, FollowStatus.ACCEPTED);
-		return toSummaries(follows.stream().map(Follow::getFolloweeId).toList());
+		List<Follow> page = followRepository.findFollowingPage(targetUserId, FollowStatus.ACCEPTED, Paging.before(before),
+				likePattern(search), PageRequest.of(0, Paging.clamp(limit)));
+		return toEntries(page, Follow::getFolloweeId);
+	}
+
+	// What the user typed is text, not a pattern: % and _ must not act as wildcards.
+	private static String likePattern(String search) {
+		String text = search == null ? "" : search.trim().toLowerCase();
+		return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+	}
+
+	private List<FollowListEntryResponse> toEntries(List<Follow> follows, Function<Follow, Long> otherSide) {
+		Map<Long, User> users = usersById(follows.stream().map(otherSide).toList());
+		return follows.stream()
+				.map(follow -> {
+					User user = users.get(otherSide.apply(follow));
+					return new FollowListEntryResponse(user.getId(), user.getUsername(), user.isPrivateAccount(),
+							user.getCreatedAt(), follow.getId());
+				})
+				.toList();
 	}
 
 	// A private account's follower/following lists are open to the owner and to
@@ -118,15 +142,6 @@ public class FollowService {
 	private Map<Long, User> usersById(List<Long> userIds) {
 		return userRepository.findAllById(userIds.stream().distinct().toList()).stream()
 				.collect(Collectors.toMap(User::getId, user -> user));
-	}
-
-	private List<UserSummaryResponse> toSummaries(List<Long> userIds) {
-		Map<Long, User> usersById = usersById(userIds);
-		return userIds.stream()
-				.map(usersById::get)
-				.map(user -> new UserSummaryResponse(user.getId(), user.getUsername(), user.isPrivateAccount(),
-						user.getCreatedAt()))
-				.toList();
 	}
 
 	public FollowResponse approve(Long requestId, Long actingUserId) {

@@ -615,6 +615,16 @@ export interface components {
             relationship: "SELF" | "FOLLOWING" | "REQUESTED" | "NONE";
             canViewPosts: boolean;
         };
+        FollowListEntryResponse: {
+            /** Format: int64 */
+            id: number;
+            username: string;
+            privateAccount: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            followId: number;
+        };
         UserSummaryResponse: {
             /** Format: int64 */
             id: number;
@@ -1135,7 +1145,11 @@ export interface operations {
     };
     getFollowing: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                before?: number;
+                q?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -1150,14 +1164,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["UserSummaryResponse"][];
+                    "*/*": components["schemas"]["FollowListEntryResponse"][];
                 };
             };
         };
     };
     getFollowers: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                before?: number;
+                q?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -1172,7 +1190,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["UserSummaryResponse"][];
+                    "*/*": components["schemas"]["FollowListEntryResponse"][];
                 };
             };
         };

@@ -1,6 +1,7 @@
 package com.instaklon.follow;
 
 import com.instaklon.common.security.UserPrincipal;
+import com.instaklon.follow.dto.FollowListEntryResponse;
 import com.instaklon.follow.dto.FollowRequestResponse;
 import com.instaklon.follow.dto.PendingCountResponse;
 import com.instaklon.follow.dto.FollowResponse;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -39,15 +41,17 @@ public class FollowController {
 	}
 
 	@GetMapping("/api/users/{id}/followers")
-	public List<UserSummaryResponse> getFollowers(@AuthenticationPrincipal UserPrincipal principal,
-			@PathVariable Long id) {
-		return followService.getFollowers(id, principal.getUserId());
+	public List<FollowListEntryResponse> getFollowers(@AuthenticationPrincipal UserPrincipal principal,
+			@PathVariable Long id, @RequestParam(defaultValue = "30") int limit,
+			@RequestParam(required = false) Long before, @RequestParam(required = false) String q) {
+		return followService.getFollowers(id, principal.getUserId(), limit, before, q);
 	}
 
 	@GetMapping("/api/users/{id}/following")
-	public List<UserSummaryResponse> getFollowing(@AuthenticationPrincipal UserPrincipal principal,
-			@PathVariable Long id) {
-		return followService.getFollowing(id, principal.getUserId());
+	public List<FollowListEntryResponse> getFollowing(@AuthenticationPrincipal UserPrincipal principal,
+			@PathVariable Long id, @RequestParam(defaultValue = "30") int limit,
+			@RequestParam(required = false) Long before, @RequestParam(required = false) String q) {
+		return followService.getFollowing(id, principal.getUserId(), limit, before, q);
 	}
 
 	@GetMapping("/api/follow-requests/count")

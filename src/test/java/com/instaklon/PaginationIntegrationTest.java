@@ -3,6 +3,7 @@ package com.instaklon;
 import com.instaklon.engagement.Comment;
 import com.instaklon.engagement.CommentRepository;
 import com.instaklon.engagement.dto.CommentResponse;
+import com.instaklon.follow.dto.FollowListEntryResponse;
 import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.post.Post;
@@ -11,6 +12,7 @@ import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
+import com.instaklon.user.dto.UpdatePrivacyRequest;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +74,12 @@ class PaginationIntegrationTest {
 	private AuthResponse register(String username) {
 		return restTemplate.postForEntity("/api/auth/register",
 				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	}
+
+	private <B> HttpEntity<B> as(AuthResponse who, B body) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(who.accessToken());
+		return new HttpEntity<>(body, headers);
 	}
 
 	private HttpEntity<Void> as(AuthResponse who) {
@@ -312,6 +320,150 @@ class PaginationIntegrationTest {
 		comment(hidden, reader, "secret");
 		assertThat(restTemplate.exchange("/api/posts/" + hidden.getId() + "/comments?limit=5", HttpMethod.GET, as(stranger),
 				String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	private List<FollowListEntryResponse> followList(AuthResponse who, AuthResponse target, String kind, String query,
+			Object... templateVars) {
+		return Arrays.asList(restTemplate.exchange("/api/users/" + target.userId() + "/" + kind + query, HttpMethod.GET,
+				as(who), FollowListEntryResponse[].class, templateVars).getBody());
+	}
+
+	private List<String> names(List<FollowListEntryResponse> page) {
+		return page.stream().map(FollowListEntryResponse::username).toList();
+	}
+
+	private AuthResponse registerAll(String prefix, int count, List<AuthResponse> into) {
+		AuthResponse last = null;
+		for (int i = 1; i <= count; i++) {
+			last = register(prefix + i);
+			into.add(last);
+		}
+		return last;
+	}
+
+	@Test
+	void followersComeNewestFollowFirstAndPageBackwardsExactlyOnce() {
+		AuthResponse target = register("fl1_target");
+		List<AuthResponse> fans = new ArrayList<>();
+		registerAll("fl1_fan", 5, fans);
+		for (AuthResponse fan : fans) {
+			follow(fan, target); // one after another, so follow ids grow in this order
+		}
+
+		assertThat(names(followList(target, target, "followers", ""))).containsExactly(
+				"fl1_fan5", "fl1_fan4", "fl1_fan3", "fl1_fan2", "fl1_fan1");
+
+		List<FollowListEntryResponse> first = followList(target, target, "followers", "?limit=2");
+		List<FollowListEntryResponse> second = followList(target, target, "followers", "?limit=2&before=" + first.get(1).followId());
+		List<FollowListEntryResponse> third = followList(target, target, "followers", "?limit=2&before=" + second.get(1).followId());
+		assertThat(names(first)).containsExactly("fl1_fan5", "fl1_fan4");
+		assertThat(names(second)).containsExactly("fl1_fan3", "fl1_fan2");
+		assertThat(names(third)).containsExactly("fl1_fan1");
+		assertThat(followList(target, target, "followers", "?limit=2&before=" + third.get(0).followId())).isEmpty();
+		assertThat(first.get(0).id()).isEqualTo(fans.get(4).userId());
+		assertThat(first.get(0).privateAccount()).isFalse();
+	}
+
+	@Test
+	void theFollowingListPagesTheSameWay() {
+		AuthResponse me = register("fl2_me");
+		List<AuthResponse> others = new ArrayList<>();
+		registerAll("fl2_other", 4, others);
+		for (AuthResponse other : others) {
+			follow(me, other);
+		}
+
+		List<FollowListEntryResponse> first = followList(me, me, "following", "?limit=3");
+		List<FollowListEntryResponse> second = followList(me, me, "following", "?limit=3&before=" + first.get(2).followId());
+
+		assertThat(names(first)).containsExactly("fl2_other4", "fl2_other3", "fl2_other2");
+		assertThat(names(second)).containsExactly("fl2_other1");
+	}
+
+	@Test
+	void aNewFollowerArrivingMidWalkShiftsNothingAndPendingRequestsAreNotListed() {
+		AuthResponse target = register("fl3_target");
+		List<AuthResponse> fans = new ArrayList<>();
+		registerAll("fl3_fan", 4, fans);
+		for (AuthResponse fan : fans) {
+			follow(fan, target);
+		}
+		List<FollowListEntryResponse> first = followList(target, target, "followers", "?limit=2");
+		AuthResponse latecomer = register("fl3_late");
+		follow(latecomer, target);
+
+		List<FollowListEntryResponse> second = followList(target, target, "followers", "?limit=2&before=" + first.get(1).followId());
+
+		assertThat(names(first)).containsExactly("fl3_fan4", "fl3_fan3");
+		assertThat(names(second)).containsExactly("fl3_fan2", "fl3_fan1");
+
+		AuthResponse closed = register("fl3_closed");
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(closed, new UpdatePrivacyRequest(true)), String.class);
+		AuthResponse applicant = register("fl3_applicant");
+		follow(applicant, closed); // stays pending
+		assertThat(followList(closed, closed, "followers", "")).isEmpty();
+	}
+
+	@Test
+	void searchingTheListIsServerSideCaseInsensitiveAndWorksWithPaging() {
+		AuthResponse target = register("fl4_target");
+		List<AuthResponse> fans = new ArrayList<>();
+		for (String name : List.of("fl4_Anna", "fl4_bob", "fl4_annabel", "fl4_carl", "fl4_hanna")) {
+			AuthResponse fan = register(name);
+			fans.add(fan);
+			follow(fan, target);
+		}
+
+		assertThat(names(followList(target, target, "followers", "?q=ANNA"))).containsExactly("fl4_hanna", "fl4_annabel", "fl4_Anna");
+		List<FollowListEntryResponse> first = followList(target, target, "followers", "?q=anna&limit=2");
+		List<FollowListEntryResponse> second = followList(target, target, "followers", "?q=anna&limit=2&before=" + first.get(1).followId());
+		assertThat(names(first)).containsExactly("fl4_hanna", "fl4_annabel");
+		assertThat(names(second)).containsExactly("fl4_Anna");
+		assertThat(followList(target, target, "followers", "?q=")).hasSize(5);
+		assertThat(followList(target, target, "followers", "?q={q}", "   ")).hasSize(5);
+		assertThat(followList(target, target, "followers", "?q=nomatchatall")).isEmpty();
+	}
+
+	@Test
+	void searchCharactersAreLiteralNotWildcards() {
+		AuthResponse target = register("fl5_target");
+		for (String name : List.of("fl5_fan", "fl5Xfan")) {
+			follow(register(name), target);
+		}
+
+		// an unescaped "_" would also match "fl5Xfan", and an unescaped "%" would match everybody
+		assertThat(names(followList(target, target, "followers", "?q={q}", "fl5_fan"))).containsExactly("fl5_fan");
+		assertThat(followList(target, target, "followers", "?q={q}", "%")).isEmpty();
+		assertThat(followList(target, target, "followers", "?q={q}", "fl5%fan")).isEmpty();
+		assertThat(followList(target, target, "followers", "?q={q}", "!")).isEmpty();
+		assertThat(names(followList(target, target, "followers", "?q={q}", "FL5X"))).containsExactly("fl5Xfan");
+	}
+
+	@Test
+	void theFollowListKeepsItsPrivacyRuleAndItsBounds() {
+		AuthResponse owner = register("fl6_owner");
+		AuthResponse insider = register("fl6_insider");
+		AuthResponse stranger = register("fl6_stranger");
+		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(owner, new UpdatePrivacyRequest(true)), String.class);
+		FollowResponse request = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST, as(insider),
+				FollowResponse.class).getBody();
+		restTemplate.exchange("/api/follow-requests/" + request.id() + "/approve", HttpMethod.POST, as(owner), String.class);
+
+		assertThat(restTemplate.exchange("/api/users/" + owner.userId() + "/followers?limit=5&q=fl6&before=999999",
+				HttpMethod.GET, as(stranger), String.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(names(followList(insider, owner, "followers", "?q=fl6_ins"))).containsExactly("fl6_insider");
+
+		List<AuthResponse> many = new ArrayList<>();
+		registerAll("fl6_many", 105, many);
+		AuthResponse star = register("fl6_star");
+		for (AuthResponse fan : many) {
+			follow(fan, star);
+		}
+		assertThat(followList(star, star, "followers", "?limit=0")).hasSize(1);
+		assertThat(followList(star, star, "followers", "?limit=-3")).hasSize(1);
+		assertThat(followList(star, star, "followers", "?limit=100000")).hasSize(100);
+		assertThat(restTemplate.exchange("/api/users/" + star.userId() + "/followers?before=abc", HttpMethod.GET, as(star),
+				String.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 
 }
