@@ -783,7 +783,10 @@ export interface operations {
     };
     getComments: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                before?: number;
+            };
             header?: never;
             path: {
                 id: number;

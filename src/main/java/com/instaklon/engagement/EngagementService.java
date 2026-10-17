@@ -3,6 +3,7 @@ package com.instaklon.engagement;
 import com.instaklon.common.BadRequestException;
 import com.instaklon.common.ConflictException;
 import com.instaklon.common.NotFoundException;
+import com.instaklon.common.Paging;
 import com.instaklon.engagement.dto.CommentResponse;
 import com.instaklon.engagement.dto.LikeResponse;
 import com.instaklon.notification.NotificationPublisher;
@@ -14,9 +15,12 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -90,9 +94,15 @@ public class EngagementService {
 		return response;
 	}
 
-	public List<CommentResponse> getComments(Long postId, Long viewerId) {
+	// A page of the newest comments older than `before`, shown oldest first: reading starts at the bottom
+	// (the latest) and "earlier comments" walks upwards, so a comment arriving meanwhile never shifts a page.
+	public List<CommentResponse> getComments(Long postId, Long viewerId, int limit, Long before) {
 		findVisiblePost(postId, viewerId);
-		return toResponses(commentRepository.findByPostIdOrderByCreatedAtAsc(postId));
+		List<Comment> newestFirst = commentRepository.findByPostIdAndIdLessThanOrderByIdDesc(postId, Paging.before(before),
+				PageRequest.of(0, Paging.clamp(limit)));
+		List<Comment> oldestFirst = new ArrayList<>(newestFirst);
+		Collections.reverse(oldestFirst);
+		return toResponses(oldestFirst);
 	}
 
 	// A post the viewer may not see is a 404, the same as one that does not exist.

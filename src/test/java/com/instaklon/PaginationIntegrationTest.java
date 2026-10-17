@@ -1,5 +1,8 @@
 package com.instaklon;
 
+import com.instaklon.engagement.Comment;
+import com.instaklon.engagement.CommentRepository;
+import com.instaklon.engagement.dto.CommentResponse;
 import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.post.Post;
@@ -62,6 +65,9 @@ class PaginationIntegrationTest {
 
 	@Autowired
 	PostRepository postRepository;
+
+	@Autowired
+	CommentRepository commentRepository;
 
 	private AuthResponse register(String username) {
 		return restTemplate.postForEntity("/api/auth/register",
@@ -228,6 +234,84 @@ class PaginationIntegrationTest {
 
 		assertThat(restTemplate.exchange("/api/feed?before=abc", HttpMethod.GET, as(viewer), String.class).getStatusCode())
 				.isEqualTo(HttpStatus.BAD_REQUEST);
+	}
+
+	private Comment comment(Post post, AuthResponse author, String body) {
+		return commentRepository.save(Comment.builder().postId(post.getId()).userId(author.userId()).body(body).build());
+	}
+
+	private List<CommentResponse> comments(AuthResponse who, Post post, String query) {
+		return Arrays.asList(restTemplate.exchange("/api/posts/" + post.getId() + "/comments" + query, HttpMethod.GET,
+				as(who), CommentResponse[].class).getBody());
+	}
+
+	private List<String> bodies(List<CommentResponse> page) {
+		return page.stream().map(CommentResponse::body).toList();
+	}
+
+	@Test
+	void commentsComeAsTheNewestPageOldestFirstAndPageBackwards() {
+		AuthResponse author = register("pg7_author");
+		AuthResponse reader = register("pg7_reader");
+		Post post = post(author, PostStatus.PUBLISHED, "commented");
+		List<Comment> all = new ArrayList<>();
+		for (int i = 1; i <= 7; i++) {
+			all.add(comment(post, reader, "c" + i));
+		}
+
+		// no parameters: everything, oldest first (as before paging existed)
+		assertThat(bodies(comments(author, post, ""))).containsExactly("c1", "c2", "c3", "c4", "c5", "c6", "c7");
+
+		List<CommentResponse> newest = comments(author, post, "?limit=3");
+		assertThat(bodies(newest)).containsExactly("c5", "c6", "c7");
+		List<CommentResponse> middle = comments(author, post, "?limit=3&before=" + newest.get(0).id());
+		assertThat(bodies(middle)).containsExactly("c2", "c3", "c4");
+		List<CommentResponse> oldest = comments(author, post, "?limit=3&before=" + middle.get(0).id());
+		assertThat(bodies(oldest)).containsExactly("c1");
+		assertThat(comments(author, post, "?limit=3&before=" + oldest.get(0).id())).isEmpty();
+	}
+
+	@Test
+	void aCommentArrivingWhileReadingBackwardsDoesNotShiftThePages() {
+		AuthResponse author = register("pg8_author");
+		AuthResponse reader = register("pg8_reader");
+		Post post = post(author, PostStatus.PUBLISHED, "busy");
+		for (int i = 1; i <= 6; i++) {
+			comment(post, reader, "c" + i);
+		}
+		List<CommentResponse> newest = comments(author, post, "?limit=2");
+		comment(post, reader, "arrived 1");
+		comment(post, reader, "arrived 2");
+
+		List<CommentResponse> earlier = comments(author, post, "?limit=2&before=" + newest.get(0).id());
+		List<CommentResponse> earliest = comments(author, post, "?limit=2&before=" + earlier.get(0).id());
+
+		assertThat(bodies(newest)).containsExactly("c5", "c6");
+		assertThat(bodies(earlier)).containsExactly("c3", "c4");
+		assertThat(bodies(earliest)).containsExactly("c1", "c2");
+	}
+
+	@Test
+	void theCommentLimitIsBoundedAndHiddenPostsStayHidden() {
+		AuthResponse author = register("pg9_author");
+		AuthResponse reader = register("pg9_reader");
+		AuthResponse stranger = register("pg9_stranger");
+		Post post = post(author, PostStatus.PUBLISHED, "bounded");
+		for (int i = 1; i <= 105; i++) {
+			comment(post, reader, "c" + i);
+		}
+
+		assertThat(bodies(comments(author, post, "?limit=0"))).containsExactly("c105");
+		assertThat(bodies(comments(author, post, "?limit=-4"))).containsExactly("c105");
+		List<CommentResponse> most = comments(author, post, "?limit=100000");
+		assertThat(most).hasSize(100);
+		assertThat(most.get(0).body()).isEqualTo("c6");
+		assertThat(most.get(99).body()).isEqualTo("c105");
+
+		Post hidden = post(author, PostStatus.FLAGGED, "hidden");
+		comment(hidden, reader, "secret");
+		assertThat(restTemplate.exchange("/api/posts/" + hidden.getId() + "/comments?limit=5", HttpMethod.GET, as(stranger),
+				String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
 }

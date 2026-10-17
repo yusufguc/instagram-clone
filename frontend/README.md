@@ -80,7 +80,10 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 - Image links are signed and expire after an hour. When an image fails to load the list is refetched once
   for fresh links (not more than once every 30 seconds, so a page full of expired images doesn't refetch
   per image).
-- **Gönderi** (`/gonderi/:id`): one post with its comments (author name, oldest first) and a comment box. The
+- **Gönderi** (`/gonderi/:id`): one post with its comments (author name, oldest first) and a comment box. The newest
+  20 comments open first; "Önceki yorumları göster" adds the 20 before them above the list (by comment id, so a comment
+  arriving meanwhile shifts nothing); a comment you write goes to the bottom. On your own post that is not published
+  yet there is no comment box (the server would refuse), only a note. The
   card's comment count links here. A post that is hidden from you (private account, not yet published) looks
   exactly like one that does not exist: "Gönderi bulunamadı."
 - **Profil** (`/profil/:id`): name, post/follower/following counts and a grid of thumbnails (30 at a time with "Daha fazla göster", each
