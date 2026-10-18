@@ -26,19 +26,22 @@ public class AuthService {
 	private final JwtService jwtService;
 	private final AuthenticationManager authenticationManager;
 	private final long refreshExpirationMs;
+	private final Duration refreshGrace;
 
 	public AuthService(UserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
 			PasswordEncoder passwordEncoder,
 			JwtService jwtService,
 			AuthenticationManager authenticationManager,
-			@Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs) {
+			@Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs,
+			@Value("${jwt.refresh-grace-ms}") long refreshGraceMs) {
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtService = jwtService;
 		this.authenticationManager = authenticationManager;
 		this.refreshExpirationMs = refreshExpirationMs;
+		this.refreshGrace = Duration.ofMillis(refreshGraceMs);
 	}
 
 	@Transactional
@@ -68,40 +71,72 @@ public class AuthService {
 		return buildAuthResult(user);
 	}
 
+	/**
+	 * Exchanges a refresh token for a new access token and a new refresh token (rotation).
+	 *
+	 * The reply can be lost on its way to the browser, which then still holds the old token. So for a short
+	 * grace period after a rotation, the old token is answered again with the SAME new refresh token that was
+	 * already issued (plus a fresh access token) instead of being refused, which would sign the user out. That
+	 * only holds while the new token is itself still alive: after a logout, or once the chain has moved on, an
+	 * old token is dead. The row is locked, so two requests with the same token at once end up sharing one new
+	 * token rather than creating two.
+	 */
 	@Transactional
 	public AuthResult refresh(String refreshToken) {
-		RefreshToken stored = refreshTokenRepository.findByToken(refreshToken)
+		RefreshToken stored = refreshTokenRepository.findByTokenForUpdate(refreshToken)
 				.orElseThrow(() -> new BadCredentialsException("invalid refresh token"));
-
-		if (stored.isRevoked() || stored.getExpiresAt().isBefore(Instant.now())) {
+		Instant now = Instant.now();
+		if (stored.getExpiresAt().isBefore(now)) {
 			throw new BadCredentialsException("invalid refresh token");
 		}
 
-		stored.setRevoked(true);
-		return buildAuthResult(stored.getUser());
+		if (!stored.isRevoked()) {
+			stored.setRevoked(true);
+			stored.setRotatedAt(now);
+			RefreshToken replacement = newRefreshToken(stored.getUser());
+			stored.setReplacedBy(replacement);
+			return new AuthResult(accessTokenFor(stored.getUser()), replacement.getToken(), stored.getUser().getId(),
+					stored.getUser().getUsername());
+		}
+
+		RefreshToken replacement = stored.getReplacedBy();
+		boolean retryOfALostReply = stored.getRotatedAt() != null
+				&& now.isBefore(stored.getRotatedAt().plus(refreshGrace))
+				&& replacement != null
+				&& !replacement.isRevoked()
+				&& replacement.getExpiresAt().isAfter(now);
+		if (!retryOfALostReply) {
+			throw new BadCredentialsException("invalid refresh token");
+		}
+		return new AuthResult(accessTokenFor(stored.getUser()), replacement.getToken(), stored.getUser().getId(),
+				stored.getUser().getUsername());
 	}
 
+	/** Ends the session: this token and every token it was rotated into, so a retry cannot bring it back. */
 	@Transactional
 	public void logout(String refreshToken) {
-		refreshTokenRepository.findByToken(refreshToken)
-				.ifPresent(stored -> stored.setRevoked(true));
+		refreshTokenRepository.findByTokenForUpdate(refreshToken).ifPresent(stored -> {
+			for (RefreshToken token = stored; token != null; token = token.getReplacedBy()) {
+				token.setRevoked(true);
+			}
+		});
 	}
 
 	private AuthResult buildAuthResult(User user) {
-		String accessToken = jwtService.generateToken(new UserPrincipal(user));
-		String refreshToken = createRefreshToken(user);
-		return new AuthResult(accessToken, refreshToken, user.getId(), user.getUsername());
+		return new AuthResult(accessTokenFor(user), newRefreshToken(user).getToken(), user.getId(), user.getUsername());
 	}
 
-	private String createRefreshToken(User user) {
-		RefreshToken refreshToken = RefreshToken.builder()
+	private String accessTokenFor(User user) {
+		return jwtService.generateToken(new UserPrincipal(user));
+	}
+
+	private RefreshToken newRefreshToken(User user) {
+		return refreshTokenRepository.save(RefreshToken.builder()
 				.token(UUID.randomUUID().toString())
 				.user(user)
 				.expiresAt(Instant.now().plus(Duration.ofMillis(refreshExpirationMs)))
 				.revoked(false)
-				.build();
-		refreshTokenRepository.save(refreshToken);
-		return refreshToken.getToken();
+				.build());
 	}
 
 }

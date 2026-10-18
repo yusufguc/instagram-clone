@@ -50,6 +50,9 @@ jwt:
   secret: ${INSTAKLON_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
   access-expiration-ms: 900000
   refresh-expiration-ms: 604800000
+  # After a refresh token is rotated, the old one is still answered (with the same new token) for this long, in case
+  # the reply never reached the browser. Short: every second of it keeps a replaced token usable.
+  refresh-grace-ms: ${INSTAKLON_JWT_REFRESH_GRACE_MS:60000}
 
 media:
   endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}

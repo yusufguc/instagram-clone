@@ -200,7 +200,7 @@ class AuthIntegrationTest {
 	}
 
 	@Test
-	void refreshRotatesTheCookieAndTheOldOneStopsWorking() {
+	void refreshRotatesTheCookieAndAnImmediateRetryWithTheOldOneGetsTheSameNewOne() {
 		String firstCookie = cookieToSend(registerRaw("rotateuser"));
 
 		ResponseEntity<AuthResponse> refreshed = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
@@ -214,12 +214,12 @@ class AuthIntegrationTest {
 				new HttpEntity<>(authHeaders(refreshed.getBody().accessToken())), String.class);
 		assertThat(profile.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-		ResponseEntity<String> reused = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
-				withCookie(firstCookie, null), String.class);
-		assertThat(reused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-		// A stale token must not clear the browser's cookie: it may already hold the
-		// new one from another tab's refresh.
-		assertThat(reused.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
+		// The response may not have reached the browser: a retry with the old cookie, soon enough, is answered
+		// with the very same new cookie instead of signing the user out (see RefreshTokenGraceIntegrationTest).
+		ResponseEntity<AuthResponse> retried = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
+				withCookie(firstCookie, null), AuthResponse.class);
+		assertThat(retried.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(cookieToSend(retried)).isEqualTo(secondCookie);
 
 		ResponseEntity<String> current = restTemplate.exchange("/api/auth/refresh", HttpMethod.POST,
 				withCookie(secondCookie, null), String.class);
