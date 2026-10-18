@@ -173,7 +173,9 @@ oldest first; `app.outbox.*`). A Kafka outage therefore costs nothing at request
 Kafka is back. Delivery is at least once, so consumers must tolerate seeing an event twice (the moderation consumer
 ignores a post that is no longer PENDING). An event that can never be sent (unknown type, unreadable payload) is set
 aside in the table (`failed_at`, `failure`) instead of blocking the ones behind it; sent rows are deleted after a day.
-Several instances of the API can run: they take different rows (`FOR UPDATE SKIP LOCKED`).
+Several instances of the API can run: they take different rows (`FOR UPDATE SKIP LOCKED`). The relay runs on its own
+daemon thread and stops with the application; stopping waits a few seconds for a round under way and then lets go of
+it (a blocked read on a vanished database cannot be interrupted), so an unreachable database never holds shutdown up.
 
 ### Admin and the review queue
 
