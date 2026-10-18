@@ -128,6 +128,9 @@ curl -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh   # r
 # If that reply never reaches the client, retrying with the OLD cookie within `jwt.refresh-grace-ms` (60 s) is answered
 # with the same new cookie that was already issued (and a fresh access token) instead of signing the user out.
 # Not after a logout, once the new cookie has itself been used and rotated, or after the window.
+# The cookie is `<row id>.<proof>`, the proof an HMAC under a key derived from `jwt.secret`; the database stores only a
+# random nonce, so a copy of the table is not a set of working sessions. Changing `jwt.secret` ends every session.
+# Old and rotated rows are deleted by a background job once they can no longer matter.
 curl -b cookies.txt -X POST localhost:8080/api/auth/logout                    # revokes it and clears the cookie
 
 curl -X PATCH localhost:8080/api/users/me/privacy -H 'Content-Type: application/json' \

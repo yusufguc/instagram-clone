@@ -27,6 +27,7 @@ public class AuthService {
 	private final AuthenticationManager authenticationManager;
 	private final long refreshExpirationMs;
 	private final Duration refreshGrace;
+	private final RefreshTokenCodec refreshTokenCodec;
 
 	public AuthService(UserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
@@ -34,7 +35,8 @@ public class AuthService {
 			JwtService jwtService,
 			AuthenticationManager authenticationManager,
 			@Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs,
-			@Value("${jwt.refresh-grace-ms}") long refreshGraceMs) {
+			@Value("${jwt.refresh-grace-ms}") long refreshGraceMs,
+			RefreshTokenCodec refreshTokenCodec) {
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -42,6 +44,7 @@ public class AuthService {
 		this.authenticationManager = authenticationManager;
 		this.refreshExpirationMs = refreshExpirationMs;
 		this.refreshGrace = Duration.ofMillis(refreshGraceMs);
+		this.refreshTokenCodec = refreshTokenCodec;
 	}
 
 	@Transactional
@@ -83,7 +86,7 @@ public class AuthService {
 	 */
 	@Transactional
 	public AuthResult refresh(String refreshToken) {
-		RefreshToken stored = refreshTokenRepository.findByTokenForUpdate(refreshToken)
+		RefreshToken stored = findByToken(refreshToken)
 				.orElseThrow(() -> new BadCredentialsException("invalid refresh token"));
 		Instant now = Instant.now();
 		if (stored.getExpiresAt().isBefore(now)) {
@@ -95,7 +98,7 @@ public class AuthService {
 			stored.setRotatedAt(now);
 			RefreshToken replacement = newRefreshToken(stored.getUser());
 			stored.setReplacedBy(replacement);
-			return new AuthResult(accessTokenFor(stored.getUser()), replacement.getToken(), stored.getUser().getId(),
+			return new AuthResult(accessTokenFor(stored.getUser()), tokenOf(replacement), stored.getUser().getId(),
 					stored.getUser().getUsername());
 		}
 
@@ -108,22 +111,34 @@ public class AuthService {
 		if (!retryOfALostReply) {
 			throw new BadCredentialsException("invalid refresh token");
 		}
-		return new AuthResult(accessTokenFor(stored.getUser()), replacement.getToken(), stored.getUser().getId(),
+		return new AuthResult(accessTokenFor(stored.getUser()), tokenOf(replacement), stored.getUser().getId(),
 				stored.getUser().getUsername());
 	}
 
 	/** Ends the session: this token and every token it was rotated into, so a retry cannot bring it back. */
 	@Transactional
 	public void logout(String refreshToken) {
-		refreshTokenRepository.findByTokenForUpdate(refreshToken).ifPresent(stored -> {
+		findByToken(refreshToken).ifPresent(stored -> {
 			for (RefreshToken token = stored; token != null; token = token.getReplacedBy()) {
 				token.setRevoked(true);
 			}
 		});
 	}
 
+	// The token must be the one built for that very row: a proof that is right for another row, or for the
+	// stored nonce under another secret, finds nothing.
+	private java.util.Optional<RefreshToken> findByToken(String token) {
+		return refreshTokenCodec.claimedId(token).stream().boxed().findFirst()
+				.flatMap(refreshTokenRepository::findByIdForUpdate)
+				.filter(row -> refreshTokenCodec.matches(token, row.getId(), row.getNonce()));
+	}
+
+	private String tokenOf(RefreshToken row) {
+		return refreshTokenCodec.issue(row.getId(), row.getNonce());
+	}
+
 	private AuthResult buildAuthResult(User user) {
-		return new AuthResult(accessTokenFor(user), newRefreshToken(user).getToken(), user.getId(), user.getUsername());
+		return new AuthResult(accessTokenFor(user), tokenOf(newRefreshToken(user)), user.getId(), user.getUsername());
 	}
 
 	private String accessTokenFor(User user) {
@@ -132,7 +147,7 @@ public class AuthService {
 
 	private RefreshToken newRefreshToken(User user) {
 		return refreshTokenRepository.save(RefreshToken.builder()
-				.token(UUID.randomUUID().toString())
+				.nonce(refreshTokenCodec.newNonce())
 				.user(user)
 				.expiresAt(Instant.now().plus(Duration.ofMillis(refreshExpirationMs)))
 				.revoked(false)

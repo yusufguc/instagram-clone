@@ -31,8 +31,9 @@ public class RefreshToken {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(nullable = false, unique = true)
-	private String token;
+	// Random and stored on its own: the token a client holds is built from this, the row id and the server secret.
+	@Column(nullable = false, length = 64)
+	private String nonce;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "user_id", nullable = false)
