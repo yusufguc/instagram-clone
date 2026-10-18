@@ -47,6 +47,14 @@ public class RefreshToken {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
+	// Set when this token was exchanged for a new one; null for a token that was logged out or never used.
+	@Column(name = "rotated_at")
+	private Instant rotatedAt;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "replaced_by_id")
+	private RefreshToken replacedBy;
+
 	@PrePersist
 	void onCreate() {
 		if (createdAt == null) {

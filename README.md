@@ -125,6 +125,9 @@ curl -X POST localhost:8080/api/posts -H 'Authorization: Bearer <accessToken>' \
 curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a moment later: status: PUBLISHED
 
 curl -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh   # rotates the cookie, returns a new access token
+# If that reply never reaches the client, retrying with the OLD cookie within `jwt.refresh-grace-ms` (60 s) is answered
+# with the same new cookie that was already issued (and a fresh access token) instead of signing the user out.
+# Not after a logout, once the new cookie has itself been used and rotated, or after the window.
 curl -b cookies.txt -X POST localhost:8080/api/auth/logout                    # revokes it and clears the cookie
 
 curl -X PATCH localhost:8080/api/users/me/privacy -H 'Content-Type: application/json' \
