@@ -98,7 +98,8 @@ class RefreshTokenGraceIntegrationTest {
 	}
 
 	private RefreshToken row(String cookie) {
-		return refreshTokens.findByToken(valueOf(cookie)).orElseThrow();
+		String token = valueOf(cookie);
+		return refreshTokens.findById(Long.valueOf(token.substring(0, token.indexOf('.')))).orElseThrow();
 	}
 
 	private void rotatedAgo(String cookie, Duration ago) {
