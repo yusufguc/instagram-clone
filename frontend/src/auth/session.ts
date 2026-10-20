@@ -15,8 +15,8 @@ export const setAccessToken = (token: string | null): void => {
 
 export type RefreshResult =
   | { kind: 'ok'; accessToken: string }
-  | { kind: 'rejected' } // the server says the session is over
-  | { kind: 'unreachable' } // no answer; we can't tell, so don't log anyone out
+  | { kind: 'rejected' } // the server says the session is over (401)
+  | { kind: 'unreachable' } // no usable answer (network, 5xx, 429...); we can't tell, so don't log anyone out
 
 let refreshInFlight: Promise<RefreshResult> | null = null
 
@@ -52,11 +52,21 @@ async function requestRefresh(): Promise<RefreshResult> {
   } catch {
     return { kind: 'unreachable' }
   }
-  if (!response.ok) {
+  // Only a 401 is the server saying the session is over. A 5xx, a throttling 429 or a gateway timeout (the server
+  // restarting, a proxy in front of it failing) says nothing about the session, so it must not end it.
+  if (response.status === 401) {
     accessToken = null
     return { kind: 'rejected' }
   }
-  const body = (await response.json()) as AuthResponse
+  if (!response.ok) {
+    return { kind: 'unreachable' }
+  }
+  let body: AuthResponse
+  try {
+    body = (await response.json()) as AuthResponse
+  } catch {
+    return { kind: 'unreachable' } // a 200 that is not our API's answer (an error page from something in between)
+  }
   accessToken = body.accessToken
   return { kind: 'ok', accessToken: body.accessToken }
 }

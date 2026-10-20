@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { UnavailableNotice } from './components/UnavailableNotice'
 import { InboxProvider } from './inbox/InboxProvider'
 import { useInbox } from './inbox/useInbox'
 import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from './auth/routes'
@@ -93,6 +94,7 @@ function useRouteChangeEffects(mainRef: React.RefObject<HTMLElement | null>) {
 
 export default function App() {
   const mainRef = useRef<HTMLElement>(null)
+  const { state, retry } = useAuth()
   const { pathname } = useLocation()
   useRouteChangeEffects(mainRef)
 
@@ -106,28 +108,30 @@ export default function App() {
         <Header />
         <main id="main-content" ref={mainRef} tabIndex={-1} className="mx-auto max-w-xl px-4 py-2 focus:outline-none">
           <ErrorBoundary resetKey={pathname}>
-            <Routes>
-              <Route element={<PublicOnlyRoute />}>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-              </Route>
-              <Route element={<ProtectedRoute />}>
-                <Route path="/" element={<FeedPage />} />
-                <Route path="/kesfet" element={<DiscoverPage />} />
-                <Route path="/yeni" element={<NewPostPage />} />
-                <Route path="/gonderi/:id" element={<PostDetailPage />} />
-                <Route path="/profil/:id" element={<ProfilePage />} />
-                <Route path="/profil/:id/takipciler" element={<FollowListPage kind="followers" />} />
-                <Route path="/profil/:id/takip-edilenler" element={<FollowListPage kind="following" />} />
-                <Route path="/ara" element={<SearchPage />} />
-                <Route path="/bildirimler" element={<NotificationsPage />} />
-                <Route element={<AdminRoute />}>
-                  <Route path="/yonetim" element={<AdminPage />} />
-                  <Route path="/yonetim/reddedilenler" element={<RejectedPage />} />
+            {state.status === 'unavailable' ? <UnavailableNotice onRetry={retry} /> : (
+              <Routes>
+                <Route element={<PublicOnlyRoute />}>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
                 </Route>
-              </Route>
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+                <Route element={<ProtectedRoute />}>
+                  <Route path="/" element={<FeedPage />} />
+                  <Route path="/kesfet" element={<DiscoverPage />} />
+                  <Route path="/yeni" element={<NewPostPage />} />
+                  <Route path="/gonderi/:id" element={<PostDetailPage />} />
+                  <Route path="/profil/:id" element={<ProfilePage />} />
+                  <Route path="/profil/:id/takipciler" element={<FollowListPage kind="followers" />} />
+                  <Route path="/profil/:id/takip-edilenler" element={<FollowListPage kind="following" />} />
+                  <Route path="/ara" element={<SearchPage />} />
+                  <Route path="/bildirimler" element={<NotificationsPage />} />
+                  <Route element={<AdminRoute />}>
+                    <Route path="/yonetim" element={<AdminPage />} />
+                    <Route path="/yonetim/reddedilenler" element={<RejectedPage />} />
+                  </Route>
+                </Route>
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            )}
           </ErrorBoundary>
         </main>
       </div>

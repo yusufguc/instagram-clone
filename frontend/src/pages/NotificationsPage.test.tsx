@@ -10,7 +10,7 @@ import NotificationsPage from './NotificationsPage'
 afterEach(() => vi.unstubAllGlobals())
 
 const noop = async () => {}
-const auth: AuthContextValue = { state: { status: 'authenticated', user }, login: noop, register: noop, logout: noop }
+const auth: AuthContextValue = { state: { status: 'authenticated', user }, login: noop, register: noop, logout: noop, retry: () => {} }
 
 function renderPage() {
   return render(

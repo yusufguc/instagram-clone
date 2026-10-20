@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 const noop = async () => {}
-const authenticated: AuthContextValue = { state: { status: 'authenticated', user }, login: noop, register: noop, logout: noop }
+const authenticated: AuthContextValue = { state: { status: 'authenticated', user }, login: noop, register: noop, logout: noop, retry: () => {} }
 const anonymous: AuthContextValue = { ...authenticated, state: { status: 'anonymous' } }
 
 function Probe() {

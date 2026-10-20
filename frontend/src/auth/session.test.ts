@@ -63,6 +63,22 @@ describe('refreshAccessToken', () => {
     expect(getAccessToken()).toBe('still-here')
   })
 
+  it.each([500, 502, 503, 504, 429, 408])('does not treat a %i as the end of the session', async (status) => {
+    setAccessToken('still-here')
+    mockApi({ 'POST /api/auth/refresh': () => json(status, { error: 'try later' }) })
+
+    expect(await refreshAccessToken()).toEqual({ kind: 'unreachable' })
+    expect(getAccessToken()).toBe('still-here')
+  })
+
+  it('does not treat an unreadable answer as the end of the session either', async () => {
+    setAccessToken('still-here')
+    mockApi({ 'POST /api/auth/refresh': () => new Response('<html>bad gateway</html>', { status: 200 }) })
+
+    expect(await refreshAccessToken()).toEqual({ kind: 'unreachable' })
+    expect(getAccessToken()).toBe('still-here')
+  })
+
   it('waits for the cross-tab lock before calling the server', async () => {
     const api = mockApi({ 'POST /api/auth/refresh': () => json(200, authBody('t1')) })
     const requested: string[] = []

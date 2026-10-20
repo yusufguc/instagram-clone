@@ -124,6 +124,22 @@ describe('api client', () => {
     expect(expired).not.toHaveBeenCalled()
   })
 
+  it.each([500, 502, 503])('keeps the session when the refresh answers %i (the server is struggling, not saying no)', async (status) => {
+    setAccessToken('stale')
+    const expired = vi.fn()
+    const unsubscribe = onSessionExpired(expired)
+    mockApi({
+      'GET /api/users/me': () => json(401),
+      'POST /api/auth/refresh': () => json(status, { error: 'try later' }),
+    })
+
+    const { response } = await api.GET('/api/users/me')
+    unsubscribe()
+
+    expect(response.status).toBe(401)
+    expect(expired).not.toHaveBeenCalled()
+  })
+
   it('asks the API for Turkish messages on every request, auth endpoints included', async () => {
     setAccessToken('tok')
     const mock = mockApi({
