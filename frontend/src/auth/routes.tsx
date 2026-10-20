@@ -41,6 +41,9 @@ export function AdminRoute() {
   if (state.status === 'anonymous') {
     return <Navigate to="/login" replace />
   }
+  if (state.status !== 'authenticated') {
+    return null // unavailable: the app shows its own notice instead of any route
+  }
   if (state.user.role !== 'ADMIN') {
     return <ForbiddenNotice />
   }

@@ -41,6 +41,11 @@ by default. The API must list this app's origin in `INSTAKLON_CORS_ALLOWED_ORIGI
   Without this, a browser restoring several tabs at once logs one of them out.
 - A failed refresh leaves the cookie alone on the server side: a stale request
   from one tab must not wipe the valid cookie another tab just received.
+- Only a 401 from the refresh means "the session is over". A network failure, a 5xx (the server restarting, a proxy
+  in front of it failing), a 429 or an answer that is not the API's say nothing about the session, so none of them
+  signs anyone out. If that happens while the app is *starting* (so we cannot tell whether there is a session), the
+  app shows "Sunucuya ulaşılamıyor" with "Tekrar dene" instead of the sign-in page, and a retry carries on to the page
+  that was asked for.
 - Logging out needs the server (only it can clear the cookie); if the request
   fails the user stays signed in and is told so.
 
