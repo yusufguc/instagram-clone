@@ -2,6 +2,8 @@ package com.instaklon;
 
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.notification.NotificationRepository;
+import com.instaklon.outbox.OutboxRelay;
+import com.instaklon.outbox.OutboxRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -68,6 +70,12 @@ class PostEnrichmentIntegrationTest {
 
 	@Autowired
 	NotificationRepository notificationRepository;
+
+	@Autowired
+	OutboxRepository outboxRepository;
+
+	@Autowired
+	OutboxRelay outboxRelay;
 
 	@Autowired
 	EntityManagerFactory entityManagerFactory;
@@ -228,20 +236,30 @@ class PostEnrichmentIntegrationTest {
 		assertThat(discover(bob)).extracting(PostResponse::id).contains(kept.getId()).doesNotContain(dropped.getId());
 	}
 
-	// Notifications are written by a Kafka consumer on its own thread, and Hibernate's statistics count
-	// every thread, so a late insert inside a measuring window looks like an extra query. Wait until
-	// all of them are in before measuring.
-	private void awaitNotificationsWritten(List<AuthResponse> recipients, long expected) {
+	// Hibernate's statistics count every thread's statements, so this test must not share the database with any
+	// background work while it measures: the outbox relay (its polling and its "sent" bookkeeping are statements
+	// too) and the notification consumer (it inserts what the relay delivered). So first let everything already
+	// queued go out and be consumed, then stop the relay; with it stopped nothing new leaves the outbox.
+	private void quiesceBackgroundWork() throws InterruptedException {
 		Awaitility.await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
-				assertThat(recipients.stream()
-						.mapToLong(recipient -> notificationRepository.countByRecipientUserIdAndReadFalse(recipient.userId()))
-						.sum()).isEqualTo(expected));
+				assertThat(outboxRepository.findAll().stream().filter(e -> e.getSentAt() == null && e.getFailedAt() == null)).isEmpty());
+		outboxRelay.stop();
+		long previous = -1;
+		int steady = 0;
+		long deadline = System.currentTimeMillis() + 30_000;
+		while (steady < 4 && System.currentTimeMillis() < deadline) {
+			long now = notificationRepository.count();
+			steady = now == previous ? steady + 1 : 0;
+			previous = now;
+			Thread.sleep(500);
+		}
+		assertThat(steady).as("the notification consumer went quiet").isGreaterThanOrEqualTo(4);
 	}
 
 	// The guard against N+1: the number of SQL statements for a feed must not
 	// depend on how many posts it holds.
 	@Test
-	void feedCostsTheSameNumberOfQueriesForTwoPostsAndForTwelve() {
+	void feedCostsTheSameNumberOfQueriesForTwoPostsAndForTwelve() throws InterruptedException {
 		AuthResponse viewer = register("enr5_viewer");
 		List<AuthResponse> authors = List.of(register("enr5_a1"), register("enr5_a2"), register("enr5_a3"));
 		authors.forEach((author) -> follow(viewer, author));
@@ -250,21 +268,27 @@ class PostEnrichmentIntegrationTest {
 		publishedPost(authors.get(0), "p1");
 		publishedPost(authors.get(1), "p2");
 		feed(viewer); // warm-up: the first authenticated call fills the user cache
-		awaitNotificationsWritten(authors, 3); // one FOLLOW each
-		statistics.clear();
-		assertThat(feed(viewer)).hasSize(2);
-		long withTwoPosts = statistics.getPrepareStatementCount();
+		quiesceBackgroundWork();
+		long withTwoPosts;
+		long withTwelvePosts;
+		try {
+			statistics.clear();
+			assertThat(feed(viewer)).hasSize(2);
+			withTwoPosts = statistics.getPrepareStatementCount();
 
-		for (int i = 0; i < 10; i++) {
-			Post post = publishedPost(authors.get(i % 3), "more " + i);
-			like(viewer, post);
-			comment(viewer, post, "c" + i);
+			for (int i = 0; i < 10; i++) {
+				Post post = publishedPost(authors.get(i % 3), "more " + i);
+				like(viewer, post);
+				comment(viewer, post, "c" + i);
+			}
+			feed(viewer);
+			statistics.clear();
+			assertThat(feed(viewer)).hasSize(12);
+			withTwelvePosts = statistics.getPrepareStatementCount();
 		}
-		feed(viewer);
-		awaitNotificationsWritten(authors, 3 + 10 + 10); // the follows, then a like and a comment per new post
-		statistics.clear();
-		assertThat(feed(viewer)).hasSize(12);
-		long withTwelvePosts = statistics.getPrepareStatementCount();
+		finally {
+			outboxRelay.start(); // the events queued meanwhile go out now, for the tests that follow
+		}
 
 		assertThat(withTwoPosts).as("statistics are actually collecting").isPositive();
 		assertThat(withTwelvePosts).isEqualTo(withTwoPosts);
