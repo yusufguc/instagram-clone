@@ -16,6 +16,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "notifications")
@@ -42,6 +43,9 @@ public class Notification {
 
 	@Column(name = "post_id")
 	private Long postId;
+
+	@Column(name = "event_id")
+	private UUID eventId;
 
 	@Column(nullable = false)
 	private boolean read;

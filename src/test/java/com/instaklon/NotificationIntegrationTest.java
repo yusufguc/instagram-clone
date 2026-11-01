@@ -70,6 +70,12 @@ class NotificationIntegrationTest {
 	@Autowired
 	TestRestTemplate restTemplate;
 
+	@Autowired
+	com.instaklon.notification.NotificationConsumer consumer;
+
+	@Autowired
+	com.instaklon.notification.NotificationRepository notifications;
+
 	private AuthResponse register(String username, String email) {
 		return restTemplate.postForEntity(
 				"/api/auth/register", new RegisterRequest(username, email, "password123"), AuthResponse.class)
@@ -351,6 +357,62 @@ class NotificationIntegrationTest {
 		ResponseEntity<String> followers = restTemplate.exchange("/api/users/" + owner.userId() + "/followers",
 				HttpMethod.GET, new HttpEntity<>(authHeaders(owner.accessToken())), String.class);
 		assertThat(followers.getBody()).contains("notif_once_req");
+	}
+
+	@Test
+	void theSameEventDeliveredTwiceNotifiesOnce() {
+		AuthResponse actor = register("notif_dup_actor", "notif_dup_actor@example.com");
+		AuthResponse recipient = register("notif_dup_recipient", "notif_dup_recipient@example.com");
+		var event = new com.instaklon.notification.event.NotificationEvent(NotificationType.COMMENT, recipient.userId(),
+				actor.userId(), null);
+
+		consumer.onNotificationEvent(event);
+		consumer.onNotificationEvent(event);
+
+		assertThat(getNotifications(recipient.accessToken())).hasSize(1);
+	}
+
+	@Test
+	void twoDistinctCommentsStillNotifyTwice() {
+		AuthResponse actor = register("notif_cmt_actor", "notif_cmt_actor@example.com");
+		AuthResponse recipient = register("notif_cmt_recipient", "notif_cmt_recipient@example.com");
+
+		consumer.onNotificationEvent(new com.instaklon.notification.event.NotificationEvent(NotificationType.COMMENT,
+				recipient.userId(), actor.userId(), null));
+		consumer.onNotificationEvent(new com.instaklon.notification.event.NotificationEvent(NotificationType.COMMENT,
+				recipient.userId(), actor.userId(), null));
+
+		assertThat(getNotifications(recipient.accessToken())).hasSize(2);
+	}
+
+	@Test
+	void anEventFromBeforeEventIdsExistedIsStillStored() {
+		AuthResponse actor = register("notif_old_actor", "notif_old_actor@example.com");
+		AuthResponse recipient = register("notif_old_recipient", "notif_old_recipient@example.com");
+
+		consumer.onNotificationEvent(new com.instaklon.notification.event.NotificationEvent(NotificationType.FOLLOW,
+				recipient.userId(), actor.userId(), null, null));
+
+		assertThat(getNotifications(recipient.accessToken())).hasSize(1);
+	}
+
+	@Test
+	void likingUnlikingAndLikingAgainNotifiesOnce() throws Exception {
+		AuthResponse author = register("notif_relike_author", "notif_relike_author@example.com");
+		AuthResponse fan = register("notif_relike_fan", "notif_relike_fan@example.com");
+		PostResponse post = createPublishedPost(author.accessToken(), "relike");
+		HttpEntity<Void> fanRequest = new HttpEntity<>(authHeaders(fan.accessToken()));
+
+		restTemplate.exchange("/api/posts/" + post.id() + "/like", HttpMethod.POST, fanRequest, String.class);
+		restTemplate.exchange("/api/posts/" + post.id() + "/like", HttpMethod.DELETE, fanRequest, String.class);
+		restTemplate.exchange("/api/posts/" + post.id() + "/like", HttpMethod.POST, fanRequest, String.class);
+		// Same key (the author), so topic order is send order: once the comment has arrived the second like has been handled.
+		restTemplate.exchange("/api/posts/" + post.id() + "/comments", HttpMethod.POST,
+				new HttpEntity<>(java.util.Map.of("body", "marker"), authHeaders(fan.accessToken())), String.class);
+
+		Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+				assertThat(getNotifications(author.accessToken())).anyMatch(n -> n.type() == NotificationType.COMMENT));
+		assertThat(getNotifications(author.accessToken())).filteredOn(n -> n.type() == NotificationType.LIKE).hasSize(1);
 	}
 
 }
