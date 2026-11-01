@@ -7,10 +7,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.UUID;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
 	List<Notification> findByRecipientUserIdAndIdLessThanOrderByIdDesc(Long recipientUserId, long before, Pageable pageable);
+
+	boolean existsByEventId(UUID eventId);
+
+	boolean existsByTypeAndRecipientUserIdAndActorUserIdAndPostId(NotificationType type, Long recipientUserId,
+			Long actorUserId, Long postId);
 
 	long countByRecipientUserIdAndReadFalse(Long recipientUserId);
 

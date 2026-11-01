@@ -42,6 +42,15 @@ describe('PostCard', () => {
       'src', expect.stringContaining('/posts/1.png'))
   })
 
+  it('does not offer a like on a post that is not published, but still lets a like be taken back', () => {
+    const { unmount } = render(<Harness initial={card({ status: 'FLAGGED', likedByMe: false })} />)
+    expect(screen.getByRole('button', { name: 'Beğen' })).toBeDisabled()
+    unmount()
+
+    render(<Harness initial={card({ status: 'REJECTED', likedByMe: true })} />)
+    expect(screen.getByRole('button', { name: 'Beğenmekten vazgeç' })).toBeEnabled()
+  })
+
   it('shows a placeholder when the post has no image', () => {
     render(<Harness initial={card({ imageUrl: undefined })} />)
 

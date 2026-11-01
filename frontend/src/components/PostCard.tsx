@@ -27,6 +27,8 @@ function HeartIcon({ filled }: { filled: boolean }) {
 export function PostCard({ post, onChange, onStale, onImageError }: PostCardProps) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The server refuses a like on a post that is not published (its author can see it); taking a like back is always allowed.
+  const likeBlocked = post.status !== 'PUBLISHED' && !post.likedByMe
 
   async function toggleLike() {
     if (pending) return
@@ -78,9 +80,10 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
 
       <div className="px-4 py-3">
         <div className="flex items-center gap-4">
-          <button type="button" onClick={() => void toggleLike()} disabled={pending} aria-pressed={post.likedByMe}
+          <button type="button" onClick={() => void toggleLike()} disabled={pending || likeBlocked} aria-pressed={post.likedByMe}
             aria-label={post.likedByMe ? 'Beğenmekten vazgeç' : 'Beğen'}
-            className={post.likedByMe ? 'text-red-600' : 'text-neutral-700'}>
+            title={likeBlocked ? 'Gönderi yayınlanınca beğenilebilir' : undefined}
+            className={`${post.likedByMe ? 'text-red-600' : 'text-neutral-700'} disabled:opacity-40`}>
             <HeartIcon filled={post.likedByMe} />
           </button>
           <Link to={`/gonderi/${post.id}`} className="text-sm text-neutral-600 hover:underline">
