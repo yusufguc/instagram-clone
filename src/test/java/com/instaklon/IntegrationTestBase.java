@@ -1,0 +1,50 @@
+package com.instaklon;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * One Postgres, Kafka and Redis for the whole test run, and one Spring context for every subclass with the same
+ * configuration, instead of three containers and a context per class. The containers live until the JVM exits
+ * (Ryuk removes them), so tests share one database: each must make its own users and never assume it is empty.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate
+@ActiveProfiles("test")
+abstract class IntegrationTestBase {
+
+	@ServiceConnection
+	static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+	@ServiceConnection
+	static final KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:3.8.0"));
+
+	@ServiceConnection("redis")
+	static final GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
+			.withExposedPorts(6379);
+
+	static {
+		postgres.start();
+		kafka.start();
+		redis.start();
+	}
+
+	@Autowired
+	private StringRedisTemplate redisTemplate;
+
+	// Discover ranks every post in the database, so likes left by other tests would crowd out this test's posts.
+	@BeforeEach
+	void resetTrending() {
+		redisTemplate.delete("trending:posts");
+	}
+
+}
