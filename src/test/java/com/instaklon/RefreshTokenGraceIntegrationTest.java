@@ -250,4 +250,41 @@ class RefreshTokenGraceIntegrationTest {
 		assertThat(setCookie).contains("HttpOnly").contains("SameSite=Strict").contains("Path=/api/auth").contains("Max-Age=");
 	}
 
+	@Test
+	void aRotatedTokenReplayedAfterTheWindowEndsTheWholeSession() {
+		String c1 = register("gr10");
+		String c2 = cookieOf(refresh(c1));
+		String c3 = cookieOf(refresh(c2)); // the legitimate holder moved on
+
+		rotatedAgo(c1, Duration.ofMillis(graceMs + 5000));
+		assertThat(refresh(c1).getStatusCode()).as("a thief replays the old token").isEqualTo(HttpStatus.UNAUTHORIZED);
+
+		assertThat(refresh(c3).getStatusCode()).as("the live token is revoked too").isEqualTo(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void aReplayInsideTheWindowOfASpentTokenDoesNotEndTheSession() {
+		String c1 = register("gr11");
+		String c2 = cookieOf(refresh(c1));
+		String c3 = cookieOf(refresh(c2));
+
+		assertThat(refresh(c1).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+		assertThat(refresh(c3).getStatusCode()).as("could be a stale tab, not theft").isEqualTo(HttpStatus.OK);
+	}
+
+	@Test
+	void replayingARotatedTokenLeavesOtherSessionsOfTheUserAlone() {
+		String c1 = register("gr12");
+		ResponseEntity<AuthResponse> login = restTemplate.postForEntity("/api/auth/login",
+				new LoginRequest("gr12@example.com", "password123"), AuthResponse.class);
+		String other = cookieOf(login);
+		refresh(c1);
+
+		rotatedAgo(c1, Duration.ofMillis(graceMs + 5000));
+		refresh(c1);
+
+		assertThat(refresh(other).getStatusCode()).as("another device's session is a different chain").isEqualTo(HttpStatus.OK);
+	}
+
 }
