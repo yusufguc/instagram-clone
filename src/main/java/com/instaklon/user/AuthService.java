@@ -5,6 +5,8 @@ import com.instaklon.common.security.JwtService;
 import com.instaklon.common.security.UserPrincipal;
 import com.instaklon.user.dto.LoginRequest;
 import com.instaklon.user.dto.RegisterRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -19,6 +21,8 @@ import java.util.UUID;
 
 @Service
 public class AuthService {
+
+	private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
 	private final UserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
@@ -83,8 +87,13 @@ public class AuthService {
 	 * only holds while the new token is itself still alive: after a logout, or once the chain has moved on, an
 	 * old token is dead. The row is locked, so two requests with the same token at once end up sharing one new
 	 * token rather than creating two.
+	 *
+	 * A rotated token presented after the grace period cannot be a lost reply: either a copy of it was stolen or
+	 * the browser is badly out of step. Either way the session is ended for everyone holding any token of the
+	 * chain, so a thief cannot keep it alive by staying a step ahead. That revocation must survive the refusal,
+	 * hence no rollback on the exception.
 	 */
-	@Transactional
+	@Transactional(noRollbackFor = BadCredentialsException.class)
 	public AuthResult refresh(String refreshToken) {
 		RefreshToken stored = findByToken(refreshToken)
 				.orElseThrow(() -> new BadCredentialsException("invalid refresh token"));
@@ -109,6 +118,12 @@ public class AuthService {
 				&& !replacement.isRevoked()
 				&& replacement.getExpiresAt().isAfter(now);
 		if (!retryOfALostReply) {
+			boolean reuse = stored.getRotatedAt() != null && !now.isBefore(stored.getRotatedAt().plus(refreshGrace));
+			if (reuse) {
+				revokeChain(stored);
+				log.warn("rotated refresh token reused after the grace period, session revoked: userId={}",
+						stored.getUser().getId());
+			}
 			throw new BadCredentialsException("invalid refresh token");
 		}
 		return new AuthResult(accessTokenFor(stored.getUser()), tokenOf(replacement), stored.getUser().getId(),
@@ -118,11 +133,13 @@ public class AuthService {
 	/** Ends the session: this token and every token it was rotated into, so a retry cannot bring it back. */
 	@Transactional
 	public void logout(String refreshToken) {
-		findByToken(refreshToken).ifPresent(stored -> {
-			for (RefreshToken token = stored; token != null; token = token.getReplacedBy()) {
-				token.setRevoked(true);
-			}
-		});
+		findByToken(refreshToken).ifPresent(this::revokeChain);
+	}
+
+	private void revokeChain(RefreshToken from) {
+		for (RefreshToken token = from; token != null; token = token.getReplacedBy()) {
+			token.setRevoked(true);
+		}
 	}
 
 	// The token must be the one built for that very row: a proof that is right for another row, or for the
