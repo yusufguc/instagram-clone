@@ -3,6 +3,7 @@ package com.instaklon.common.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.security.SignatureException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -15,11 +16,15 @@ import java.util.function.Function;
 public class JwtService {
 
 	private final SecretKey signingKey;
+	// During a key rotation, tokens signed under the old secret stay valid until they expire.
+	private final SecretKey previousKey;
 	private final long accessExpirationMs;
 
 	public JwtService(@Value("${jwt.secret}") String secret,
+			@Value("${jwt.previous-secret:}") String previousSecret,
 			@Value("${jwt.access-expiration-ms}") long accessExpirationMs) {
 		this.signingKey = Keys.hmacShaKeyFor(secret.getBytes());
+		this.previousKey = previousSecret.isBlank() ? null : Keys.hmacShaKeyFor(previousSecret.getBytes());
 		this.accessExpirationMs = accessExpirationMs;
 	}
 
@@ -49,12 +54,19 @@ public class JwtService {
 	}
 
 	private <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-		Claims claims = Jwts.parser()
-				.verifyWith(signingKey)
-				.build()
-				.parseSignedClaims(token)
-				.getPayload();
-		return claimsResolver.apply(claims);
+		try {
+			return claimsResolver.apply(parse(token, signingKey));
+		}
+		catch (SignatureException e) {
+			if (previousKey == null) {
+				throw e;
+			}
+			return claimsResolver.apply(parse(token, previousKey));
+		}
+	}
+
+	private static Claims parse(String token, SecretKey key) {
+		return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
 	}
 
 }
