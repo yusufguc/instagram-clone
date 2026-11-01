@@ -27,10 +27,19 @@ public class RefreshTokenCodec {
 
 	private final SecureRandom random = new SecureRandom();
 	private final SecretKeySpec key;
+	// During a key rotation, tokens made under the old secret still match; the next refresh reissues them under
+	// the new one, so active sessions move over without signing anyone out.
+	private final SecretKeySpec previousKey;
 
-	public RefreshTokenCodec(@Value("${jwt.secret}") String secret) {
-		// Derived, so the raw signing secret of the access tokens is not used for anything else.
-		this.key = new SecretKeySpec(hmac(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"),
+	public RefreshTokenCodec(@Value("${jwt.secret}") String secret,
+			@Value("${jwt.previous-secret:}") String previousSecret) {
+		this.key = derive(secret);
+		this.previousKey = previousSecret.isBlank() ? null : derive(previousSecret);
+	}
+
+	// Derived, so the raw signing secret of the access tokens is not used for anything else.
+	private static SecretKeySpec derive(String secret) {
+		return new SecretKeySpec(hmac(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"),
 				"instaklon/refresh-token/v1"), "HmacSHA256");
 	}
 
@@ -41,7 +50,7 @@ public class RefreshTokenCodec {
 	}
 
 	public String issue(long id, String nonce) {
-		return id + "." + proof(id, nonce);
+		return id + "." + proof(key, id, nonce);
 	}
 
 	/** The row a token claims to be for, or empty when it is not even shaped like a token. */
@@ -66,12 +75,19 @@ public class RefreshTokenCodec {
 		if (token == null) {
 			return false;
 		}
-		// constant time: how many characters were right must not show in how long the answer takes
-		return MessageDigest.isEqual(issue(id, nonce).getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8));
+		boolean current = matchesUnder(key, token, id, nonce);
+		boolean previous = previousKey != null && matchesUnder(previousKey, token, id, nonce);
+		return current | previous;
 	}
 
-	private String proof(long id, String nonce) {
-		return BASE64.encodeToString(hmac(key, id + ":" + nonce));
+	// constant time: how many characters were right must not show in how long the answer takes
+	private static boolean matchesUnder(SecretKeySpec under, String token, long id, String nonce) {
+		String expected = id + "." + proof(under, id, nonce);
+		return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String proof(SecretKeySpec under, long id, String nonce) {
+		return BASE64.encodeToString(hmac(under, id + ":" + nonce));
 	}
 
 	private static byte[] hmac(SecretKeySpec key, String message) {

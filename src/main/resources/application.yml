@@ -48,6 +48,9 @@ server:
 
 jwt:
   secret: ${INSTAKLON_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
+  # Rotation: set secret to the new value and previous-secret to the old one, wait out refresh-expiration-ms
+  # (sessions that refreshed meanwhile have moved to the new key), then drop previous-secret.
+  previous-secret: ${INSTAKLON_JWT_PREVIOUS_SECRET:}
   access-expiration-ms: 900000
   refresh-expiration-ms: 604800000
   # After a refresh token is rotated, the old one is still answered (with the same new token) for this long, in case
