@@ -90,7 +90,7 @@ local tracking only).
 ### Infrastructure
 
 ```
-./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6379) + Garage (3900) + NSFW model (8001), bucket/key bootstrapped
+./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6380) + Garage (3900) + NSFW model (8001), bucket/key bootstrapped
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
@@ -211,7 +211,7 @@ change applies at once):
 | Kafka                 | 9092 | running |
 | Garage (S3 API)       | 3900 | running |
 | Garage (admin API)    | 3903 | running |
-| Redis                 | 6379 | running |
+| Redis                 | 6380 | running |
 | NSFW model (FastAPI)  | 8001 | running (called by the moderation worker) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | Spring Boot API       | 8080 | `./mvnw spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
