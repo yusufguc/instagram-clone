@@ -23,7 +23,7 @@ spring:
   data:
     redis:
       host: ${INSTAKLON_REDIS_HOST:localhost}
-      port: ${INSTAKLON_REDIS_PORT:6379}
+      port: ${INSTAKLON_REDIS_PORT:6380}
 
   kafka:
     bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
