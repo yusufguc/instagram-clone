@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -51,7 +51,8 @@ describe('starting the app while the server cannot be reached', () => {
     expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Giriş yap' })).not.toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Ana gezinme' })).not.toBeInTheDocument()
-    expect(document.title).toBe('Sunucuya ulaşılamıyor · InstaKlon')
+    // The title is set in an effect that can run after the alert is on screen.
+    await waitFor(() => expect(document.title).toBe('Sunucuya ulaşılamıyor · InstaKlon'))
   })
 
   it.each([500, 502, 503, 504])('treats a %i from the refresh the same way', async (status) => {
