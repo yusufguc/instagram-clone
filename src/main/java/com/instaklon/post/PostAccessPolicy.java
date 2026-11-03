@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 /**
@@ -29,34 +30,43 @@ public class PostAccessPolicy {
 	}
 
 	public boolean canView(Post post, Long viewerId) {
+		return mayView(post, viewerId,
+				// An author that cannot be found is treated as private rather than public.
+				() -> userRepository.findById(post.getUserId()).map(User::isPrivateAccount).orElse(true),
+				() -> followsWithAcceptedRequest(viewerId, post.getUserId()));
+	}
+
+	/** The same rule for a whole list, with a fixed number of queries. */
+	public List<Post> visibleTo(Long viewerId, List<Post> posts) {
+		Set<Long> authorIds = posts.stream().map(Post::getUserId).collect(Collectors.toSet());
+		Set<Long> publicAuthors = userRepository.findAllById(authorIds).stream()
+				.filter(user -> !user.isPrivateAccount())
+				.map(User::getId)
+				.collect(Collectors.toSet());
+		// Anyone who is not a known public account (private, or not found) is only seen by their followers.
+		boolean followsMatter = authorIds.stream().anyMatch(id -> !publicAuthors.contains(id));
+		Set<Long> followed = !followsMatter ? Set.of()
+				: followRepository.findByFollowerIdAndStatus(viewerId, FollowStatus.ACCEPTED).stream()
+						.map(Follow::getFolloweeId)
+						.collect(Collectors.toSet());
+
+		return posts.stream()
+				.filter(post -> mayView(post, viewerId,
+						() -> !publicAuthors.contains(post.getUserId()),
+						() -> followed.contains(post.getUserId())))
+				.toList();
+	}
+
+	// The one place the rule is written. The two facts it may need about the author are suppliers so that each
+	// caller looks them up its own way (one query for a post, one batch for a list) and only when they matter.
+	private static boolean mayView(Post post, Long viewerId, BooleanSupplier authorIsPrivate, BooleanSupplier followsAuthor) {
 		if (post.getUserId().equals(viewerId)) {
 			return true;
 		}
 		if (post.getStatus() != PostStatus.PUBLISHED) {
 			return false;
 		}
-		// An author that cannot be found is treated as private rather than public.
-		boolean authorIsPrivate = userRepository.findById(post.getUserId()).map(User::isPrivateAccount).orElse(true);
-		return !authorIsPrivate || followsWithAcceptedRequest(viewerId, post.getUserId());
-	}
-
-	/** The same rule for a whole list, with a fixed number of queries. */
-	public List<Post> visibleTo(Long viewerId, List<Post> posts) {
-		Set<Long> authorIds = posts.stream().map(Post::getUserId).collect(Collectors.toSet());
-		Set<Long> privateAuthors = userRepository.findAllById(authorIds).stream()
-				.filter(User::isPrivateAccount)
-				.map(User::getId)
-				.collect(Collectors.toSet());
-		Set<Long> followed = privateAuthors.isEmpty() ? Set.of()
-				: followRepository.findByFollowerIdAndStatus(viewerId, FollowStatus.ACCEPTED).stream()
-						.map(Follow::getFolloweeId)
-						.collect(Collectors.toSet());
-
-		return posts.stream()
-				.filter(post -> post.getUserId().equals(viewerId)
-						|| (post.getStatus() == PostStatus.PUBLISHED
-								&& (!privateAuthors.contains(post.getUserId()) || followed.contains(post.getUserId()))))
-				.toList();
+		return !authorIsPrivate.getAsBoolean() || followsAuthor.getAsBoolean();
 	}
 
 	private boolean followsWithAcceptedRequest(Long followerId, Long followeeId) {
