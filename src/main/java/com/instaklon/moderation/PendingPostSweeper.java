@@ -1,6 +1,8 @@
 package com.instaklon.moderation;
 
 import com.instaklon.outbox.OutboxPublisher;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
@@ -40,6 +42,7 @@ public class PendingPostSweeper implements SmartLifecycle {
 	private final int maxAttempts;
 	private final int batchSize;
 	private final Duration stopWait;
+	private final Counter requeued;
 	private ScheduledExecutorService executor;
 
 	public PendingPostSweeper(PostRepository postRepository, OutboxPublisher outbox,
@@ -48,7 +51,8 @@ public class PendingPostSweeper implements SmartLifecycle {
 			@Value("${app.moderation.stale-after:PT5M}") Duration staleAfter,
 			@Value("${app.moderation.max-attempts:12}") int maxAttempts,
 			@Value("${app.moderation.batch-size:100}") int batchSize,
-			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait) {
+			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait, MeterRegistry metrics) {
+		this.requeued = metrics.counter("instaklon.moderation.requeued");
 		this.postRepository = postRepository;
 		this.outbox = outbox;
 		this.transaction = new TransactionTemplate(transactionManager);
@@ -124,6 +128,7 @@ public class PendingPostSweeper implements SmartLifecycle {
 							post.getCreatedAt(), post.getModerationAttempts(), maxAttempts);
 				}
 			}
+			requeued.increment(stale.size());
 			return stale.size();
 		});
 		return asked == null ? 0 : asked;

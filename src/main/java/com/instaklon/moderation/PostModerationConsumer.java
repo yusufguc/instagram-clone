@@ -9,6 +9,7 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.event.PostUploadedEvent;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -19,9 +20,11 @@ public class PostModerationConsumer {
 	private final NsfwChecker nsfwChecker;
 	private final NotificationPublisher notificationPublisher;
 	private final MediaService mediaService;
+	private final MeterRegistry metrics;
 
 	public PostModerationConsumer(PostRepository postRepository, NsfwChecker nsfwChecker,
-			NotificationPublisher notificationPublisher, MediaService mediaService) {
+			NotificationPublisher notificationPublisher, MediaService mediaService, MeterRegistry metrics) {
+		this.metrics = metrics;
 		this.postRepository = postRepository;
 		this.nsfwChecker = nsfwChecker;
 		this.notificationPublisher = notificationPublisher;
@@ -48,6 +51,7 @@ public class PostModerationConsumer {
 		});
 
 		postRepository.save(post);
+		metrics.counter("instaklon.moderation.verdicts", "verdict", verdict.name()).increment();
 
 		// User story 7: only a hard rejection notifies the author — PUBLISHED
 		// is the expected/silent outcome, and FLAGGED awaits admin review first.

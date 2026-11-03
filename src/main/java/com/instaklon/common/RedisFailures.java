@@ -20,7 +20,15 @@ public final class RedisFailures {
 	private RedisFailures() {
 	}
 
+	private static final AtomicLong total = new AtomicLong();
+
+	/** Every failure, logged or not; exposed as a metric. */
+	public static long total() {
+		return total.get();
+	}
+
 	public static void report(String what, RuntimeException failure) {
+		total.incrementAndGet();
 		long now = System.currentTimeMillis();
 		long last = lastReported.get();
 		if (now - last >= INTERVAL_MS && lastReported.compareAndSet(last, now)) {

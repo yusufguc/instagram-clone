@@ -160,6 +160,18 @@ curl localhost:8080/api/notifications -H 'Authorization: Bearer <accessToken>'  
 curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <accessToken>'
 ```
 
+### Health and metrics
+
+- `GET /actuator/health/liveness` and `/actuator/health/readiness` are public (for a load balancer or an orchestrator).
+  Readiness needs the database, not Redis: the API keeps working without Redis, so a Redis outage must not take an
+  instance out of rotation. `/actuator/health` also shows Redis, so operators see the problem.
+- `GET /actuator/prometheus` (and `/actuator/metrics`) are for admins: send an admin's `Authorization: Bearer ...`.
+  Besides the usual JVM and HTTP numbers it exposes the signs of trouble specific to this system:
+  `instaklon_outbox_unsent_events` and `instaklon_outbox_oldest_unsent_age_seconds` (events not reaching Kafka),
+  `instaklon_posts_pending_moderation` and `instaklon_posts_oldest_pending_age_seconds` (posts waiting for the model),
+  `instaklon_moderation_verdicts_total{verdict}`, `instaklon_moderation_requeued_total` and
+  `instaklon_redis_failures_total`. A count or an age that keeps growing means something downstream is not keeping up.
+
 ### Frontend
 
 ```

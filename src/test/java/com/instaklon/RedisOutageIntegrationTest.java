@@ -71,6 +71,9 @@ class RedisOutageIntegrationTest {
 	@Autowired
 	LikeRepository likeRepository;
 
+	@Autowired
+	com.instaklon.user.UserRepository userRepository;
+
 	private AuthResponse register(String username) {
 		return restTemplate.postForEntity("/api/auth/register",
 				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
@@ -118,6 +121,14 @@ class RedisOutageIntegrationTest {
 		healthy.assertThat(status(HttpMethod.DELETE, "/api/posts/" + post + "/like", fan).is2xxSuccessful()).as("unlike while Redis is up").isTrue();
 		healthy.assertAll();
 
+		String adminEmail = "ro_admin@example.com";
+		register("ro_admin");
+		com.instaklon.user.User adminUser = userRepository.findByEmail(adminEmail).orElseThrow();
+		adminUser.setRole(com.instaklon.user.Role.ADMIN);
+		userRepository.save(adminUser);
+		AuthResponse admin = restTemplate.postForEntity("/api/auth/login",
+				new LoginRequest(adminEmail, "password123"), AuthResponse.class).getBody();
+
 		ownRedis.stop();
 		AuthResponse newcomer = register("ro_newcomer"); // never cached; registering does not need Redis
 
@@ -129,6 +140,16 @@ class RedisOutageIntegrationTest {
 		outage.assertThat(status(HttpMethod.POST, "/api/posts/" + post + "/like", fan).value()).as("like").isEqualTo(200);
 		outage.assertThat(likeRepository.findByPostIdAndUserId(post, fan.userId())).as("the like is stored in Postgres").isPresent();
 		outage.assertThat(status(HttpMethod.DELETE, "/api/posts/" + post + "/like", fan).value()).as("unlike").isEqualTo(200);
+		outage.assertThat(restTemplate.getForEntity("/actuator/health/readiness", String.class).getStatusCode().value())
+				.as("still ready: the API works without Redis, so the instance must stay in rotation").isEqualTo(200);
+		outage.assertThat(restTemplate.getForEntity("/actuator/health/liveness", String.class).getStatusCode().value())
+				.as("alive").isEqualTo(200);
+		outage.assertThat(restTemplate.getForEntity("/actuator/health", String.class).getStatusCode().value())
+				.as("the overall health shows operators that Redis is down").isEqualTo(503);
+		String metrics = restTemplate.exchange("/actuator/prometheus", HttpMethod.GET, as(admin), String.class).getBody();
+		java.util.regex.Matcher failures = java.util.regex.Pattern
+				.compile("^instaklon_redis_failures_total(\\{[^}]*\\})? (\\S+)$", java.util.regex.Pattern.MULTILINE).matcher(metrics);
+		outage.assertThat(failures.find() ? Double.parseDouble(failures.group(2)) : -1).as("failed Redis calls are counted").isGreaterThan(0.0);
 		outage.assertThat(restTemplate.postForEntity("/api/auth/login", new LoginRequest("ro_fan@example.com", "password123"),
 				String.class).getStatusCode().value()).as("sign in").isEqualTo(200);
 		outage.assertAll();
