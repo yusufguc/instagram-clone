@@ -1,0 +1,141 @@
+# Load test baseline
+
+A measured starting point for the monolith, taken before any change to its structure, so that later work (splitting
+it up, adding instances, changing the database) can be compared against numbers instead of impressions.
+
+**This is a laptop run.** The load generator, the API, Postgres, Kafka, Redis, Garage and the model service all ran
+on one machine, so the figures show how the code behaves under this load on this hardware, not what a deployment
+would deliver. Treat them as a reference to repeat, not as a promise.
+
+## What was measured
+
+| | |
+|---|---|
+| Code | commit `2b47554` (health and metrics endpoints included), run from the packaged jar |
+| Machine | Apple M4, 10 cores, 16 GB; Docker Desktop VM with 7.6 GB for Postgres 16, Kafka, Redis, Garage, the model |
+| JVM | Temurin/OpenJDK 21, default settings (4 GiB maximum heap) |
+| Tool | k6 v2.3.0, `k6/load-test.js` |
+| Instances | one API instance, one Postgres, one Kafka partition per topic |
+
+**Data.** `setup()` registers 50 users; 10 of them each upload 10 posts (100 posts); every user follows those 10
+(490 follows, so a feed holds up to 100 posts and has to be assembled); every user likes 10 random posts (so Discover
+has a ranking). Without the follows every feed is empty and the test measures a request that does no work: the first
+version of the script did exactly that and looked better than it was.
+
+**Traffic.** Each iteration is one of: read the feed (50%), read Discover (25%), like and take the like back (15%),
+write a comment (10%), then sleep a second.
+
+| Phase | Load |
+|---|---|
+| Average | 12 iterations/s for 2 minutes (the README's stated average) |
+| Peak | ramp 12 to 150 iterations/s over 30 s, hold 150 for 60 s, ramp back over 30 s (the README's stated peak) |
+
+The load test writes real data, so it must not run against a database anyone cares about. Run it against its own
+database and its own Redis database:
+
+```
+docker exec instaklon-postgres psql -U instaklon -d postgres -c "create database instaklon_k6"
+INSTAKLON_DB_NAME=instaklon_k6 java -jar target/instagram-clone-0.0.1-SNAPSHOT.jar --spring.data.redis.database=1
+k6 run k6/load-test.js
+```
+
+(Stop any other instance first: two instances would share the Kafka consumer group.)
+
+## Results
+
+| | |
+|---|---|
+| Requests | 18,620 (average 71 requests/s over the whole run; about 170/s while holding the peak) |
+| Failed requests | **0** (0.00%) |
+| Checks | 15,835 of 15,835 passed |
+| Response time, client side | avg 5.3 ms, median 3.6 ms, p90 10.7 ms, **p95 15.2 ms**, max 81.6 ms |
+| Thresholds | `p(95) < 500 ms` passed, `failed rate < 1%` passed |
+| Dropped iterations | 105 of 15,300 (0.7%), while k6 was still adding virtual users at the start of the ramp |
+
+Server-side time per endpoint (Micrometer, over the run):
+
+| Endpoint | Requests | p50 | p95 | p99 |
+|---|---:|---:|---:|---:|
+| `GET /api/feed` | 7,592 | 4.4 ms | 12.0 ms | 15.7 ms |
+| `GET /api/discover` | 3,840 | 5.1 ms | 14.5 ms | 16.6 ms |
+| `POST /api/posts/{id}/like` | 2,594 | 2.9 ms | 7.8 ms | 10.4 ms |
+| `DELETE /api/posts/{id}/like` | 2,285 | 2.2 ms | 5.2 ms | 6.8 ms |
+| `POST /api/posts/{id}/comments` | 1,478 | 3.7 ms | 9.9 ms | 12.0 ms |
+
+Resources, sampled every five seconds from the API's own metrics:
+
+| | |
+|---|---|
+| API process CPU | at most 4% during the average phase and 6% during the peak phase (of all 10 cores); 14% briefly during `setup()` |
+| Database connections | at most 2 of 10 in use, none ever waiting |
+| Live threads | 57 |
+
+At 150 iterations/s the machine is barely working, so this run shows that the targets are comfortably met, not where
+the system gives out. The exploratory run below looks for that.
+
+## What the run showed about the background machinery
+
+The two numbers that matter for this design are the ones the system exports about itself:
+`instaklon_outbox_unsent_events` and `instaklon_posts_pending_moderation`.
+
+- **Steady load: a small backlog.** The outbox held at most 2 events during the average phase and at most 29 during
+  the peak phase; no post was waiting for moderation.
+- **A burst does build one, and it clears.** The 100 uploads, 490 follows and 500 likes in `setup()` arrive within a
+  few seconds and produce roughly a thousand events. The outbox peaked at **685 waiting events** and was empty about
+  fifteen seconds later; up to **44 posts** waited for moderation and were done within five seconds.
+- **The outbox relay's capacity is the number to watch.** Measured with no load on the system, the single relay
+  drains **85 events/s** (it sends one event at a time and waits for Kafka to acknowledge each). At the peak the
+  API produced about 35 events/s (a notification per like and per comment), so there is a factor of about two and
+  a half of headroom. A sustained load above 85 events/s makes the backlog, and the delay before a notification
+  arrives, grow without end; the next section shows it happening.
+
+## Looking for the limit (exploratory)
+
+The same script with the peak raised tenfold and the pause between actions shortened:
+
+```
+k6 run -e PEAK_RATE=1500 -e THINK_TIME=0.05 -e MAX_VUS=600 k6/load-test.js
+```
+
+The target was met: 1,500 iterations/s (about 1,700 requests/s) held for a minute. The run is not a pass or fail
+test; what matters is which part gives out first.
+
+| | |
+|---|---|
+| Requests | 158,198, of which 2 failed (both server errors, explained below) |
+| Response time, client side | avg 12.2 ms, median 5.4 ms, p90 24.2 ms, **p95 57.7 ms**, max 324 ms |
+| Server side, feed / Discover | p95 52 ms, feed p99 126 ms |
+| API process CPU | peak 30%, 20% on average over the peak phase |
+| Database connections | **10 of 10 in use, up to 123 requests waiting for one** |
+| Outbox backlog | **up to 22,845 events**, and still about 16,000 a few minutes after the load stopped |
+
+What gave out, in the order it showed:
+
+1. **The outbox relay.** At this rate the API produces several hundred events a second against a drain of 85/s, so
+   the backlog grew by about 300 events a second; at 85/s, 22,845 events take about four and a half minutes to
+   clear once the load ends. Nothing was lost, but notifications arrive minutes late. This is the first limit, and
+   it is not about CPU.
+2. **The database connection pool.** With the default of 10 connections, requests queued for one while the
+   processor was at 30%. The pool, not the code, caps throughput here.
+3. **Two server errors, both races in the likes endpoints**, visible in the log. Two concurrent likes of the same post
+   by the same user both pass the "already liked?" check and the second insert hits the unique constraint
+   (`duplicate key value violates unique constraint "likes_post_id_user_id_key"`, answered with 500 instead of 409).
+   Two concurrent unlikes both find the row and the second delete fails
+   (`StaleStateException: ... delete from likes where id=?`, answered with 500 instead of 404). They need real
+   concurrency to appear: they did not show up at 150 iterations/s.
+
+## Caveats
+
+- Everything shared one machine, so each service competed with the load generator for CPU.
+- The data set is small (100 posts, 50 users). Query times will change as the tables grow; the baseline says nothing
+  about that.
+- One API instance. Nothing here says how it behaves with several.
+- Requests with a status the script treats as normal (liking something already liked answers 409, taking back a like
+  that is not there answers 404) are declared as expected in the script; every other 4xx and every 5xx counts as a
+  failure.
+- Images are tiny (`k6/assets/test.png`); uploads of real photos would cost more.
+
+## Repeating it
+
+Run the commands above against the same commit and compare the results table. When the structure of the system
+changes, run it again and add a new section to this file rather than editing the numbers above.
