@@ -63,4 +63,28 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 		assertThat(required).doesNotContain("imageUrl", "thumbnailUrl");
 	}
 
+	// Swagger UI shows its Authorize button only when the document declares a bearer scheme, and without it the
+	// protected endpoints cannot be tried from the page. The sign-in endpoints take no bearer token.
+	@Test
+	void swaggerOffersABearerTokenForProtectedEndpointsButNotForSigningIn() throws Exception {
+		JsonNode document = new ObjectMapper().readTree(restTemplate.getForObject("/v3/api-docs", String.class));
+
+		JsonNode scheme = document.path("components").path("securitySchemes").path("bearerAuth");
+		assertThat(scheme.path("type").asText()).isEqualTo("http");
+		assertThat(scheme.path("scheme").asText()).isEqualTo("bearer");
+		assertThat(scheme.path("bearerFormat").asText()).isEqualTo("JWT");
+
+		List<String> required = new ArrayList<>();
+		document.path("security").forEach(requirement -> requirement.fieldNames().forEachRemaining(required::add));
+		assertThat(required).as("required for every endpoint unless an endpoint says otherwise").contains("bearerAuth");
+
+		for (String signIn : List.of("/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout")) {
+			JsonNode operation = document.path("paths").path(signIn).path("post");
+			assertThat(operation.has("security")).as(signIn + " states its own requirements").isTrue();
+			assertThat(operation.path("security").size()).as(signIn + " needs no bearer token").isZero();
+		}
+		assertThat(document.path("paths").path("/api/posts/{id}").path("get").has("security"))
+				.as("a protected endpoint inherits the document's requirement").isFalse();
+	}
+
 }

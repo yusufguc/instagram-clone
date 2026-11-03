@@ -3,6 +3,7 @@ package com.instaklon.user;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.LoginRequest;
 import com.instaklon.user.dto.RegisterRequest;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+// Signing in, registering and refreshing need no bearer token (refresh and logout use the cookie).
+@SecurityRequirements
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
