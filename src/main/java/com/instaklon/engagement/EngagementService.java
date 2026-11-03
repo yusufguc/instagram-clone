@@ -15,6 +15,7 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,7 +59,13 @@ public class EngagementService {
 			throw new ConflictException("already liked: " + postId);
 		}
 
-		likeRepository.save(Like.builder().postId(post.getId()).userId(userId).build());
+		// Two requests can both pass the check above; the unique constraint refuses the second, and that is a conflict.
+		try {
+			likeRepository.save(Like.builder().postId(post.getId()).userId(userId).build());
+		}
+		catch (DataIntegrityViolationException e) {
+			throw new ConflictException("already liked: " + postId);
+		}
 		trendingService.incrementScore(postId);
 
 		if (!post.getUserId().equals(userId)) {
@@ -71,10 +78,11 @@ public class EngagementService {
 
 	@Transactional
 	public LikeResponse unlike(Long postId, Long userId) {
-		Like like = likeRepository.findByPostIdAndUserId(postId, userId)
-				.orElseThrow(() -> new NotFoundException("like not found for post: " + postId));
-
-		likeRepository.delete(like);
+		// One statement that says how many rows it removed: of two concurrent requests only one removes the like (and
+		// lowers the score), the other finds nothing, instead of both finding it and the second delete failing.
+		if (likeRepository.deleteByPostIdAndUserId(postId, userId) == 0) {
+			throw new NotFoundException("like not found for post: " + postId);
+		}
 		trendingService.decrementScore(postId);
 
 		return new LikeResponse(false, likeRepository.countByPostId(postId));
