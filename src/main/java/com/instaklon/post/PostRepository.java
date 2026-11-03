@@ -35,4 +35,22 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
 	List<Post> findByIdInAndStatus(List<Long> ids, PostStatus status);
 
+	// Posts still waiting for a verdict long after moderation was asked for, that have not used up their retries and
+	// whose "post uploaded" event is not simply still waiting in the outbox (Kafka being down is not the model's fault).
+	// SKIP LOCKED: a second instance's sweeper takes other rows instead of waiting for, or repeating, these.
+	@Query(value = """
+			select * from posts p
+			where p.status = 'PENDING'
+			  and p.moderation_requested_at < :before
+			  and p.moderation_attempts < :maxAttempts
+			  and not exists (select 1 from outbox_events o
+			                  where o.topic = :topic and o.event_key = cast(p.id as varchar)
+			                    and o.sent_at is null and o.failed_at is null)
+			order by p.id
+			limit :batch
+			for update of p skip locked
+			""", nativeQuery = true)
+	List<Post> lockStalePending(@Param("before") java.time.Instant before, @Param("maxAttempts") int maxAttempts,
+			@Param("topic") String topic, @Param("batch") int batch);
+
 }
