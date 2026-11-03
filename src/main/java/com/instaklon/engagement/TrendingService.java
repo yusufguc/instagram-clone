@@ -4,7 +4,11 @@ import com.instaklon.common.RedisFailures;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import org.springframework.data.redis.core.ZSetOperations;
+
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -16,6 +20,8 @@ import java.util.Set;
 public class TrendingService {
 
 	private static final String TRENDING_KEY = "trending:posts";
+	private static final String REBUILD_KEY = "trending:posts:rebuild";
+	private static final int REBUILD_BATCH = 1000;
 
 	private final StringRedisTemplate redisTemplate;
 
@@ -59,6 +65,36 @@ public class TrendingService {
 		catch (RuntimeException e) {
 			RedisFailures.report("reading the trending ranking", e);
 			return List.of();
+		}
+	}
+
+	/**
+	 * Replaces the whole ranking with the given like counts (post id to likes). Built under a temporary key and renamed
+	 * over the real one, so Discover is never half-filled; a like that lands during the rebuild may be missed until
+	 * the next one. Best effort like the rest: when Redis is down it is reported and skipped.
+	 */
+	public void replaceAll(Map<Long, Long> likesPerPost) {
+		try {
+			if (likesPerPost.isEmpty()) {
+				redisTemplate.delete(TRENDING_KEY);
+				return;
+			}
+			redisTemplate.delete(REBUILD_KEY);
+			Set<ZSetOperations.TypedTuple<String>> batch = new HashSet<>();
+			for (Map.Entry<Long, Long> entry : likesPerPost.entrySet()) {
+				batch.add(ZSetOperations.TypedTuple.of(entry.getKey().toString(), entry.getValue().doubleValue()));
+				if (batch.size() >= REBUILD_BATCH) {
+					redisTemplate.opsForZSet().add(REBUILD_KEY, batch);
+					batch = new HashSet<>();
+				}
+			}
+			if (!batch.isEmpty()) {
+				redisTemplate.opsForZSet().add(REBUILD_KEY, batch);
+			}
+			redisTemplate.rename(REBUILD_KEY, TRENDING_KEY);
+		}
+		catch (RuntimeException e) {
+			RedisFailures.report("rebuilding the trending ranking", e);
 		}
 	}
 
