@@ -22,11 +22,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 	private static final String BEARER_PREFIX = "Bearer ";
 
 	private final JwtService jwtService;
-	private final CustomUserDetailsService userDetailsService;
+	private final CachedUserLookup cachedUserLookup;
 
-	public JwtAuthenticationFilter(JwtService jwtService, CustomUserDetailsService userDetailsService) {
+	public JwtAuthenticationFilter(JwtService jwtService, CachedUserLookup cachedUserLookup) {
 		this.jwtService = jwtService;
-		this.userDetailsService = userDetailsService;
+		this.cachedUserLookup = cachedUserLookup;
 	}
 
 	@Override
@@ -46,7 +46,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			String email = jwtService.extractEmail(token);
 
 			if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-				UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+				UserDetails userDetails = new UserPrincipal(cachedUserLookup.findByEmail(email));
 
 				if (jwtService.isTokenValid(token, userDetails)) {
 					UsernamePasswordAuthenticationToken authToken =
