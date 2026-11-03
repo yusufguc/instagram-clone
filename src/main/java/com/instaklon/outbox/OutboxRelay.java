@@ -4,15 +4,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -109,7 +112,13 @@ public class OutboxRelay implements SmartLifecycle {
 
 	void run() {
 		try {
-			deliverBatch();
+			// A full batch means more is waiting: carry on at once instead of sleeping a poll interval, which would
+			// cap the rate at one batch per interval however fast Kafka is.
+			int sent;
+			do {
+				sent = deliverBatch();
+			}
+			while (sent >= batchSize && !stopping && !Thread.currentThread().isInterrupted());
 		}
 		catch (RuntimeException e) {
 			if (!stopping) {
@@ -122,6 +131,7 @@ public class OutboxRelay implements SmartLifecycle {
 	public int deliverBatch() {
 		Integer sent = transaction.execute(status -> {
 			List<OutboxEvent> batch = outboxRepository.lockUnsent(batchSize);
+			List<InFlight> inFlight = new ArrayList<>(batch.size());
 			int delivered = 0;
 			for (OutboxEvent event : batch) {
 				Object payload;
@@ -136,22 +146,41 @@ public class OutboxRelay implements SmartLifecycle {
 					continue;
 				}
 				try {
-					kafkaTemplate.send(event.getTopic(), event.getEventKey(), payload).get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
-					event.setSentAt(Instant.now());
+					CompletableFuture<SendResult<String, Object>> sending = kafkaTemplate.send(event.getTopic(), event.getEventKey(), payload);
+					inFlight.add(new InFlight(event, sending));
+					if (sending.isCompletedExceptionally()) {
+						break; // it failed at once (Kafka unreachable): queueing more behind it would only repeat the wait
+					}
+				}
+				catch (Exception e) {
+					log.warn("could not send outbox event {} to {}: {}", event.getId(), event.getTopic(), e.toString());
+					break;
+				}
+			}
+			// The whole batch is in flight; now collect the acknowledgements in order. Only what Kafka confirmed is
+			// stamped sent, and the first failure ends the round: that event and everything after it are tried again,
+			// in order, next round (an event behind it that did get through is then simply sent a second time, which
+			// consumers already have to cope with).
+			for (InFlight flight : inFlight) {
+				try {
+					flight.sending().get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
+					flight.event().setSentAt(Instant.now());
 					delivered++;
 				}
 				catch (Exception e) {
-					// Kafka, not the event, is the problem: stop here and try again, in order, next round.
 					if (e instanceof InterruptedException) {
 						Thread.currentThread().interrupt();
 					}
-					log.warn("could not send outbox event {} to {}: {}", event.getId(), event.getTopic(), e.toString());
+					log.warn("could not send outbox event {} to {}: {}", flight.event().getId(), flight.event().getTopic(), e.toString());
 					break;
 				}
 			}
 			return delivered;
 		});
 		return sent == null ? 0 : sent;
+	}
+
+	private record InFlight(OutboxEvent event, CompletableFuture<SendResult<String, Object>> sending) {
 	}
 
 	/** Removes events delivered long ago; public so tests can run it. */
