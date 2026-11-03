@@ -19,6 +19,10 @@ public interface LikeRepository extends JpaRepository<Like, Long> {
 			+ "where l.postId in :postIds group by l.postId")
 	List<PostCount> countByPostIds(@Param("postIds") Collection<Long> postIds);
 
+	// Every post that has likes, with how many: the truth the Redis ranking is a copy of.
+	@Query("select l.postId as postId, count(l) as total from com.instaklon.engagement.Like l group by l.postId")
+	List<PostCount> countAllByPost();
+
 	@Query("select l.postId from com.instaklon.engagement.Like l "
 			+ "where l.userId = :userId and l.postId in :postIds")
 	List<Long> findLikedPostIds(@Param("userId") Long userId, @Param("postIds") Collection<Long> postIds);

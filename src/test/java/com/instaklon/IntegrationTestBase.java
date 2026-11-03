@@ -17,8 +17,10 @@ import org.testcontainers.utility.DockerImageName;
  * configuration, instead of three containers and a context per class. The containers live until the JVM exits
  * (Ryuk removes them), so tests share one database: each must make its own users and never assume it is empty.
  */
-// The sweeper is run by hand in its tests; on its own schedule it could pick up another test's posts mid-run.
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "app.moderation.sweep-interval=PT1H")
+// The sweeper and the trending reconciler are run by hand in their tests; on their own schedule they could touch
+// another test's posts or ranking mid-run.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.moderation.sweep-interval=PT1H",
+		"app.trending.reconcile-initial-delay=PT1H", "app.trending.reconcile-interval=PT1H" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 abstract class IntegrationTestBase {

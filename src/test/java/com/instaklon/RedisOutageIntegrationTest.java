@@ -41,7 +41,7 @@ import static org.awaitility.Awaitility.await;
  * Redis is gone the API must keep working, with a Discover that may be empty, instead of failing every request.
  * This class has a Redis of its own, because the test stops it for good; Postgres and Kafka are the shared ones.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "app.moderation.sweep-interval=PT1H")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.moderation.sweep-interval=PT1H", "app.trending.reconcile-initial-delay=PT1H" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 class RedisOutageIntegrationTest {
