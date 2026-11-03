@@ -62,3 +62,20 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+
+  # Nothing else builds the Dockerfile or reads docker-compose.yml, so either could break unnoticed.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compose file is valid
+        run: docker compose --profile app config --quiet
+
+      - name: Build the API image
+        run: docker build -t instaklon-api:ci .
+
+      # The Dockerfile promises a small runtime image that does not run as root.
+      - name: Image holds the jar and does not run as root
+        run: docker run --rm --entrypoint sh instaklon-api:ci -c 'test "$(id -u)" != 0 && test -f /app/app.jar'
