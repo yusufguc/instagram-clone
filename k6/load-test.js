@@ -2,9 +2,23 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const SETUP_USERS = 20;
-const POSTS_PER_USER = 2;
+// The defaults are the README's targets. To look for the limit instead, raise the peak and shorten the think time
+// (fewer virtual users are then needed for the same rate), e.g.
+//   k6 run -e PEAK_RATE=1500 -e THINK_TIME=0.05 -e MAX_VUS=600 k6/load-test.js
+const PEAK_RATE = Number(__ENV.PEAK_RATE || 150);
+const THINK_TIME = Number(__ENV.THINK_TIME || 1);
+const MAX_VUS = Number(__ENV.MAX_VUS || 250);
+const SETUP_USERS = 50;
+const POSTERS = 10; // the first users post; everyone follows them, so feeds are full
+const POSTS_PER_USER = 10;
+const LIKES_PER_USER = 10;
 const testImage = open('./assets/test.png', 'b');
+
+// Liking something already liked answers 409, and taking back a like that is not there answers 404. With random
+// users and posts both happen, and neither is a failure of the server, so they must not count towards
+// http_req_failed (every other 4xx and every 5xx still does).
+const likeStatuses = http.expectedStatuses({ min: 200, max: 299 }, 409);
+const unlikeStatuses = http.expectedStatuses({ min: 200, max: 299 }, 404);
 
 // setup() runs once, before any VU starts iterating. It registers real
 // users through the actual API (not tools/seeder — that writes to a
@@ -28,7 +42,7 @@ export function setup() {
   }
 
   const postIds = [];
-  for (const user of users.slice(0, 5)) {
+  for (const user of users.slice(0, POSTERS)) {
     for (let i = 0; i < POSTS_PER_USER; i++) {
       const res = http.post(`${BASE_URL}/api/posts`, {
         caption: `load test post ${i}`,
@@ -40,10 +54,31 @@ export function setup() {
     }
   }
 
+  // Without follows every feed is empty and the test would measure a request that does no work. Everyone follows
+  // every poster (public accounts accept at once), so a feed holds the posters' posts and has to be assembled.
+  for (const user of users) {
+    for (const poster of users.slice(0, POSTERS)) {
+      if (poster.userId === user.userId) {
+        continue;
+      }
+      const res = http.post(`${BASE_URL}/api/users/${poster.userId}/follow`, null,
+          { headers: { Authorization: `Bearer ${user.accessToken}` } });
+      check(res, { 'follow accepted': (r) => r.status === 200 || r.status === 201 });
+    }
+  }
+
+  // Likes give Discover a ranking to read.
+  for (const user of users) {
+    for (let i = 0; i < LIKES_PER_USER; i++) {
+      http.post(`${BASE_URL}/api/posts/${pick(postIds)}/like`, null,
+          { headers: { Authorization: `Bearer ${user.accessToken}` }, responseCallback: likeStatuses });
+    }
+  }
+
   // Posts moderate asynchronously (PENDING -> PUBLISHED via Kafka); give
   // the consumer a moment so feed/discover/like/comment calls below find
   // them already PUBLISHED instead of racing the pipeline.
-  sleep(5);
+  sleep(10);
 
   return { users, postIds };
 }
@@ -70,12 +105,12 @@ export const options = {
       startRate: 12,
       timeUnit: '1s',
       stages: [
-        { target: 150, duration: '30s' },
-        { target: 150, duration: '1m' },
+        { target: PEAK_RATE, duration: '30s' },
+        { target: PEAK_RATE, duration: '1m' },
         { target: 12, duration: '30s' },
       ],
       preAllocatedVUs: 50,
-      maxVUs: 250,
+      maxVUs: MAX_VUS,
       startTime: '2m',
       exec: 'mixedTraffic',
     },
@@ -103,9 +138,9 @@ export function mixedTraffic(data) {
   }
   else if (roll < 0.9) {
     const postId = pick(data.postIds);
-    const likeRes = http.post(`${BASE_URL}/api/posts/${postId}/like`, null, { headers });
+    const likeRes = http.post(`${BASE_URL}/api/posts/${postId}/like`, null, { headers, responseCallback: likeStatuses });
     check(likeRes, { 'like ok or already liked': (r) => r.status === 200 || r.status === 409 });
-    http.del(`${BASE_URL}/api/posts/${postId}/like`, null, { headers });
+    http.del(`${BASE_URL}/api/posts/${postId}/like`, null, { headers, responseCallback: unlikeStatuses });
   }
   else {
     const postId = pick(data.postIds);
@@ -115,5 +150,5 @@ export function mixedTraffic(data) {
     check(res, { 'comment ok': (r) => r.status === 201 });
   }
 
-  sleep(1);
+  sleep(THINK_TIME);
 }

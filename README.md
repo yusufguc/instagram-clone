@@ -15,7 +15,7 @@ TypeScript) is added last, after the backend and DevOps layers are done.
 - Notification: async notifications via Kafka (follow, like, comment, post rejected)
 - Infra: PostgreSQL, Redis, Flyway, OpenAPI, Testcontainers
 
-Load target: ~12 rps average, ~100-200 rps peak (to be proven with k6).
+Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [docs/load-test-baseline.md](docs/load-test-baseline.md).
 
 ## User Stories
 
