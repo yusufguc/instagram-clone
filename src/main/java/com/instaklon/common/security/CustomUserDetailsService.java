@@ -1,22 +1,25 @@
 package com.instaklon.common.security;
 
+import com.instaklon.user.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+/** Used to sign in, which needs the password hash, so it reads the database and never the user cache. */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-	private final CachedUserLookup cachedUserLookup;
+	private final UserRepository userRepository;
 
-	public CustomUserDetailsService(CachedUserLookup cachedUserLookup) {
-		this.cachedUserLookup = cachedUserLookup;
+	public CustomUserDetailsService(UserRepository userRepository) {
+		this.userRepository = userRepository;
 	}
 
 	@Override
 	public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-		return new UserPrincipal(cachedUserLookup.findByEmail(email));
+		return userRepository.findByEmail(email).map(UserPrincipal::new)
+				.orElseThrow(() -> new UsernameNotFoundException("user not found: " + email));
 	}
 
 }

@@ -60,7 +60,7 @@ public class CacheConfig implements CachingConfigurer {
 		// skips that polymorphic-typing activation entirely.)
 		var serializer = new GenericJackson2JsonRedisSerializer()
 				.configure(objectMapper -> objectMapper.registerModule(new JavaTimeModule()));
-		return builder -> builder.withCacheConfiguration("usersByEmail",
+		return builder -> builder.withCacheConfiguration("authUsersByEmail",
 				RedisCacheConfiguration.defaultCacheConfig()
 						.entryTtl(USER_CACHE_TTL)
 						.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(serializer)));

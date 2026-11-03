@@ -21,5 +21,5 @@ if [ "$UPDATED" != "1" ]; then
 fi
 
 # The API caches users for a minute (and reads the role from that copy); drop it so the change applies at once.
-docker compose exec -T redis redis-cli DEL "usersByEmail::$EMAIL" >/dev/null
+docker compose exec -T redis redis-cli DEL "authUsersByEmail::$EMAIL" >/dev/null
 echo "$EMAIL is now $ROLE"
