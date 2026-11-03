@@ -49,10 +49,20 @@ public class Post {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
+	// When moderation was last asked for, and how many times the sweeper asked again after the first.
+	@Column(name = "moderation_requested_at", nullable = false)
+	private Instant moderationRequestedAt;
+
+	@Column(name = "moderation_attempts", nullable = false)
+	private int moderationAttempts;
+
 	@PrePersist
 	void onCreate() {
 		if (createdAt == null) {
 			createdAt = Instant.now();
+		}
+		if (moderationRequestedAt == null) {
+			moderationRequestedAt = createdAt;
 		}
 		if (status == null) {
 			status = PostStatus.PENDING;
