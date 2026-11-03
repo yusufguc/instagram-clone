@@ -16,6 +16,12 @@ public interface OutboxRepository extends JpaRepository<OutboxEvent, Long> {
 			nativeQuery = true)
 	List<OutboxEvent> lockUnsent(@Param("batch") int batch);
 
+	@Query("select count(e) from OutboxEvent e where e.sentAt is null and e.failedAt is null")
+	long countUnsent();
+
+	@Query("select min(e.createdAt) from OutboxEvent e where e.sentAt is null and e.failedAt is null")
+	Instant oldestUnsentCreatedAt();
+
 	@Modifying
 	@Query("delete from OutboxEvent e where e.sentAt is not null and e.sentAt < :before")
 	int deleteSentBefore(@Param("before") Instant before);

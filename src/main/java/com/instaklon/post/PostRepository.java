@@ -28,6 +28,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
 	long countByStatus(PostStatus status);
 
+	@Query("select min(p.createdAt) from Post p where p.status = :status")
+	java.time.Instant oldestCreatedAt(@Param("status") PostStatus status);
+
 	// Moves a post only if it is still in the expected state, so two moderators acting at once cannot both win.
 	@Modifying
 	@Query("update Post p set p.status = :to where p.id = :id and p.status = :from")
