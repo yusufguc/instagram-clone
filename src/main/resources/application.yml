@@ -24,6 +24,9 @@ spring:
     redis:
       host: ${INSTAKLON_REDIS_HOST:localhost}
       port: ${INSTAKLON_REDIS_PORT:6380}
+      # Short: Redis is an optimisation, so a request must not hang on it (the default waits a minute per command).
+      timeout: PT1S
+      connect-timeout: PT1S
 
   kafka:
     bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
