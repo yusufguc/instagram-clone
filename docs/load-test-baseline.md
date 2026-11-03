@@ -124,8 +124,40 @@ What gave out, in the order it showed:
    (`StaleStateException: ... delete from likes where id=?`, answered with 500 instead of 404). They need real
    concurrency to appear: they did not show up at 150 iterations/s.
 
+### After the fixes
+
+Each finding was fixed and the same run repeated (five runs, same script, same machine; runs 1 and 2 with the same
+settings are shown separately because they differed):
+
+| Run | p95 | Slowest request | Server errors | Most requests waiting for a connection | Largest outbox backlog |
+|---|---:|---:|---:|---:|---:|
+| Before: original code, pool of 10 | 57.7 ms | 324 ms | 2 | 123 | **22,845**, not drained by the end of the run |
+| Fixed relay and likes, pool of 10, run 1 | 28.2 ms | 331 ms | 0 | 124 | 219 |
+| Fixed relay and likes, pool of 10, run 2 | **344 ms** | 776 ms | 0 | 191 | 213 |
+| Fixed relay and likes, pool of 30, run 1 | 18.8 ms | 787 ms | 0 | 2 | 216 |
+| Fixed relay and likes, pool of 30, run 2 | 13.0 ms | 178 ms | 0 | 86 | 230 |
+
+Two more runs used a build from before the metrics endpoints were merged, so they have no pool or backlog figures:
+p95 356 ms with a pool of 10 (slowest request 42.8 s) and 11.8 ms with a pool of 30.
+
+- **The relay.** Sending a batch in one go (instead of one event and one acknowledgement at a time) and starting the
+  next batch at once while batches come back full took the backlog from 22,845 to about 220, which is the burst
+  every run starts with; it keeps up with the several hundred events a second this load produces. Isolated, a
+  backlog of 3,000 events cleared at 76 events/s before and in a few seconds after (`OutboxThroughputIntegrationTest`
+  fails below 250/s).
+- **The likes races.** Twelve simultaneous likes of one post by one user used to answer 500 to nine of them; now
+  exactly one succeeds and the rest get 409 (and likewise 404 for unlikes). No server error in any of the five runs.
+- **The pool.** With ten connections the result swung between 28 and 356 ms for the same settings, with up to 191
+  requests queueing for a connection; with thirty it stayed between 11.8 and 18.8 ms. The default is now 30
+  (`INSTAKLON_DB_POOL_SIZE`). Postgres allows 100 connections by default, so with several instances keep
+  instances times pool size below that. Three of the five thirty-connection results are from single runs and one run
+  still queued 86 requests briefly, so this is a better setting, not the end of the question.
+- CPU peaked at 28 to 31% in every run: on this machine the limit was the database pool and the background
+  machinery, not the processor.
+
 ## Caveats
 
+- The runs after the fixes are few (two or three per setting). They show a clear difference, not a precise figure.
 - Everything shared one machine, so each service competed with the load generator for CPU.
 - The data set is small (100 posts, 50 users). Query times will change as the tables grow; the baseline says nothing
   about that.

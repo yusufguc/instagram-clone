@@ -11,6 +11,13 @@ spring:
     url: jdbc:postgresql://${INSTAKLON_DB_HOST:localhost}:${INSTAKLON_DB_PORT:5433}/${INSTAKLON_DB_NAME:instaklon}
     username: ${INSTAKLON_DB_USER:instaklon}
     password: ${INSTAKLON_DB_PASSWORD:instaklon}
+    hikari:
+      # Ten connections (the default) were not enough at ten times the target load: requests queued for one while the
+      # processor was at 30%. Thirty held steady (docs/load-test-baseline.md). Postgres allows 100 connections by
+      # default, so with several instances keep instances x this size below that.
+      maximum-pool-size: ${INSTAKLON_DB_POOL_SIZE:30}
+      # Not a fixed-size pool: connections beyond these are closed again when the load goes away.
+      minimum-idle: ${INSTAKLON_DB_POOL_MIN_IDLE:5}
 
   jpa:
     open-in-view: false
