@@ -172,6 +172,21 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
   `instaklon_moderation_verdicts_total{verdict}`, `instaklon_moderation_requeued_total` and
   `instaklon_redis_failures_total`. A count or an age that keeps growing means something downstream is not keeping up.
 
+### Rate limiting
+
+Sign-in and registration are limited, with counters in Redis (when Redis is down they let everything through, since
+refusing everybody would be a worse outage than the abuse). Answered with `429` and a `Retry-After` header (seconds).
+
+- **Failed sign-ins per address and email:** 5 within 15 minutes lock that account for the rest of the window, even for
+  the right password. A sign-in that works starts that count again.
+- **Failed sign-ins per address:** 30 within 15 minutes lock sign-ins from that address, so trying one password at
+  each of many accounts does not get around the first rule. A successful sign-in does not clear this one.
+- **Registrations per address:** 10 per hour.
+
+Settings (`app.ratelimit.*`): `login-failures`, `login-failure-window`, `login-failures-per-ip`, `register-per-ip`,
+`register-window`. The address is the one the connection comes from; behind a reverse proxy that is the proxy's, so
+set `server.forward-headers-strategy` for the real client address to be used.
+
 ### Frontend
 
 ```

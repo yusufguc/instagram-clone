@@ -18,9 +18,11 @@ import org.testcontainers.utility.DockerImageName;
  * (Ryuk removes them), so tests share one database: each must make its own users and never assume it is empty.
  */
 // The sweeper and the trending reconciler are run by hand in their tests; on their own schedule they could touch
-// another test's posts or ranking mid-run.
+// another test's posts or ranking mid-run. Every test comes from one address, so the sign-in and registration limits
+// are out of the way here (AuthRateLimitIntegrationTest has its own).
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.moderation.sweep-interval=PT1H",
-		"app.trending.reconcile-initial-delay=PT1H", "app.trending.reconcile-interval=PT1H" })
+		"app.trending.reconcile-initial-delay=PT1H", "app.trending.reconcile-interval=PT1H",
+		"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 abstract class IntegrationTestBase {

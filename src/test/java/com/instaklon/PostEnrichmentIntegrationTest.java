@@ -36,7 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * fixed number of queries however many posts there are.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+		properties = { "spring.jpa.properties.hibernate.generate_statistics=true", "app.moderation.sweep-interval=PT1H",
+				"app.trending.reconcile-initial-delay=PT1H", "app.trending.reconcile-interval=PT1H",
+				"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 class PostEnrichmentIntegrationTest extends IntegrationTestBase {
