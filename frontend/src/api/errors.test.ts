@@ -21,6 +21,11 @@ describe('toApiError', () => {
     expect(toApiError(404, { error: 'post not found: 3' }).message).toBe('Aradığın şey bulunamadı.')
   })
 
+  it('tells someone who has tried too often to wait, in Turkish', () => {
+    expect(toApiError(429, { error: 'too many failed sign-ins, try again later' }).message)
+      .toBe('Çok fazla deneme yaptın. Biraz bekleyip tekrar dene.')
+  })
+
   it('has a message for statuses it does not know, and for odd bodies', () => {
     const fallback = 'Bir şeyler ters gitti. Lütfen tekrar dene.'
 

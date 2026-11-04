@@ -1,14 +1,17 @@
 package com.instaklon.user;
 
+import com.instaklon.common.ratelimit.AuthRateLimits;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.LoginRequest;
 import com.instaklon.user.dto.RegisterRequest;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,20 +26,34 @@ public class AuthController {
 
 	private final AuthService authService;
 	private final RefreshCookies refreshCookies;
+	private final AuthRateLimits limits;
 
-	public AuthController(AuthService authService, RefreshCookies refreshCookies) {
+	public AuthController(AuthService authService, RefreshCookies refreshCookies, AuthRateLimits limits) {
+		this.limits = limits;
 		this.authService = authService;
 		this.refreshCookies = refreshCookies;
 	}
 
 	@PostMapping("/register")
-	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+		limits.beforeRegister(http.getRemoteAddr());
 		return withRefreshCookie(HttpStatus.CREATED, authService.register(request));
 	}
 
 	@PostMapping("/login")
-	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-		return withRefreshCookie(HttpStatus.OK, authService.login(request));
+	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+		String address = http.getRemoteAddr();
+		limits.beforeLogin(address, request.email());
+		AuthResult result;
+		try {
+			result = authService.login(request);
+		}
+		catch (AuthenticationException e) {
+			limits.loginFailed(address, request.email());
+			throw e;
+		}
+		limits.loginSucceeded(address, request.email());
+		return withRefreshCookie(HttpStatus.OK, result);
 	}
 
 	// A failed refresh leaves the cookie alone: a request carrying a stale token
