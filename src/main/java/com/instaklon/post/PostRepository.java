@@ -38,6 +38,15 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
 	List<Post> findByIdInAndStatus(List<Long> ids, PostStatus status);
 
+	// Which of these stored files does some post still point to? (The media cleanup keeps those.)
+	@Query("select p.mediaKey from Post p where p.mediaKey in :keys")
+	List<String> findMediaKeysIn(@Param("keys") java.util.Collection<String> keys);
+
+	@Query("select p.thumbnailKey from Post p where p.thumbnailKey in :keys")
+	List<String> findThumbnailKeysIn(@Param("keys") java.util.Collection<String> keys);
+
+	boolean existsByMediaKey(String mediaKey);
+
 	// Posts still waiting for a verdict long after moderation was asked for, that have not used up their retries and
 	// whose "post uploaded" event is not simply still waiting in the outbox (Kafka being down is not the model's fault).
 	// SKIP LOCKED: a second instance's sweeper takes other rows instead of waiting for, or repeating, these.

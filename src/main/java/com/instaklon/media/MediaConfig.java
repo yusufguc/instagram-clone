@@ -22,6 +22,14 @@ public class MediaConfig {
 				.build();
 	}
 
+	// The SDK's default waits minutes for a stalled storage server; a request thread (an upload, or the cleanup after a
+	// failed one) must not be held that long.
+	private static okhttp3.OkHttpClient boundedHttpClient() {
+		return io.minio.http.HttpUtils.newDefaultHttpClient(
+				java.time.Duration.ofSeconds(5).toMillis(), java.time.Duration.ofSeconds(30).toMillis(),
+				java.time.Duration.ofSeconds(30).toMillis());
+	}
+
 	// Signs URLs for the address the *client* will use. S3 signatures cover the
 	// Host header, so the URL can't just be rewritten afterwards. Presigning is
 	// a local computation (region is fixed), so this client never connects.

@@ -66,9 +66,49 @@ public class MediaService {
 		String thumbnailKey = "posts/thumbnails/" + UUID.randomUUID() + ".jpg";
 
 		putObject(mediaKey, original, file.getContentType());
-		putObject(thumbnailKey, thumbnail, "image/jpeg");
+		try {
+			putObject(thumbnailKey, thumbnail, "image/jpeg");
+		}
+		catch (RuntimeException e) {
+			try {
+				delete(mediaKey);
+			}
+			catch (RuntimeException ignored) {
+				// left for the periodic cleanup
+			}
+			throw e;
+		}
 
 		return new UploadedMedia(mediaKey, thumbnailKey);
+	}
+
+	/** One stored file: its key and when it was written. */
+	public record StoredObject(String key, java.time.Instant lastModified) {
+	}
+
+	/** Every stored post image and thumbnail, with its age. */
+	public java.util.List<StoredObject> list() {
+		java.util.List<StoredObject> objects = new java.util.ArrayList<>();
+		try {
+			for (io.minio.Result<io.minio.messages.Item> result : minioClient.listObjects(io.minio.ListObjectsArgs.builder()
+					.bucket(bucket).prefix("posts/").recursive(true).build())) {
+				io.minio.messages.Item item = result.get();
+				objects.add(new StoredObject(item.objectName(), item.lastModified().toInstant()));
+			}
+		}
+		catch (Exception e) {
+			throw new IllegalStateException("unable to list media in " + bucket, e);
+		}
+		return objects;
+	}
+
+	public void delete(String key) {
+		try {
+			minioClient.removeObject(io.minio.RemoveObjectArgs.builder().bucket(bucket).object(key).build());
+		}
+		catch (Exception e) {
+			throw new IllegalStateException("unable to delete media: " + key, e);
+		}
 	}
 
 	public String presignedUrl(String key) {

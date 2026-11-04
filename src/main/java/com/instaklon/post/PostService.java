@@ -3,6 +3,7 @@ package com.instaklon.post;
 import com.instaklon.common.BadRequestException;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.media.MediaService;
+import com.instaklon.media.OrphanMediaCleaner;
 import com.instaklon.media.UploadedMedia;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.post.event.PostUploadedEvent;
@@ -32,10 +33,12 @@ public class PostService {
 	private final UserRepository userRepository;
 	private final PostEngagementStats engagementStats;
 	private final PostAccessPolicy accessPolicy;
+	private final OrphanMediaCleaner orphanMedia;
 
 	public PostService(PostRepository postRepository, OutboxPublisher outbox, PlatformTransactionManager transactionManager,
 			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats,
-			PostAccessPolicy accessPolicy) {
+			PostAccessPolicy accessPolicy, OrphanMediaCleaner orphanMedia) {
+		this.orphanMedia = orphanMedia;
 		this.postRepository = postRepository;
 		this.outbox = outbox;
 		this.transaction = new TransactionTemplate(transactionManager);
@@ -52,17 +55,25 @@ public class PostService {
 		// The post and the "post uploaded" event are saved together or not at all, and Kafka is never waited on:
 		// the outbox relay sends the event once Kafka is reachable, so an outage cannot orphan a PENDING post
 		// or fail the request after the post already exists.
-		Post saved = transaction.execute(status -> {
-			Post created = postRepository.save(Post.builder()
-					.userId(userId)
-					.caption(caption)
-					.status(PostStatus.PENDING)
-					.mediaKey(media.mediaKey())
-					.thumbnailKey(media.thumbnailKey())
-					.build());
-			outbox.publish(POST_UPLOADED_TOPIC, created.getId().toString(), new PostUploadedEvent(created.getId()));
-			return created;
-		});
+		Post saved;
+		try {
+			saved = transaction.execute(status -> {
+				Post created = postRepository.save(Post.builder()
+						.userId(userId)
+						.caption(caption)
+						.status(PostStatus.PENDING)
+						.mediaKey(media.mediaKey())
+						.thumbnailKey(media.thumbnailKey())
+						.build());
+				outbox.publish(POST_UPLOADED_TOPIC, created.getId().toString(), new PostUploadedEvent(created.getId()));
+				return created;
+			});
+		}
+		catch (RuntimeException e) {
+			// The files are already in storage, which cannot be rolled back with the transaction.
+			orphanMedia.discardIfUnreferenced(media);
+			throw e;
+		}
 
 		return toResponse(saved, userId);
 	}
