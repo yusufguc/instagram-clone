@@ -106,18 +106,18 @@ export default function PostDetailPage() {
   if (!validId || state === 'not-found') {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-neutral-700">Gönderi bulunamadı.</p>
+        <p role="alert" className="text-muted">Gönderi bulunamadı.</p>
         <Link to="/" className="mt-3 inline-block text-sm underline">Akışa dön</Link>
       </div>
     )
   }
-  if (state === 'loading') return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+  if (state === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
   if (state === 'error' || !post) {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-red-600">Gönderi yüklenemedi.</p>
+        <p role="alert" className="text-danger">Gönderi yüklenemedi.</p>
         <button type="button" onClick={() => { setState('loading'); setReloadToken((t) => t + 1) }}
-          className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
           Tekrar dene
         </button>
       </div>
@@ -188,16 +188,16 @@ function CommentSection({ postId, canComment, comments, hasOlder, older, onLoadO
   }
 
   return (
-    <section aria-label="Yorumlar" className="rounded-lg border border-neutral-200 bg-white p-4">
+    <section aria-label="Yorumlar" className="rounded-lg border border-line bg-surface p-4">
       {hasOlder && <LoadMore onClick={onLoadOlder} state={older} label="Önceki yorumları göster" />}
       {comments.length === 0 ? (
-        <p className="text-sm text-neutral-500">Henüz yorum yok. İlk yorumu sen yaz.</p>
+        <p className="text-sm text-muted">Henüz yorum yok. İlk yorumu sen yaz.</p>
       ) : (
         <ul className="space-y-3">
           {comments.map((comment) => (
             <li key={comment.id} className="text-sm">
               <Link to={`/profil/${comment.userId}`} className="font-semibold hover:underline">{comment.authorUsername}</Link> {comment.body}
-              <time dateTime={comment.createdAt} className="ml-2 text-xs text-neutral-500">
+              <time dateTime={comment.createdAt} className="ml-2 text-xs text-muted">
                 {formatRelativeTime(comment.createdAt)}
               </time>
             </li>
@@ -210,16 +210,16 @@ function CommentSection({ postId, canComment, comments, hasOlder, older, onLoadO
           <label htmlFor="comment-body" className="sr-only">Yorum yaz</label>
           <input id="comment-body" value={body} onChange={(event) => setBody(event.target.value)}
             maxLength={MAX_COMMENT_LENGTH} placeholder="Yorum ekle…"
-            className="min-w-0 flex-1 rounded-md border border-neutral-300 px-3 py-2 text-sm" />
+            className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
           <button type="submit" disabled={sending || body.trim() === ''}
-            className="rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+            className="rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
             Gönder
           </button>
         </form>
       ) : (
-        <p className="mt-4 text-sm text-neutral-500">Gönderi yayınlanana kadar yorum yapılamaz.</p>
+        <p className="mt-4 text-sm text-muted">Gönderi yayınlanana kadar yorum yapılamaz.</p>
       )}
-      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
     </section>
   )
 }

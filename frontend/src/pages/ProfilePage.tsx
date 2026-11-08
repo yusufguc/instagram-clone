@@ -103,18 +103,18 @@ export default function ProfilePage() {
   if (!validId || state === 'not-found') {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-neutral-700">Kullanıcı bulunamadı.</p>
+        <p role="alert" className="text-muted">Kullanıcı bulunamadı.</p>
         <Link to="/" className="mt-3 inline-block text-sm underline">Akışa dön</Link>
       </div>
     )
   }
-  if (state === 'loading') return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+  if (state === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
   if (state === 'error' || !profile) {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-red-600">Profil yüklenemedi.</p>
+        <p role="alert" className="text-danger">Profil yüklenemedi.</p>
         <button type="button" onClick={() => { setState('loading'); reload() }}
-          className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
           Tekrar dene
         </button>
       </div>
@@ -126,7 +126,7 @@ export default function ProfilePage() {
       <header className="flex items-start justify-between gap-4 px-1">
         <div>
           <h2 className="text-xl font-semibold">{profile.username}</h2>
-          {profile.privateAccount && <p className="text-sm text-neutral-500">Gizli hesap</p>}
+          {profile.privateAccount && <p className="text-sm text-muted">Gizli hesap</p>}
         </div>
         {profile.relationship === 'SELF'
           ? <PrivacySwitch profile={profile} onChange={setProfile} />
@@ -141,11 +141,11 @@ export default function ProfilePage() {
 
       <div className="mt-6">
         {!profile.canViewPosts ? (
-          <p className="rounded-lg border border-neutral-200 bg-white p-6 text-center text-neutral-600">
+          <p className="rounded-lg border border-line bg-surface p-6 text-center text-muted">
             Bu hesap gizli. Gönderileri görmek için takip isteği gönder.
           </p>
         ) : posts.length === 0 ? (
-          <p className="p-6 text-center text-neutral-600">Henüz gönderi yok.</p>
+          <p className="p-6 text-center text-muted">Henüz gönderi yok.</p>
         ) : (
           <ul className="grid grid-cols-3 gap-1">
             {posts.map((post) => (
@@ -153,9 +153,9 @@ export default function ProfilePage() {
                 <Link to={`/gonderi/${post.id}`} aria-label={`Gönderi: ${post.caption}`}>
                   {post.thumbnailUrl ? (
                     <img src={post.thumbnailUrl} alt="" onError={handleImageError}
-                      className="aspect-square w-full bg-neutral-200 object-cover" />
+                      className="aspect-square w-full bg-subtle object-cover" />
                   ) : (
-                    <div className="aspect-square w-full bg-neutral-200" />
+                    <div className="aspect-square w-full bg-subtle" />
                   )}
                 </Link>
               </li>
@@ -172,7 +172,7 @@ function Stat({ label, value, to }: { label: string; value: number; to?: string 
   const content = (
     <>
       <dd className="font-semibold">{value}</dd>
-      <dt className="text-neutral-600">{label}</dt>
+      <dt className="text-muted">{label}</dt>
     </>
   )
   return to
@@ -215,12 +215,12 @@ function FollowButton({ profile, onChanged }: { profile: Profile; onChanged: () 
     <div className="text-right">
       <button type="button" onClick={() => void click()} disabled={pending}
         className={relationship === 'NONE'
-          ? 'rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50'
-          : 'rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium disabled:opacity-50'}>
+          ? 'rounded-lg bg-accent hover:opacity-90 px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50'
+          : 'rounded-md border border-line px-4 py-2 text-sm font-medium disabled:opacity-50'}>
         {FOLLOW_ACTIONS[relationship]}
       </button>
-      {relationship === 'REQUESTED' && <p className="mt-1 text-xs text-neutral-500">İstek gönderildi</p>}
-      {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
+      {relationship === 'REQUESTED' && <p className="mt-1 text-xs text-muted">İstek gönderildi</p>}
+      {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>
   )
 }
@@ -250,11 +250,11 @@ function PrivacySwitch({ profile, onChange }: { profile: Profile; onChange: (pro
         disabled={pending} className="flex items-center gap-2 text-sm disabled:opacity-50">
         <span>Gizli hesap</span>
         <span aria-hidden="true"
-          className={`inline-block h-5 w-9 rounded-full p-0.5 transition ${profile.privateAccount ? 'bg-neutral-900' : 'bg-neutral-300'}`}>
-          <span className={`block h-4 w-4 rounded-full bg-white transition ${profile.privateAccount ? 'translate-x-4' : ''}`} />
+          className={`inline-block h-5 w-9 rounded-full p-0.5 transition ${profile.privateAccount ? 'bg-accent' : 'bg-line'}`}>
+          <span className={`block h-4 w-4 rounded-full bg-accent-ink transition ${profile.privateAccount ? 'translate-x-4' : ''}`} />
         </span>
       </button>
-      {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>
   )
 }

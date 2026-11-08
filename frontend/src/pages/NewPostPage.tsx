@@ -131,7 +131,7 @@ export default function NewPostPage() {
     return (
       <section className="py-6 text-center">
         <h2 className="text-lg font-semibold">Yeni gönderi</h2>
-        <p role="status" className="mt-3 text-neutral-700">
+        <p role="status" className="mt-3 text-muted">
           {gaveUp ? 'İnceleme beklenenden uzun sürüyor. Sonucu daha sonra gönderi sayfasından görebilirsin.' : STATUS_TEXT[created.status]}
         </p>
         <div className="mt-4 flex justify-center gap-4 text-sm">
@@ -156,11 +156,11 @@ export default function NewPostPage() {
           <label htmlFor="caption" className="block text-sm font-medium">Açıklama</label>
           <textarea id="caption" value={caption} onChange={(event) => setCaption(event.target.value)}
             maxLength={MAX_CAPTION_LENGTH} rows={3}
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm" />
+            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
         </div>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button type="submit" disabled={sending || !file || caption.trim() === ''}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          className="rounded-lg bg-accent hover:opacity-90 px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
           {sending ? 'Yükleniyor…' : 'Paylaş'}
         </button>
       </form>

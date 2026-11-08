@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Heart, MessageCircle } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
@@ -15,13 +16,13 @@ type PostCardProps = {
   onImageError: () => void
 }
 
-function HeartIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill={filled ? 'currentColor' : 'none'}
-      stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-      <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.6 4.5 6.3 4.5c2.1 0 3.8 1.2 5.7 3.3 1.9-2.1 3.6-3.3 5.7-3.3 3.7 0 5.4 3.9 3.9 7.3C19.5 16.4 12 21 12 21z" />
-    </svg>
-  )
+// Soft hues that stay legible with white initials in both themes.
+const AVATAR_HUES = [262, 330, 200, 160, 24, 350]
+
+function avatarColor(userId: number | string) {
+  const n = Number(userId)
+  const hue = AVATAR_HUES[(Number.isFinite(n) ? Math.abs(n) : String(userId).length) % AVATAR_HUES.length]
+  return `hsl(${hue} 55% 45%)`
 }
 
 export function PostCard({ post, onChange, onStale, onImageError }: PostCardProps) {
@@ -63,19 +64,26 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
   }
 
   return (
-    <article className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-      <header className="flex items-baseline justify-between px-4 py-3">
-        <Link to={`/profil/${post.userId}`} className="font-semibold hover:underline">{post.authorUsername}</Link>
-        <time dateTime={post.createdAt} className="text-xs text-neutral-500">
+    <article className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+      <header className="flex items-center gap-3 px-4 py-3">
+        <Link to={`/profil/${post.userId}`} className="flex items-center gap-2.5 font-semibold hover:underline">
+          <span aria-hidden="true" style={{ backgroundColor: avatarColor(post.userId) }}
+            className="flex size-8 items-center justify-center rounded-full text-sm font-bold text-white">
+            {post.authorUsername.charAt(0).toUpperCase()}
+          </span>
+          {post.authorUsername}
+        </Link>
+        <span aria-hidden="true" className="-mx-1.5 text-muted">·</span>
+        <time dateTime={post.createdAt} className="text-xs text-muted">
           {formatRelativeTime(post.createdAt)}
         </time>
       </header>
 
       {post.imageUrl ? (
         <img src={post.imageUrl} alt={`${post.authorUsername} gönderisi: ${post.caption}`} onError={onImageError}
-          className="aspect-square w-full bg-neutral-200 object-cover" />
+          className="aspect-square w-full bg-subtle object-cover" />
       ) : (
-        <div role="img" aria-label="Görsel yok" className="aspect-square w-full bg-neutral-200" />
+        <div role="img" aria-label="Görsel yok" className="aspect-square w-full bg-subtle" />
       )}
 
       <div className="px-4 py-3">
@@ -83,10 +91,13 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
           <button type="button" onClick={() => void toggleLike()} disabled={pending || likeBlocked} aria-pressed={post.likedByMe}
             aria-label={post.likedByMe ? 'Beğenmekten vazgeç' : 'Beğen'}
             title={likeBlocked ? 'Gönderi yayınlanınca beğenilebilir' : undefined}
-            className={`${post.likedByMe ? 'text-red-600' : 'text-neutral-700'} disabled:opacity-40`}>
-            <HeartIcon filled={post.likedByMe} />
+            className={`${post.likedByMe ? 'text-like' : 'text-muted hover:text-ink'} rounded-md transition active:scale-90 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent`}>
+            <Heart size={24} aria-hidden="true"
+              className={post.likedByMe ? 'fill-current motion-safe:animate-[like-pop_300ms]' : ''} />
           </button>
-          <Link to={`/gonderi/${post.id}`} className="text-sm text-neutral-600 hover:underline">
+          <Link to={`/gonderi/${post.id}`}
+            className="flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+            <MessageCircle size={22} aria-hidden="true" />
             {post.commentCount} yorum
           </Link>
         </div>
@@ -95,7 +106,7 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
           <span className="font-semibold">{post.authorUsername}</span> {post.caption}
         </p>
         {error && (
-          <p role="alert" className="mt-2 text-sm text-red-600">
+          <p role="alert" className="mt-2 text-sm text-danger">
             {error}
           </p>
         )}

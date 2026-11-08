@@ -13,7 +13,7 @@ export default function FeedPage() {
         empty={
           <>
             Henüz akışında gönderi yok. Birilerini takip edince burada görünecek.{' '}
-            <Link to="/kesfet" className="font-medium text-neutral-900 underline">Keşfet'e göz at</Link>.
+            <Link to="/kesfet" className="font-medium text-ink underline">Keşfet'e göz at</Link>.
           </>
         }
       />

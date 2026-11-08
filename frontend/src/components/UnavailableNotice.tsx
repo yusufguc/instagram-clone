@@ -6,10 +6,10 @@ export function UnavailableNotice({ onRetry }: { onRetry: () => void }) {
   useDocumentTitle('Sunucuya ulaşılamıyor')
   return (
     <div className="p-6 text-center">
-      <p role="alert" className="text-neutral-800">Sunucuya ulaşılamıyor.</p>
-      <p className="mt-1 text-sm text-neutral-600">Bağlantını kontrol edip tekrar dene.</p>
+      <p role="alert" className="text-ink">Sunucuya ulaşılamıyor.</p>
+      <p className="mt-1 text-sm text-muted">Bağlantını kontrol edip tekrar dene.</p>
       <button type="button" onClick={onRetry}
-        className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+        className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
         Tekrar dene
       </button>
     </div>

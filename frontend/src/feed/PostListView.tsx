@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ImageOff } from 'lucide-react'
 import { LoadMore } from '../components/LoadMore'
 import { PostCard, type Post } from '../components/PostCard'
 import type { Page } from './loaders'
@@ -102,21 +103,43 @@ export function PostListView({ load, empty, pageSize = 20, mode = 'append' }: Po
   }
 
   if (status === 'loading') {
-    return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+    return (
+      <div role="status" className="space-y-4 py-4">
+        <span className="sr-only">Yükleniyor…</span>
+        {[0, 1].map((i) => (
+          <div key={i} aria-hidden="true" className="animate-pulse overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="flex items-center gap-3 px-4 py-3">
+              <div className="size-8 rounded-full bg-subtle" />
+              <div className="h-3 w-28 rounded bg-subtle" />
+            </div>
+            <div className="aspect-square w-full bg-subtle" />
+            <div className="space-y-2 px-4 py-3">
+              <div className="h-4 w-20 rounded bg-subtle" />
+              <div className="h-3 w-2/3 rounded bg-subtle" />
+            </div>
+          </div>
+        ))}
+      </div>
+    )
   }
   if (status === 'error') {
     return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-red-600">Gönderiler yüklenemedi.</p>
+      <div className="my-6 rounded-2xl border border-line bg-surface p-8 text-center">
+        <p role="alert" className="text-danger">Gönderiler yüklenemedi.</p>
         <button type="button" onClick={() => { setStatus('loading'); reload() }}
-          className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+          className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50">
           Tekrar dene
         </button>
       </div>
     )
   }
   if (posts.length === 0) {
-    return <p className="p-6 text-center text-neutral-600">{empty}</p>
+    return (
+      <div className="my-6 flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface p-8 text-center">
+        <ImageOff size={40} aria-hidden="true" className="text-muted" />
+        <p className="text-muted">{empty}</p>
+      </div>
+    )
   }
   return (
     <div className="space-y-4 py-4">
