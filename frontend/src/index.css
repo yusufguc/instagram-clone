@@ -1,1 +1,54 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-like: var(--like);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --subtle: #f1f1f4;
+  --line: #e4e4e7;
+  --ink: #18181b;
+  --muted: #71717a;
+  --accent: #6d28d9;
+  --accent-ink: #ffffff;
+  --danger: #dc2626;
+  --like: #e11d48;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #09090b;
+    --surface: #18181b;
+    --subtle: #27272a;
+    --line: #3f3f46;
+    --ink: #fafafa;
+    --muted: #a1a1aa;
+    --accent: #a78bfa;
+    --accent-ink: #18181b;
+    --danger: #f87171;
+    --like: #fb7185;
+  }
+}
+
+body {
+  @apply bg-canvas font-sans text-ink antialiased;
+}
+
+@keyframes like-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}

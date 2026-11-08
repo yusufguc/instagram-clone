@@ -28,9 +28,9 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.failed) return this.props.children
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-neutral-800">Bir şeyler ters gitti. Sayfayı yenilemeyi dene.</p>
+        <p role="alert" className="text-ink">Bir şeyler ters gitti. Sayfayı yenilemeyi dene.</p>
         <button type="button" onClick={() => window.location.reload()}
-          className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
           Sayfayı yenile
         </button>
       </div>

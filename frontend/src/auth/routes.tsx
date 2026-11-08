@@ -7,7 +7,7 @@ export function ProtectedRoute() {
   const location = useLocation()
 
   if (state.status === 'loading') {
-    return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+    return <p className="p-6 text-muted">Yükleniyor…</p>
   }
   if (state.status === 'anonymous') {
     return <Navigate to="/login" replace state={{ from: location }} />
@@ -20,7 +20,7 @@ export function PublicOnlyRoute() {
   const location = useLocation()
 
   if (state.status === 'loading') {
-    return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+    return <p className="p-6 text-muted">Yükleniyor…</p>
   }
   // Signing in flips the state to authenticated before the sign-in page can navigate, so this is the
   // redirect that actually runs: it has to go back to where the user was, not always to the feed.
@@ -36,7 +36,7 @@ export function AdminRoute() {
   const { state } = useAuth()
 
   if (state.status === 'loading') {
-    return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+    return <p className="p-6 text-muted">Yükleniyor…</p>
   }
   if (state.status === 'anonymous') {
     return <Navigate to="/login" replace />
@@ -53,7 +53,7 @@ export function AdminRoute() {
 export function ForbiddenNotice() {
   return (
     <div className="p-6 text-center">
-      <p role="alert" className="text-neutral-700">Bu sayfaya erişim yetkin yok.</p>
+      <p role="alert" className="text-muted">Bu sayfaya erişim yetkin yok.</p>
     </div>
   )
 }

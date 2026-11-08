@@ -109,12 +109,12 @@ export default function NotificationsPage() {
     }
   }
 
-  if (status === 'loading') return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+  if (status === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
   if (status === 'error') {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-red-600">Bildirimler yüklenemedi.</p>
-        <button type="button" onClick={retry} className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+        <p role="alert" className="text-danger">Bildirimler yüklenemedi.</p>
+        <button type="button" onClick={retry} className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
           Tekrar dene
         </button>
       </div>
@@ -127,8 +127,8 @@ export default function NotificationsPage() {
 
       {requests.length > 0 && (
         <section aria-label="Takip istekleri" className="mb-6">
-          <h3 className="mb-2 text-sm font-semibold text-neutral-700">Takip istekleri</h3>
-          <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
+          <h3 className="mb-2 text-sm font-semibold text-muted">Takip istekleri</h3>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
             {requests.map((request) => (
               <RequestRow key={request.id} request={request}
                 onDone={() => {
@@ -142,18 +142,18 @@ export default function NotificationsPage() {
 
       <section aria-label="Bildirim listesi">
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-neutral-700">Bildirimler</h3>
+          <h3 className="text-sm font-semibold text-muted">Bildirimler</h3>
           {unread > 0 && (
-            <button type="button" onClick={() => void markAllRead()} className="text-sm text-neutral-600 underline">
+            <button type="button" onClick={() => void markAllRead()} className="text-sm text-muted underline">
               Tümünü okundu say
             </button>
           )}
         </div>
-        {error && <p role="alert" className="mb-2 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
         {notifications.length === 0 ? (
-          <p className="p-6 text-center text-neutral-600">Henüz bildirimin yok.</p>
+          <p className="p-6 text-center text-muted">Henüz bildirimin yok.</p>
         ) : (
-          <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
+          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
             {notifications.map((notification) => (
               <NotificationRow key={notification.id} notification={notification}
                 onRead={() => {
@@ -191,13 +191,13 @@ function NotificationRow({ notification, onRead }: { notification: Notification;
   return (
     <li>
       <Link to={to} onClick={(event) => void open(event)}
-        className={`flex items-start gap-3 px-4 py-3 hover:bg-neutral-50 ${notification.read ? 'text-neutral-600' : 'font-medium text-neutral-900'}`}>
-        <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.read ? 'bg-transparent' : 'bg-blue-600'}`} />
+        className={`flex items-start gap-3 px-4 py-3 hover:bg-canvas ${notification.read ? 'text-muted' : 'font-medium text-ink'}`}>
+        <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.read ? 'bg-transparent' : 'bg-accent'}`} />
         <span className="flex-1 text-sm">
           {!notification.read && <><span className="sr-only">Okunmadı:</span>{' '}</>}
           {text}
         </span>
-        <time dateTime={notification.createdAt} className="shrink-0 text-xs font-normal text-neutral-500">
+        <time dateTime={notification.createdAt} className="shrink-0 text-xs font-normal text-muted">
           {formatRelativeTime(notification.createdAt)}
         </time>
       </Link>
@@ -234,22 +234,22 @@ function RequestRow({ request, onDone }: { request: FollowRequest; onDone: () =>
         <div className="text-sm">
           <Link to={`/profil/${request.followerId}`} className="font-semibold hover:underline">{request.followerUsername}</Link>{' '}
           seni takip etmek istiyor.
-          <time dateTime={request.createdAt} className="ml-2 text-xs text-neutral-500">{formatRelativeTime(request.createdAt)}</time>
+          <time dateTime={request.createdAt} className="ml-2 text-xs text-muted">{formatRelativeTime(request.createdAt)}</time>
         </div>
         <div className="flex shrink-0 gap-2">
           <button type="button" disabled={pending} onClick={() => void answer('approve')}
             aria-label={`${request.followerUsername} isteğini onayla`}
-            className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+            className="rounded-lg bg-accent hover:opacity-90 px-3 py-1.5 text-sm font-semibold text-accent-ink disabled:opacity-50">
             Onayla
           </button>
           <button type="button" disabled={pending} onClick={() => void answer('reject')}
             aria-label={`${request.followerUsername} isteğini reddet`}
-            className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium disabled:opacity-50">
+            className="rounded-md border border-line px-3 py-1.5 text-sm font-medium disabled:opacity-50">
             Reddet
           </button>
         </div>
       </div>
-      {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </li>
   )
 }

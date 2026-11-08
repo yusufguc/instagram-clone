@@ -10,19 +10,19 @@ export function ModerationPostFrame({ post, onImageError, children }: {
   children: ReactNode
 }) {
   return (
-    <li className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
+    <li className="overflow-hidden rounded-lg border border-line bg-surface">
       <div className="flex items-baseline justify-between px-4 py-3">
         <Link to={`/profil/${post.userId}`} className="font-semibold hover:underline">{post.authorUsername}</Link>
-        <time dateTime={post.createdAt} className="text-xs text-neutral-500">
+        <time dateTime={post.createdAt} className="text-xs text-muted">
           Yüklendi: {formatRelativeTime(post.createdAt)}
         </time>
       </div>
 
       {post.imageUrl ? (
         <img src={post.imageUrl} alt={`İncelenen gönderi: ${post.caption}`} onError={onImageError}
-          className="aspect-square w-full bg-neutral-200 object-contain" />
+          className="aspect-square w-full bg-subtle object-contain" />
       ) : (
-        <div role="img" aria-label="Görsel yok" className="aspect-square w-full bg-neutral-200" />
+        <div role="img" aria-label="Görsel yok" className="aspect-square w-full bg-subtle" />
       )}
 
       <div className="px-4 py-3">

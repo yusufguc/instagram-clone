@@ -90,13 +90,13 @@ export default function RejectedPage() {
   }
 
   if (state === 'forbidden') return <ForbiddenNotice />
-  if (state === 'loading') return <p className="p-6 text-neutral-500">Yükleniyor…</p>
+  if (state === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
   if (state === 'error') {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-red-600">Reddedilen gönderiler yüklenemedi.</p>
+        <p role="alert" className="text-danger">Reddedilen gönderiler yüklenemedi.</p>
         <button type="button" onClick={() => { setState('loading'); reload() }}
-          className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
           Tekrar dene
         </button>
       </div>
@@ -107,13 +107,13 @@ export default function RejectedPage() {
     <section className="py-4">
       <h2 className="text-xl font-semibold">Reddedilenler</h2>
       <AdminTabs />
-      <p className="mt-2 text-sm text-neutral-600">
+      <p className="mt-2 text-sm text-muted">
         Modelin ve adminlerin reddettiği gönderiler, en yenisi üstte. Yanlış bir ret varsa yeniden yayınlayabilirsin.
       </p>
-      {notice && <p role="status" className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-sm">{notice}</p>}
+      {notice && <p role="status" className="mt-3 rounded-md bg-subtle px-3 py-2 text-sm">{notice}</p>}
 
       {posts.length === 0 ? (
-        <p className="p-6 text-center text-neutral-600">Reddedilmiş gönderi yok.</p>
+        <p className="p-6 text-center text-muted">Reddedilmiş gönderi yok.</p>
       ) : (
         <>
           <ul className="mt-4 space-y-4">
@@ -166,15 +166,15 @@ function RestoreCard({ post, onDone, onImageError }: {
   return (
     <ModerationPostFrame post={post} onImageError={onImageError}>
       {confirming ? (
-        <div className="mt-3 rounded-md border border-neutral-300 bg-neutral-50 p-3 text-sm">
+        <div className="mt-3 rounded-md border border-line bg-canvas p-3 text-sm">
           <p>Gönderi herkese açık olarak yayınlanacak ve yazarına bildirim gidecek. Emin misin?</p>
           <div className="mt-2 flex gap-2">
             <button type="button" disabled={pending} onClick={() => void restore()}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 font-medium text-white disabled:opacity-50">
+              className="rounded-lg bg-accent hover:opacity-90 px-3 py-1.5 font-semibold text-accent-ink disabled:opacity-50">
               Evet, yayınla
             </button>
             <button type="button" disabled={pending} onClick={() => setConfirming(false)}
-              className="rounded-md border border-neutral-300 px-3 py-1.5 font-medium disabled:opacity-50">
+              className="rounded-md border border-line px-3 py-1.5 font-medium disabled:opacity-50">
               Vazgeç
             </button>
           </div>
@@ -183,12 +183,12 @@ function RestoreCard({ post, onDone, onImageError }: {
         <div className="mt-3">
           <button type="button" onClick={() => setConfirming(true)}
             aria-label={`${post.authorUsername} gönderisini yeniden yayınla`}
-            className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium">
+            className="rounded-md border border-line px-3 py-1.5 text-sm font-medium">
             Yeniden yayınla
           </button>
         </div>
       )}
-      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
     </ModerationPostFrame>
   )
 }

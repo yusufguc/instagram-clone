@@ -44,16 +44,16 @@ export default function SearchPage() {
       <label htmlFor="user-search" className="sr-only">Kullanıcı ara</label>
       <input id="user-search" type="search" value={text} onChange={(event) => setText(event.target.value)}
         placeholder="Kullanıcı adı yaz…" autoComplete="off"
-        className="mt-3 mb-3 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm" />
+        className="mt-3 mb-3 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
 
       {!query ? (
-        <p className="p-6 text-center text-neutral-500">Aramak istediğin kullanıcının adını yaz.</p>
+        <p className="p-6 text-center text-muted">Aramak istediğin kullanıcının adını yaz.</p>
       ) : !current ? (
-        <p className="p-6 text-center text-neutral-500">Aranıyor…</p>
+        <p className="p-6 text-center text-muted">Aranıyor…</p>
       ) : 'error' in current ? (
-        <p role="alert" className="p-6 text-center text-red-600">Arama yapılamadı. Lütfen tekrar dene.</p>
+        <p role="alert" className="p-6 text-center text-danger">Arama yapılamadı. Lütfen tekrar dene.</p>
       ) : current.users.length === 0 ? (
-        <p className="p-6 text-center text-neutral-600">Kullanıcı bulunamadı.</p>
+        <p className="p-6 text-center text-muted">Kullanıcı bulunamadı.</p>
       ) : (
         <UserList users={current.users} />
       )}

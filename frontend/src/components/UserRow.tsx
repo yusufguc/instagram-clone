@@ -8,12 +8,12 @@ type Listed = Pick<UserSummary, 'id' | 'username' | 'privateAccount'>
 
 export function UserList({ users }: { users: Listed[] }) {
   return (
-    <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
+    <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
       {users.map((user) => (
         <li key={user.id}>
-          <Link to={`/profil/${user.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-neutral-50">
+          <Link to={`/profil/${user.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-canvas">
             <span className="font-medium">{user.username}</span>
-            {user.privateAccount && <span className="text-xs text-neutral-500">Gizli hesap</span>}
+            {user.privateAccount && <span className="text-xs text-muted">Gizli hesap</span>}
           </Link>
         </li>
       ))}

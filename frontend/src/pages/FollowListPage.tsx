@@ -123,7 +123,7 @@ function FollowList({ kind, id }: { kind: Kind; id: number }) {
   if (!validId || owner === 'not-found' || view?.state === 'not-found') {
     return (
       <div className="p-6 text-center">
-        <p role="alert" className="text-neutral-700">Kullanıcı bulunamadı.</p>
+        <p role="alert" className="text-muted">Kullanıcı bulunamadı.</p>
         <Link to="/" className="mt-3 inline-block text-sm underline">Akışa dön</Link>
       </div>
     )
@@ -136,12 +136,12 @@ function FollowList({ kind, id }: { kind: Kind; id: number }) {
   return (
     <section className="py-4">
       <p className="text-sm">
-        <Link to={`/profil/${id}`} className="text-neutral-600 hover:underline">← {owner ? owner.username : 'Profil'}</Link>
+        <Link to={`/profil/${id}`} className="text-muted hover:underline">← {owner ? owner.username : 'Profil'}</Link>
       </p>
       <h2 className="mt-1 text-xl font-semibold">{copy.title}</h2>
 
       {current?.state === 'locked' ? (
-        <p className="mt-4 rounded-lg border border-neutral-200 bg-white p-6 text-center text-neutral-600">
+        <p className="mt-4 rounded-lg border border-line bg-surface p-6 text-center text-muted">
           Bu hesabın listelerini görmek için onu takip etmelisin.
         </p>
       ) : (
@@ -151,22 +151,22 @@ function FollowList({ kind, id }: { kind: Kind; id: number }) {
               <label htmlFor="list-filter" className="sr-only">Listede ara</label>
               <input id="list-filter" type="search" value={text} onChange={(event) => setText(event.target.value)}
                 placeholder="Listede ara…" autoComplete="off"
-                className="mt-3 mb-3 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm" />
+                className="mt-3 mb-3 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
             </>
           )}
 
           {current?.state === 'failed' ? (
             <div className="p-6 text-center">
-              <p role="alert" className="text-red-600">Liste yüklenemedi.</p>
+              <p role="alert" className="text-danger">Liste yüklenemedi.</p>
               <button type="button" onClick={retry}
-                className="mt-3 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white">
+                className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
                 Tekrar dene
               </button>
             </div>
           ) : !current ? (
-            <p className="p-6 text-center text-neutral-500">{showSearch ? 'Aranıyor…' : 'Yükleniyor…'}</p>
+            <p className="p-6 text-center text-muted">{showSearch ? 'Aranıyor…' : 'Yükleniyor…'}</p>
           ) : current.state === 'ok' && current.entries.length === 0 ? (
-            <p className="p-6 text-center text-neutral-600">{query ? 'Eşleşen kullanıcı yok.' : copy.empty}</p>
+            <p className="p-6 text-center text-muted">{query ? 'Eşleşen kullanıcı yok.' : copy.empty}</p>
           ) : current.state === 'ok' ? (
             <>
               <UserList users={current.entries} />

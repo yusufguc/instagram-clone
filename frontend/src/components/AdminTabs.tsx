@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router'
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
-  isActive ? 'font-semibold text-neutral-900' : 'text-neutral-500 hover:text-neutral-900'
+  isActive ? 'font-semibold text-ink' : 'text-muted hover:text-ink'
 
 export function AdminTabs() {
   return (

@@ -34,10 +34,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto mt-10 max-w-sm rounded-lg border border-neutral-200 bg-white p-6">
+    <div className="mx-auto mt-10 max-w-sm rounded-lg border border-line bg-surface p-6">
       <h2 className="mb-4 text-lg font-semibold">Giriş yap</h2>
       {state.status === 'anonymous' && state.sessionExpired && (
-        <p role="status" className="mb-4 rounded-md bg-neutral-100 px-3 py-2 text-sm">
+        <p role="status" className="mb-4 rounded-md bg-subtle px-3 py-2 text-sm">
           Oturumunun süresi doldu. Devam etmek için tekrar giriş yap.
         </p>
       )}
@@ -46,14 +46,14 @@ export default function LoginPage() {
           onChange={(e) => setEmail(e.target.value)} />
         <FormField label="Şifre" name="password" type="password" autoComplete="current-password" required
           value={password} onChange={(e) => setPassword(e.target.value)} />
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button type="submit" disabled={submitting}
-          className="w-full rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+          className="w-full rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
           {submitting ? 'Giriş yapılıyor…' : 'Giriş yap'}
         </button>
       </form>
-      <p className="mt-4 text-sm text-neutral-600">
-        Hesabın yok mu? <Link to="/register" className="font-medium text-neutral-900 underline">Kayıt ol</Link>
+      <p className="mt-4 text-sm text-muted">
+        Hesabın yok mu? <Link to="/register" className="font-medium text-ink underline">Kayıt ol</Link>
       </p>
     </div>
   )

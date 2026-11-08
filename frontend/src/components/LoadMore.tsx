@@ -10,10 +10,10 @@ export function LoadMore({ onClick, state, label = 'Daha fazla göster' }: LoadM
   return (
     <div className="py-4 text-center">
       {state === 'error' && (
-        <p role="alert" className="mb-2 text-sm text-red-600">Daha fazlası yüklenemedi.</p>
+        <p role="alert" className="mb-2 text-sm text-danger">Daha fazlası yüklenemedi.</p>
       )}
       <button type="button" onClick={onClick} disabled={state === 'loading'}
-        className="rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium disabled:opacity-50">
+        className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium hover:bg-subtle disabled:opacity-50">
         {state === 'loading' ? 'Yükleniyor…' : state === 'error' ? 'Tekrar dene' : label}
       </button>
     </div>

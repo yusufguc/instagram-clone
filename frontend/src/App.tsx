@@ -1,5 +1,6 @@
+import { Aperture, Compass, Heart, Home, LogOut, Search, Shield, SquarePlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
+import { NavLink, Route, Routes, useLocation } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UnavailableNotice } from './components/UnavailableNotice'
@@ -20,6 +21,24 @@ import PostDetailPage from './pages/PostDetailPage'
 import NotFoundPage from './pages/NotFoundPage'
 import RegisterPage from './pages/RegisterPage'
 
+const itemClass = ({ isActive }: { isActive: boolean }) =>
+  `relative flex items-center gap-4 rounded-xl px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-accent md:self-center lg:w-full lg:self-stretch ${
+    isActive ? 'font-semibold text-ink' : 'text-muted hover:bg-subtle hover:text-ink'
+  }`
+
+const labelClass = 'sr-only text-sm lg:not-sr-only lg:text-base'
+
+function Logo({ showWordmark }: { showWordmark: boolean }) {
+  return (
+    <h1 className="flex items-center gap-2.5 md:px-3">
+      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-accent text-accent-ink">
+        <Aperture size={20} />
+      </span>
+      <span className={`text-lg font-bold tracking-tight ${showWordmark ? 'md:sr-only lg:not-sr-only' : ''}`}>InstaKlon</span>
+    </h1>
+  )
+}
+
 function Header() {
   const { state, logout } = useAuth()
   const [logoutError, setLogoutError] = useState<string | null>(null)
@@ -34,48 +53,78 @@ function Header() {
     }
   }
 
-  const tabClass = ({ isActive }: { isActive: boolean }) =>
-    isActive ? 'font-semibold text-neutral-900' : 'text-neutral-500 hover:text-neutral-900'
+  if (state.status !== 'authenticated') {
+    return (
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex h-14 max-w-xl items-center px-4">
+          <Logo showWordmark={false} />
+        </div>
+      </header>
+    )
+  }
+
+  const user = state.user
+  const iconProps = (isActive: boolean) => ({ size: 24, 'aria-hidden': true, strokeWidth: isActive ? 2.5 : 2 }) as const
+  const items = [
+    { to: '/', label: 'Akış', Icon: Home, end: true },
+    { to: '/kesfet', label: 'Keşfet', Icon: Compass },
+    { to: '/ara', label: 'Ara', Icon: Search },
+    { to: '/yeni', label: 'Yeni', Icon: SquarePlus },
+  ]
 
   return (
-    <header className="border-b border-neutral-200 bg-white">
-      <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-        <h1 className="text-xl font-semibold">InstaKlon</h1>
-        {state.status === 'authenticated' && (
-          <>
-            {/* Second row on every width (visually); first in the tab order after the title. */}
-            <nav aria-label="Ana gezinme"
-              className="order-last -mx-1 flex w-full gap-4 overflow-x-auto px-1 pb-1 text-sm whitespace-nowrap">
-              <NavLink to="/" end className={tabClass}>Akış</NavLink>
-              <NavLink to="/kesfet" className={tabClass}>Keşfet</NavLink>
-              <NavLink to="/ara" className={tabClass}>Ara</NavLink>
-              <NavLink to="/yeni" className={tabClass}>Yeni</NavLink>
-              {state.user.role === 'ADMIN' && <NavLink to="/yonetim" className={tabClass}>Yönetim</NavLink>}
-              <NavLink to="/bildirimler" className={tabClass}>
-                Bildirimler
+    <>
+      <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-line px-4 md:fixed md:inset-y-0 md:left-0 md:h-auto md:w-20 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-3 md:py-6 lg:w-64">
+        {/* Blur lives on a sibling layer: backdrop-filter on the header would trap the fixed bottom nav inside it. */}
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-surface/90 backdrop-blur md:bg-surface" />
+        <Logo showWordmark />
+        <nav aria-label="Ana gezinme"
+          className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] items-center justify-around border-t border-line bg-surface/90 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur md:static md:mt-8 md:h-auto md:flex-col md:items-stretch md:justify-start md:gap-1 md:border-t-0 md:bg-transparent md:px-0 md:pb-0 md:backdrop-blur-none">
+          {items.map(({ to, label, Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={itemClass}>
+              {({ isActive }) => (<><Icon {...iconProps(isActive)} /><span className={labelClass}>{label}</span></>)}
+            </NavLink>
+          ))}
+          <NavLink to="/bildirimler" className={itemClass}>
+            {({ isActive }) => (
+              <>
+                <Heart {...iconProps(isActive)} />
+                <span className={labelClass}>Bildirimler</span>
                 {inboxTotal > 0 && (
-                  <span className="ml-1 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-medium text-white">
+                  <span className="absolute right-0 top-0 rounded-full bg-red-600 px-1.5 text-xs font-medium text-white lg:static lg:ml-auto lg:px-2 lg:py-0.5">
                     {inboxTotal > 99 ? '99+' : inboxTotal}{' '}
                     <span className="sr-only">yeni</span>
                   </span>
                 )}
-              </NavLink>
-            </nav>
-            <div className="flex items-center gap-3 text-sm">
-              <Link to={`/profil/${state.user.id}`} className="text-neutral-600 hover:underline">{state.user.username}</Link>
-              <button type="button" onClick={() => void handleLogout()} className="text-neutral-600 underline">
-                Çıkış yap
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+              </>
+            )}
+          </NavLink>
+          {user.role === 'ADMIN' && (
+            <NavLink to="/yonetim" className={itemClass}>
+              {({ isActive }) => (<><Shield {...iconProps(isActive)} /><span className={labelClass}>Yönetim</span></>)}
+            </NavLink>
+          )}
+          <NavLink to={`/profil/${user.id}`} className={itemClass}>
+            <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-ink">
+              {user.username.charAt(0).toUpperCase()}
+            </span>
+            <span className={labelClass}>{user.username}</span>
+          </NavLink>
+        </nav>
+        <button type="button" onClick={() => void handleLogout()}
+          className="flex items-center gap-4 rounded-xl px-3 py-2.5 text-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent md:mt-auto md:self-center lg:w-full lg:self-stretch">
+          <LogOut size={24} aria-hidden="true" />
+          <span className={labelClass}>Çıkış yap</span>
+        </button>
+      </header>
       {logoutError && (
-        <p role="alert" className="mx-auto max-w-xl px-4 pb-2 text-sm text-red-600">
-          {logoutError}
-        </p>
+        <div className="md:pl-20 lg:pl-64">
+          <p role="alert" className="mx-auto max-w-xl px-4 pt-2 text-sm text-danger">
+            {logoutError}
+          </p>
+        </div>
       )}
-    </header>
+    </>
   )
 }
 
@@ -100,13 +149,14 @@ export default function App() {
 
   return (
     <InboxProvider>
-      <div className="min-h-screen bg-neutral-50 text-neutral-900">
+      <div className="min-h-screen">
         <a href="#main-content"
-          className="sr-only rounded-md bg-white px-3 py-2 text-sm font-medium focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10">
+          className="sr-only rounded-md bg-surface px-3 py-2 text-sm font-medium focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10">
           İçeriğe geç
         </a>
         <Header />
-        <main id="main-content" ref={mainRef} tabIndex={-1} className="mx-auto max-w-xl px-4 py-2 focus:outline-none">
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="md:pl-20 lg:pl-64 focus:outline-none">
+          <div className="mx-auto max-w-xl px-4 pt-4 pb-24 md:pb-10">
           <ErrorBoundary resetKey={pathname}>
             {state.status === 'unavailable' ? <UnavailableNotice onRetry={retry} /> : (
               <Routes>
@@ -133,6 +183,7 @@ export default function App() {
               </Routes>
             )}
           </ErrorBoundary>
+          </div>
         </main>
       </div>
     </InboxProvider>
