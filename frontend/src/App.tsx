@@ -28,13 +28,14 @@ const itemClass = ({ isActive }: { isActive: boolean }) =>
 
 const labelClass = 'sr-only text-sm lg:not-sr-only lg:text-base'
 
-function Logo({ showWordmark }: { showWordmark: boolean }) {
+function Logo({ showWordmark, large = false }: { showWordmark: boolean; large?: boolean }) {
   return (
-    <h1 className="flex items-center gap-2.5 md:px-3">
-      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-accent text-accent-ink">
-        <Aperture size={20} />
+    <h1 className={`flex items-center ${large ? 'gap-3' : 'gap-2.5 md:px-3'}`}>
+      <span aria-hidden="true"
+        className={`flex items-center justify-center bg-accent text-accent-ink ${large ? 'size-10 rounded-xl' : 'size-8 rounded-lg'}`}>
+        <Aperture size={large ? 24 : 20} />
       </span>
-      <span className={`text-lg font-bold tracking-tight ${showWordmark ? 'md:sr-only lg:not-sr-only' : ''}`}>InstaKlon</span>
+      <span className={`font-bold tracking-tight ${large ? 'text-2xl' : 'text-lg'} ${showWordmark ? 'md:sr-only lg:not-sr-only' : ''}`}>InstaKlon</span>
     </h1>
   )
 }
@@ -55,10 +56,9 @@ function Header() {
 
   if (state.status !== 'authenticated') {
     return (
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-xl items-center px-4">
-          <Logo showWordmark={false} />
-        </div>
+      <header className="flex flex-col items-center px-4 pt-12 pb-2 md:pt-16">
+        <Logo showWordmark={false} large />
+        <p className="mt-2 text-sm text-muted">Anlarını paylaş, takip ettiklerini kaçırma.</p>
       </header>
     )
   }
@@ -155,7 +155,9 @@ export default function App() {
           İçeriğe geç
         </a>
         <Header />
-        <main id="main-content" ref={mainRef} tabIndex={-1} className="md:pl-20 lg:pl-64 focus:outline-none">
+        {/* The nav rail only exists when signed in, so only then reserve room for it. */}
+        <main id="main-content" ref={mainRef} tabIndex={-1}
+          className={`focus:outline-none ${state.status === 'authenticated' ? 'md:pl-20 lg:pl-64' : ''}`}>
           <div className="mx-auto max-w-xl px-4 pt-4 pb-24 md:pb-10">
           <ErrorBoundary resetKey={pathname}>
             {state.status === 'unavailable' ? <UnavailableNotice onRetry={retry} /> : (
