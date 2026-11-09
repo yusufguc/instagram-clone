@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { CircleCheck, CircleX, ImagePlus, LoaderCircle, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Post } from '../components/PostCard'
 import { toApiError } from '../api/errors'
+import { buttonClass } from '../components/ui/button'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 const MAX_CAPTION_LENGTH = 2200
@@ -15,6 +17,13 @@ const STATUS_TEXT: Record<Post['status'], string> = {
   PUBLISHED: 'Gönderin yayınlandı.',
   FLAGGED: 'Gönderin bir moderatör tarafından incelenecek. Onaylanana kadar yalnızca sen görebilirsin.',
   REJECTED: 'Gönderin topluluk kurallarına uymadığı için reddedildi.',
+}
+
+const STATUS_ICON: Record<Post['status'], { Icon: typeof CircleCheck; tone: string }> = {
+  PENDING: { Icon: LoaderCircle, tone: 'text-muted' },
+  PUBLISHED: { Icon: CircleCheck, tone: 'text-accent' },
+  FLAGGED: { Icon: ShieldAlert, tone: 'text-accent' },
+  REJECTED: { Icon: CircleX, tone: 'text-danger' },
 }
 
 export default function NewPostPage() {
@@ -128,15 +137,21 @@ export default function NewPostPage() {
   }
 
   if (created) {
+    const { Icon, tone } = STATUS_ICON[created.status]
     return (
-      <section className="py-6 text-center">
-        <h2 className="text-lg font-semibold">Yeni gönderi</h2>
-        <p role="status" className="mt-3 text-muted">
-          {gaveUp ? 'İnceleme beklenenden uzun sürüyor. Sonucu daha sonra gönderi sayfasından görebilirsin.' : STATUS_TEXT[created.status]}
-        </p>
-        <div className="mt-4 flex justify-center gap-4 text-sm">
-          <Link to={`/gonderi/${created.id}`} className="underline">Gönderiyi aç</Link>
-          <button type="button" onClick={reset} className="underline">Bir tane daha yükle</button>
+      <section className="py-4">
+        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
+          <h2 className="text-xl font-bold">Yeni gönderi</h2>
+          <span aria-hidden="true" className={`mt-5 flex size-12 items-center justify-center rounded-full bg-subtle ${tone}`}>
+            <Icon size={24} className={created.status === 'PENDING' && !gaveUp ? 'motion-safe:animate-spin' : ''} />
+          </span>
+          <p role="status" className="mt-3 text-muted">
+            {gaveUp ? 'İnceleme beklenenden uzun sürüyor. Sonucu daha sonra gönderi sayfasından görebilirsin.' : STATUS_TEXT[created.status]}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Link to={`/gonderi/${created.id}`} className={buttonClass({ variant: 'primary', size: 'md' })}>Gönderiyi aç</Link>
+            <button type="button" onClick={reset} className={buttonClass({ variant: 'secondary', size: 'md' })}>Bir tane daha yükle</button>
+          </div>
         </div>
       </section>
     )
@@ -144,26 +159,37 @@ export default function NewPostPage() {
 
   return (
     <section className="py-4">
-      <h2 className="text-lg font-semibold">Yeni gönderi</h2>
+      <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+      <h2 className="text-xl font-bold">Yeni gönderi</h2>
       <form onSubmit={(event) => void submit(event)} className="mt-4 space-y-4">
         <div>
-          <label htmlFor="image" className="block text-sm font-medium">Fotoğraf</label>
-          <input id="image" type="file" accept="image/*" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
-            className="mt-1 block w-full text-sm" />
-          {previewUrl && <img src={previewUrl} alt="Seçilen fotoğrafın önizlemesi" className="mt-3 max-h-80 w-full rounded-md object-contain" />}
+          {/* The label stretches over the whole box so a click anywhere opens the picker; the helper text stays outside it to keep the label's name short. */}
+          <div className="relative flex flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-line bg-canvas px-4 py-8 text-center transition hover:border-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+            <ImagePlus size={32} aria-hidden="true" className="text-muted" />
+            <label htmlFor="image" className="cursor-pointer text-sm font-medium after:absolute after:inset-0">Fotoğraf</label>
+            <p className="text-xs text-muted">Bir görsel seç (en fazla 10 MB)</p>
+            <input id="image" type="file" accept="image/*" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
+              className="sr-only" />
+          </div>
+          {previewUrl && (
+            <div className="mt-3 overflow-hidden rounded-xl bg-subtle">
+              <img src={previewUrl} alt="Seçilen fotoğrafın önizlemesi" className="max-h-80 w-full object-contain" />
+            </div>
+          )}
         </div>
         <div>
           <label htmlFor="caption" className="block text-sm font-medium">Açıklama</label>
           <textarea id="caption" value={caption} onChange={(event) => setCaption(event.target.value)}
             maxLength={MAX_CAPTION_LENGTH} rows={3}
-            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
+            className="mt-1.5 w-full rounded-xl border border-line bg-canvas p-3 text-sm placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none" />
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button type="submit" disabled={sending || !file || caption.trim() === ''}
-          className="rounded-lg bg-accent hover:opacity-90 px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
+          className={`${buttonClass({ variant: 'primary', size: 'md' })} w-full`}>
           {sending ? 'Yükleniyor…' : 'Paylaş'}
         </button>
       </form>
+      </div>
     </section>
   )
 }
