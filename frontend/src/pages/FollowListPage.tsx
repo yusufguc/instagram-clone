@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Lock, UserX, Users } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { LoadMore } from '../components/LoadMore'
+import { buttonClass } from '../components/ui/button'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/states'
 import { UserList } from '../components/UserRow'
 import { useDebouncedValue } from '../lib/useDebouncedValue'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
@@ -122,10 +125,10 @@ function FollowList({ kind, id }: { kind: Kind; id: number }) {
 
   if (!validId || owner === 'not-found' || view?.state === 'not-found') {
     return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-muted">Kullanıcı bulunamadı.</p>
-        <Link to="/" className="mt-3 inline-block text-sm underline">Akışa dön</Link>
-      </div>
+      <EmptyState icon={UserX}>
+        <p role="alert">Kullanıcı bulunamadı.</p>
+        <Link to="/" className={`${buttonClass({ variant: 'secondary', size: 'sm' })} mt-4`}>Akışa dön</Link>
+      </EmptyState>
     )
   }
 
@@ -138,12 +141,10 @@ function FollowList({ kind, id }: { kind: Kind; id: number }) {
       <p className="text-sm">
         <Link to={`/profil/${id}`} className="text-muted hover:underline">← {owner ? owner.username : 'Profil'}</Link>
       </p>
-      <h2 className="mt-1 text-xl font-semibold">{copy.title}</h2>
+      <h2 className="mt-1 text-xl font-bold">{copy.title}</h2>
 
       {current?.state === 'locked' ? (
-        <p className="mt-4 rounded-lg border border-line bg-surface p-6 text-center text-muted">
-          Bu hesabın listelerini görmek için onu takip etmelisin.
-        </p>
+        <EmptyState icon={Lock}>Bu hesabın listelerini görmek için onu takip etmelisin.</EmptyState>
       ) : (
         <>
           {showSearch && (
@@ -151,22 +152,16 @@ function FollowList({ kind, id }: { kind: Kind; id: number }) {
               <label htmlFor="list-filter" className="sr-only">Listede ara</label>
               <input id="list-filter" type="search" value={text} onChange={(event) => setText(event.target.value)}
                 placeholder="Listede ara…" autoComplete="off"
-                className="mt-3 mb-3 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
+                className="mt-3 mb-3 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none" />
             </>
           )}
 
           {current?.state === 'failed' ? (
-            <div className="p-6 text-center">
-              <p role="alert" className="text-danger">Liste yüklenemedi.</p>
-              <button type="button" onClick={retry}
-                className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
-                Tekrar dene
-              </button>
-            </div>
+            <ErrorState message="Liste yüklenemedi." onRetry={retry} />
           ) : !current ? (
-            <p className="p-6 text-center text-muted">{showSearch ? 'Aranıyor…' : 'Yükleniyor…'}</p>
+            <LoadingState text={showSearch ? 'Aranıyor…' : 'Yükleniyor…'} />
           ) : current.state === 'ok' && current.entries.length === 0 ? (
-            <p className="p-6 text-center text-muted">{query ? 'Eşleşen kullanıcı yok.' : copy.empty}</p>
+            <EmptyState icon={Users}>{query ? 'Eşleşen kullanıcı yok.' : copy.empty}</EmptyState>
           ) : current.state === 'ok' ? (
             <>
               <UserList users={current.entries} />
