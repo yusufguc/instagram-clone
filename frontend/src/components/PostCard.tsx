@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Heart, MessageCircle } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
@@ -15,9 +15,11 @@ type PostCardProps = {
   /** The server disagrees with what we showed (409/404): the list should refetch. */
   onStale: () => void
   onImageError: () => void
+  /** Rendered inside the card below the caption (the detail page puts its comments here). */
+  children?: ReactNode
 }
 
-export function PostCard({ post, onChange, onStale, onImageError }: PostCardProps) {
+export function PostCard({ post, onChange, onStale, onImageError, children }: PostCardProps) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The server refuses a like on a post that is not published (its author can see it); taking a like back is always allowed.
@@ -100,6 +102,7 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
           </p>
         )}
       </div>
+      {children}
     </article>
   )
 }

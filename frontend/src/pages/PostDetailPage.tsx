@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { ImageOff } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
 import { toApiError } from '../api/errors'
 import type { components } from '../api/schema'
+import { buttonClass } from '../components/ui/button'
+import { Avatar } from '../components/ui/Avatar'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/states'
 import { LoadMore } from '../components/LoadMore'
 import { PostCard, type Post } from '../components/PostCard'
 import { formatRelativeTime } from '../lib/relativeTime'
@@ -105,29 +109,21 @@ export default function PostDetailPage() {
 
   if (!validId || state === 'not-found') {
     return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-muted">Gönderi bulunamadı.</p>
-        <Link to="/" className="mt-3 inline-block text-sm underline">Akışa dön</Link>
-      </div>
+      <EmptyState icon={ImageOff}>
+        <p role="alert">Gönderi bulunamadı.</p>
+        <Link to="/" className={`${buttonClass({ variant: 'secondary', size: 'sm' })} mt-4`}>Akışa dön</Link>
+      </EmptyState>
     )
   }
-  if (state === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
+  if (state === 'loading') return <LoadingState />
   if (state === 'error' || !post) {
-    return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-danger">Gönderi yüklenemedi.</p>
-        <button type="button" onClick={() => { setState('loading'); setReloadToken((t) => t + 1) }}
-          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
-          Tekrar dene
-        </button>
-      </div>
-    )
+    return <ErrorState message="Gönderi yüklenemedi." onRetry={() => { setState('loading'); setReloadToken((t) => t + 1) }} />
   }
 
   return (
-    <section className="space-y-4 py-4">
+    <section className="py-4">
       <h2 className="sr-only">Gönderi</h2>
-      <PostCard post={post} onChange={setPost} onStale={reload} onImageError={handleImageError} />
+      <PostCard post={post} onChange={setPost} onStale={reload} onImageError={handleImageError}>
       <CommentSection
         postId={post.id}
         canComment={post.status === 'PUBLISHED'}
@@ -141,6 +137,7 @@ export default function PostDetailPage() {
           setPost((current) => (current ? { ...current, commentCount: current.commentCount + 1 } : current))
         }}
       />
+      </PostCard>
     </section>
   )
 }
@@ -188,31 +185,34 @@ function CommentSection({ postId, canComment, comments, hasOlder, older, onLoadO
   }
 
   return (
-    <section aria-label="Yorumlar" className="rounded-lg border border-line bg-surface p-4">
+    <section aria-label="Yorumlar" className="border-t border-line px-4 py-3">
       {hasOlder && <LoadMore onClick={onLoadOlder} state={older} label="Önceki yorumları göster" />}
       {comments.length === 0 ? (
         <p className="text-sm text-muted">Henüz yorum yok. İlk yorumu sen yaz.</p>
       ) : (
         <ul className="space-y-3">
           {comments.map((comment) => (
-            <li key={comment.id} className="text-sm">
-              <Link to={`/profil/${comment.userId}`} className="font-semibold hover:underline">{comment.authorUsername}</Link> {comment.body}
-              <time dateTime={comment.createdAt} className="ml-2 text-xs text-muted">
-                {formatRelativeTime(comment.createdAt)}
-              </time>
+            <li key={comment.id} className="flex gap-2.5 text-sm">
+              <Avatar name={comment.authorUsername} id={comment.userId} size="xs" />
+              <div className="min-w-0 flex-1">
+                <Link to={`/profil/${comment.userId}`} className="font-semibold hover:underline">{comment.authorUsername}</Link> {comment.body}
+                <time dateTime={comment.createdAt} className="ml-2 text-xs text-muted">
+                  {formatRelativeTime(comment.createdAt)}
+                </time>
+              </div>
             </li>
           ))}
         </ul>
       )}
 
       {canComment ? (
-        <form onSubmit={(event) => void submit(event)} className="mt-4 flex gap-2">
+        <form onSubmit={(event) => void submit(event)} className="mt-4 flex items-center gap-2">
           <label htmlFor="comment-body" className="sr-only">Yorum yaz</label>
           <input id="comment-body" value={body} onChange={(event) => setBody(event.target.value)}
             maxLength={MAX_COMMENT_LENGTH} placeholder="Yorum ekle…"
-            className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
+            className="h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-sm placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none" />
           <button type="submit" disabled={sending || body.trim() === ''}
-            className="rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
+            className={buttonClass({ variant: 'primary', size: 'sm' })}>
             Gönder
           </button>
         </form>
