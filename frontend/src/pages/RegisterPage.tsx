@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
@@ -41,24 +42,34 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto mt-10 max-w-sm rounded-lg border border-line bg-surface p-6">
-      <h2 className="mb-4 text-lg font-semibold">Hesap oluştur</h2>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <FormField label="Kullanıcı adı" name="username" autoComplete="username" required minLength={3} maxLength={50}
-          value={username} onChange={(e) => setUsername(e.target.value)} error={fieldErrors.username} />
-        <FormField label="E-posta" name="email" type="email" autoComplete="email" required value={email}
-          onChange={(e) => setEmail(e.target.value)} error={fieldErrors.email} />
-        <FormField label="Şifre" name="password" type="password" autoComplete="new-password" required
-          minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} error={fieldErrors.password} />
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <button type="submit" disabled={submitting}
-          className="w-full rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
+    <>
+      <div className="mx-auto mt-6 w-full max-w-sm rounded-2xl border border-line bg-surface p-6 sm:p-8 shadow-sm">
+        <h2 className="text-xl font-bold">Hesap oluştur</h2>
+        <p className="mt-1 mb-6 text-sm text-muted">Birkaç saniyede hesabını oluştur.</p>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField label="Kullanıcı adı" name="username" autoComplete="username" required minLength={3} maxLength={50}
+            hint="3–50 karakter" value={username} onChange={(e) => setUsername(e.target.value)} error={fieldErrors.username} />
+          <FormField label="E-posta" name="email" type="email" autoComplete="email" required value={email}
+            onChange={(e) => setEmail(e.target.value)} error={fieldErrors.email} />
+          <FormField label="Şifre" name="password" type="password" autoComplete="new-password" required
+            minLength={8} hint="En az 8 karakter" value={password} onChange={(e) => setPassword(e.target.value)}
+            error={fieldErrors.password} />
+          {error && (
+          <p role="alert" className="flex gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+            <CircleAlert size={18} aria-hidden="true" className="mt-px shrink-0" />
+            {error}
+          </p>
+        )}
+          <button type="submit" disabled={submitting}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50">
+          {submitting && <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />}
           {submitting ? 'Hesap oluşturuluyor…' : 'Kayıt ol'}
         </button>
-      </form>
-      <p className="mt-4 text-sm text-muted">
-        Zaten hesabın var mı? <Link to="/login" className="font-medium text-ink underline">Giriş yap</Link>
+        </form>
+      </div>
+      <p className="mt-4 text-center text-sm text-muted">
+        Zaten hesabın var mı? <Link to="/login" className="font-semibold text-accent hover:underline">Giriş yap</Link>
       </p>
-    </div>
+    </>
   )
 }
