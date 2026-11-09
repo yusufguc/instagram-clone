@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, ShieldCheck, X } from 'lucide-react'
 import { api } from '../api/client'
 import { ForbiddenNotice } from '../auth/routes'
 import { AdminTabs } from '../components/AdminTabs'
 import { ModerationPostFrame } from '../components/ModerationPostFrame'
 import type { Post } from '../components/PostCard'
+import { buttonClass } from '../components/ui/button'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/states'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 const LIMIT = 50
@@ -61,31 +64,23 @@ export default function AdminPage() {
   }, [reload])
 
   if (state === 'forbidden') return <ForbiddenNotice />
-  if (state === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
+  if (state === 'loading') return <LoadingState />
   if (state === 'error') {
-    return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-danger">İnceleme kuyruğu yüklenemedi.</p>
-        <button type="button" onClick={() => { setState('loading'); reload() }}
-          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
-          Tekrar dene
-        </button>
-      </div>
-    )
+    return <ErrorState message="İnceleme kuyruğu yüklenemedi." onRetry={() => { setState('loading'); reload() }} />
   }
 
   return (
     <section className="py-4">
-      <h2 className="text-xl font-semibold">İnceleme kuyruğu</h2>
+      <h2 className="text-xl font-bold">İnceleme kuyruğu</h2>
       <AdminTabs />
       <p className="mt-1 text-sm text-muted">
         {posts.length === 0 ? 'Bekleyen gönderi yok.' : `${posts.length} gönderi karar bekliyor (en eskisi üstte).`}
         {posts.length >= LIMIT && ` İlk ${LIMIT} gönderi gösteriliyor.`}
       </p>
-      {notice && <p role="status" className="mt-3 rounded-md bg-subtle px-3 py-2 text-sm">{notice}</p>}
+      {notice && <p role="status" className="mt-3 rounded-xl bg-subtle px-3 py-2 text-sm">{notice}</p>}
 
       {posts.length === 0 ? (
-        <p className="p-6 text-center text-muted">İncelenecek gönderi yok.</p>
+        <EmptyState icon={ShieldCheck}>İncelenecek gönderi yok.</EmptyState>
       ) : (
         <ul className="mt-4 space-y-4">
           {posts.map((post) => (
@@ -137,15 +132,15 @@ function ReviewCard({ post, onDecided, onImageError }: {
   return (
     <ModerationPostFrame post={post} onImageError={onImageError}>
       {confirmingReject ? (
-        <div className="mt-3 rounded-md border border-danger/40 bg-danger/10 p-3 text-sm">
+        <div className="mt-3 rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm">
           <p>Gönderi kaldırılacak ve yazarına bildirim gidecek. Emin misin?</p>
           <div className="mt-2 flex gap-2">
             <button type="button" disabled={pending} onClick={() => void decide('reject')}
-              className="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
+              className={buttonClass({ variant: 'dangerSolid', size: 'sm' })}>
               Evet, reddet
             </button>
             <button type="button" disabled={pending} onClick={() => setConfirmingReject(false)}
-              className="rounded-md border border-line px-3 py-1.5 font-medium disabled:opacity-50">
+              className={buttonClass({ variant: 'secondary', size: 'sm' })}>
               Vazgeç
             </button>
           </div>
@@ -154,12 +149,14 @@ function ReviewCard({ post, onDecided, onImageError }: {
         <div className="mt-3 flex gap-2">
           <button type="button" disabled={pending} onClick={() => void decide('approve')}
             aria-label={`${post.authorUsername} gönderisini yayınla`}
-            className="rounded-lg bg-accent hover:opacity-90 px-3 py-1.5 text-sm font-semibold text-accent-ink disabled:opacity-50">
+            className={buttonClass({ variant: 'primary', size: 'sm' })}>
+            <Check size={16} aria-hidden="true" />
             Yayınla
           </button>
           <button type="button" disabled={pending} onClick={() => setConfirmingReject(true)}
             aria-label={`${post.authorUsername} gönderisini reddet`}
-            className="rounded-md border border-line px-3 py-1.5 text-sm font-medium disabled:opacity-50">
+            className={buttonClass({ variant: 'danger', size: 'sm' })}>
+            <X size={16} aria-hidden="true" />
             Reddet
           </button>
         </div>
