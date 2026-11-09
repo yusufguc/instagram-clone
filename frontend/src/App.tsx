@@ -92,7 +92,7 @@ function Header() {
                 <Heart {...iconProps(isActive)} />
                 <span className={labelClass}>Bildirimler</span>
                 {inboxTotal > 0 && (
-                  <span className="absolute right-0 top-0 rounded-full bg-red-600 px-1.5 text-xs font-medium text-white lg:static lg:ml-auto lg:px-2 lg:py-0.5">
+                  <span className="absolute right-0 top-0 rounded-full bg-danger px-1.5 text-xs font-medium text-accent-ink lg:static lg:ml-auto lg:px-2 lg:py-0.5">
                     {inboxTotal > 99 ? '99+' : inboxTotal}{' '}
                     <span className="sr-only">yeni</span>
                   </span>

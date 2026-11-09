@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { LoadingState } from '../components/ui/states'
+import { ShieldAlert } from 'lucide-react'
+import { EmptyState, LoadingState } from '../components/ui/states'
 import { pathToReturnTo } from './returnTo'
 import { useAuth } from './useAuth'
 
@@ -53,8 +54,8 @@ export function AdminRoute() {
 
 export function ForbiddenNotice() {
   return (
-    <div className="p-6 text-center">
-      <p role="alert" className="text-muted">Bu sayfaya erişim yetkin yok.</p>
-    </div>
+    <EmptyState icon={ShieldAlert}>
+      <p role="alert">Bu sayfaya erişim yetkin yok.</p>
+    </EmptyState>
   )
 }
