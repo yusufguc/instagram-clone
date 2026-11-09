@@ -6,6 +6,8 @@ const variants = {
   secondary: 'border border-line bg-surface text-ink font-medium hover:bg-subtle',
   ghost: 'text-muted hover:bg-subtle hover:text-ink',
   danger: 'border border-danger/40 text-danger hover:bg-danger/10',
+  // The confirm step of a destructive action, inside an already danger-tinted panel.
+  dangerSolid: 'bg-danger text-accent-ink font-semibold hover:opacity-90',
 }
 
 const sizes = {

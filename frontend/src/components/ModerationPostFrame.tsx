@@ -10,8 +10,8 @@ export function ModerationPostFrame({ post, onImageError, children }: {
   children: ReactNode
 }) {
   return (
-    <li className="overflow-hidden rounded-lg border border-line bg-surface">
-      <div className="flex items-baseline justify-between px-4 py-3">
+    <li className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+      <div className="flex items-center justify-between px-4 py-3">
         <Link to={`/profil/${post.userId}`} className="font-semibold hover:underline">{post.authorUsername}</Link>
         <time dateTime={post.createdAt} className="text-xs text-muted">
           Yüklendi: {formatRelativeTime(post.createdAt)}
