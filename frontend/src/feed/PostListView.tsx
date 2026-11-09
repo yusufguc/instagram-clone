@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ImageOff } from 'lucide-react'
 import { LoadMore } from '../components/LoadMore'
+import { EmptyState, ErrorState } from '../components/ui/states'
 import { PostCard, type Post } from '../components/PostCard'
 import type { Page } from './loaders'
 
@@ -123,23 +124,10 @@ export function PostListView({ load, empty, pageSize = 20, mode = 'append' }: Po
     )
   }
   if (status === 'error') {
-    return (
-      <div className="my-6 rounded-2xl border border-line bg-surface p-8 text-center">
-        <p role="alert" className="text-danger">Gönderiler yüklenemedi.</p>
-        <button type="button" onClick={() => { setStatus('loading'); reload() }}
-          className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50">
-          Tekrar dene
-        </button>
-      </div>
-    )
+    return <ErrorState message="Gönderiler yüklenemedi." onRetry={() => { setStatus('loading'); reload() }} />
   }
   if (posts.length === 0) {
-    return (
-      <div className="my-6 flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface p-8 text-center">
-        <ImageOff size={40} aria-hidden="true" className="text-muted" />
-        <p className="text-muted">{empty}</p>
-      </div>
-    )
+    return <EmptyState icon={ImageOff}>{empty}</EmptyState>
   }
   return (
     <div className="space-y-4 py-4">

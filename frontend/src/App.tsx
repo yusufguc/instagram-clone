@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { Avatar } from './components/ui/Avatar'
 import { UnavailableNotice } from './components/UnavailableNotice'
 import { InboxProvider } from './inbox/InboxProvider'
 import { useInbox } from './inbox/useInbox'
@@ -105,9 +106,7 @@ function Header() {
             </NavLink>
           )}
           <NavLink to={`/profil/${user.id}`} className={itemClass}>
-            <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-ink">
-              {user.username.charAt(0).toUpperCase()}
-            </span>
+            <Avatar name={user.username} id={user.id} size="xs" />
             <span className={labelClass}>{user.username}</span>
           </NavLink>
         </nav>

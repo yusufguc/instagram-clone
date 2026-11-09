@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { formatRelativeTime } from '../lib/relativeTime'
+import { Avatar } from './ui/Avatar'
 
 export type Post = components['schemas']['PostResponse']
 
@@ -14,15 +15,6 @@ type PostCardProps = {
   /** The server disagrees with what we showed (409/404): the list should refetch. */
   onStale: () => void
   onImageError: () => void
-}
-
-// Soft hues that stay legible with white initials in both themes.
-const AVATAR_HUES = [262, 330, 200, 160, 24, 350]
-
-function avatarColor(userId: number | string) {
-  const n = Number(userId)
-  const hue = AVATAR_HUES[(Number.isFinite(n) ? Math.abs(n) : String(userId).length) % AVATAR_HUES.length]
-  return `hsl(${hue} 55% 45%)`
 }
 
 export function PostCard({ post, onChange, onStale, onImageError }: PostCardProps) {
@@ -67,10 +59,7 @@ export function PostCard({ post, onChange, onStale, onImageError }: PostCardProp
     <article className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
       <header className="flex items-center gap-3 px-4 py-3">
         <Link to={`/profil/${post.userId}`} className="flex items-center gap-2.5 font-semibold hover:underline">
-          <span aria-hidden="true" style={{ backgroundColor: avatarColor(post.userId) }}
-            className="flex size-8 items-center justify-center rounded-full text-sm font-bold text-white">
-            {post.authorUsername.charAt(0).toUpperCase()}
-          </span>
+          <Avatar name={post.authorUsername} id={post.userId} />
           {post.authorUsername}
         </Link>
         <span aria-hidden="true" className="-mx-1.5 text-muted">·</span>
