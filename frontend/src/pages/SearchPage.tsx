@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Search, UserX } from 'lucide-react'
 import { api } from '../api/client'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/states'
 import { UserList, type UserSummary } from '../components/UserRow'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 
@@ -40,20 +42,23 @@ export default function SearchPage() {
 
   return (
     <section className="py-4">
-      <h2 className="text-xl font-semibold">Ara</h2>
+      <h2 className="text-xl font-bold">Ara</h2>
       <label htmlFor="user-search" className="sr-only">Kullanıcı ara</label>
-      <input id="user-search" type="search" value={text} onChange={(event) => setText(event.target.value)}
-        placeholder="Kullanıcı adı yaz…" autoComplete="off"
-        className="mt-3 mb-3 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none" />
+      <div className="relative mt-3 mb-4">
+        <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+        <input id="user-search" type="search" value={text} onChange={(event) => setText(event.target.value)}
+          placeholder="Kullanıcı adı yaz…" autoComplete="off"
+          className="h-11 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none" />
+      </div>
 
       {!query ? (
-        <p className="p-6 text-center text-muted">Aramak istediğin kullanıcının adını yaz.</p>
+        <EmptyState icon={Search}>Aramak istediğin kullanıcının adını yaz.</EmptyState>
       ) : !current ? (
-        <p className="p-6 text-center text-muted">Aranıyor…</p>
+        <LoadingState text="Aranıyor…" />
       ) : 'error' in current ? (
-        <p role="alert" className="p-6 text-center text-danger">Arama yapılamadı. Lütfen tekrar dene.</p>
+        <ErrorState message="Arama yapılamadı. Lütfen tekrar dene." />
       ) : current.users.length === 0 ? (
-        <p className="p-6 text-center text-muted">Kullanıcı bulunamadı.</p>
+        <EmptyState icon={UserX}>Kullanıcı bulunamadı.</EmptyState>
       ) : (
         <UserList users={current.users} />
       )}
