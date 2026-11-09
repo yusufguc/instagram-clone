@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Camera, Lock, UserX } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { LoadMore } from '../components/LoadMore'
 import type { Post } from '../components/PostCard'
+import { Avatar } from '../components/ui/Avatar'
+import { buttonClass } from '../components/ui/button'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/states'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 type Profile = components['schemas']['ProfileResponse']
@@ -102,55 +106,55 @@ export default function ProfilePage() {
 
   if (!validId || state === 'not-found') {
     return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-muted">Kullanıcı bulunamadı.</p>
-        <Link to="/" className="mt-3 inline-block text-sm underline">Akışa dön</Link>
-      </div>
+      <EmptyState icon={UserX}>
+        <p role="alert">Kullanıcı bulunamadı.</p>
+        <Link to="/" className={`${buttonClass({ variant: 'secondary', size: 'sm' })} mt-4`}>Akışa dön</Link>
+      </EmptyState>
     )
   }
-  if (state === 'loading') return <p className="p-6 text-muted">Yükleniyor…</p>
+  if (state === 'loading') return <LoadingState />
   if (state === 'error' || !profile) {
-    return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-danger">Profil yüklenemedi.</p>
-        <button type="button" onClick={() => { setState('loading'); reload() }}
-          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
-          Tekrar dene
-        </button>
-      </div>
-    )
+    return <ErrorState message="Profil yüklenemedi." onRetry={() => { setState('loading'); reload() }} />
   }
 
   return (
     <section className="py-4">
-      <header className="flex items-start justify-between gap-4 px-1">
-        <div>
-          <h2 className="text-xl font-semibold">{profile.username}</h2>
-          {profile.privateAccount && <p className="text-sm text-muted">Gizli hesap</p>}
+      <header className="flex items-start gap-4 px-1 sm:gap-8">
+        <Avatar name={profile.username} id={profile.id} size="lg" />
+        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div className="min-w-0">
+            <h2 className="truncate text-xl font-bold">{profile.username}</h2>
+            {profile.privateAccount && (
+              <p className="flex items-center gap-1 text-sm text-muted">
+                <Lock size={14} aria-hidden="true" />
+                Gizli hesap
+              </p>
+            )}
+          </div>
+          <dl className="flex gap-6 sm:col-span-2 sm:row-start-2">
+            <Stat label="gönderi" value={profile.postCount} />
+            <Stat label="takipçi" value={profile.followerCount} to={`/profil/${profile.id}/takipciler`} />
+            <Stat label="takip" value={profile.followingCount} to={`/profil/${profile.id}/takip-edilenler`} />
+          </dl>
+          <div className="sm:col-start-2 sm:row-start-1">
+            {profile.relationship === 'SELF'
+              ? <PrivacySwitch profile={profile} onChange={setProfile} />
+              : <FollowButton profile={profile} onChanged={reload} />}
+          </div>
         </div>
-        {profile.relationship === 'SELF'
-          ? <PrivacySwitch profile={profile} onChange={setProfile} />
-          : <FollowButton profile={profile} onChanged={reload} />}
       </header>
-
-      <dl className="mt-4 flex gap-6 px-1 text-sm">
-        <Stat label="gönderi" value={profile.postCount} />
-        <Stat label="takipçi" value={profile.followerCount} to={`/profil/${profile.id}/takipciler`} />
-        <Stat label="takip" value={profile.followingCount} to={`/profil/${profile.id}/takip-edilenler`} />
-      </dl>
 
       <div className="mt-6">
         {!profile.canViewPosts ? (
-          <p className="rounded-lg border border-line bg-surface p-6 text-center text-muted">
-            Bu hesap gizli. Gönderileri görmek için takip isteği gönder.
-          </p>
+          <EmptyState icon={Lock}>Bu hesap gizli. Gönderileri görmek için takip isteği gönder.</EmptyState>
         ) : posts.length === 0 ? (
-          <p className="p-6 text-center text-muted">Henüz gönderi yok.</p>
+          <EmptyState icon={Camera}>Henüz gönderi yok.</EmptyState>
         ) : (
+          <div className="overflow-hidden rounded-xl">
           <ul className="grid grid-cols-3 gap-1">
             {posts.map((post) => (
               <li key={post.id}>
-                <Link to={`/gonderi/${post.id}`} aria-label={`Gönderi: ${post.caption}`}>
+                <Link to={`/gonderi/${post.id}`} aria-label={`Gönderi: ${post.caption}`} className="block transition hover:opacity-90">
                   {post.thumbnailUrl ? (
                     <img src={post.thumbnailUrl} alt="" onError={handleImageError}
                       className="aspect-square w-full bg-subtle object-cover" />
@@ -161,6 +165,7 @@ export default function ProfilePage() {
               </li>
             ))}
           </ul>
+          </div>
         )}
         {hasMore && <LoadMore onClick={() => void loadMore()} state={more} />}
       </div>
@@ -172,12 +177,12 @@ function Stat({ label, value, to }: { label: string; value: number; to?: string 
   const content = (
     <>
       <dd className="font-semibold">{value}</dd>
-      <dt className="text-muted">{label}</dt>
+      <dt className="text-xs text-muted sm:text-sm">{label}</dt>
     </>
   )
   return to
-    ? <div><Link to={to} className="flex gap-1 hover:underline">{content}</Link></div>
-    : <div className="flex gap-1">{content}</div>
+    ? <div><Link to={to} className="flex flex-col items-center text-sm hover:underline sm:flex-row sm:gap-1">{content}</Link></div>
+    : <div className="flex flex-col items-center text-sm sm:flex-row sm:gap-1">{content}</div>
 }
 
 const FOLLOW_ACTIONS = {
@@ -212,11 +217,9 @@ function FollowButton({ profile, onChanged }: { profile: Profile; onChanged: () 
   }
 
   return (
-    <div className="text-right">
+    <div className="sm:text-right">
       <button type="button" onClick={() => void click()} disabled={pending}
-        className={relationship === 'NONE'
-          ? 'rounded-lg bg-accent hover:opacity-90 px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50'
-          : 'rounded-md border border-line px-4 py-2 text-sm font-medium disabled:opacity-50'}>
+        className={buttonClass({ variant: relationship === 'NONE' ? 'primary' : 'secondary', size: 'md' })}>
         {FOLLOW_ACTIONS[relationship]}
       </button>
       {relationship === 'REQUESTED' && <p className="mt-1 text-xs text-muted">İstek gönderildi</p>}
@@ -245,13 +248,14 @@ function PrivacySwitch({ profile, onChange }: { profile: Profile; onChange: (pro
   }
 
   return (
-    <div className="text-right">
+    <div className="sm:text-right">
       <button type="button" role="switch" aria-checked={profile.privateAccount} onClick={() => void toggle()}
-        disabled={pending} className="flex items-center gap-2 text-sm disabled:opacity-50">
+        disabled={pending}
+        className="flex items-center gap-2 rounded-lg text-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <span>Gizli hesap</span>
         <span aria-hidden="true"
-          className={`inline-block h-5 w-9 rounded-full p-0.5 transition ${profile.privateAccount ? 'bg-accent' : 'bg-line'}`}>
-          <span className={`block h-4 w-4 rounded-full bg-accent-ink transition ${profile.privateAccount ? 'translate-x-4' : ''}`} />
+          className={`inline-block h-6 w-11 rounded-full p-0.5 transition ${profile.privateAccount ? 'bg-accent' : 'bg-line'}`}>
+          <span className={`block size-5 rounded-full bg-accent-ink shadow transition ${profile.privateAccount ? 'translate-x-5' : ''}`} />
         </span>
       </button>
       {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
