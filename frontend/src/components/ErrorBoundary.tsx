@@ -1,4 +1,7 @@
+import { TriangleAlert } from 'lucide-react'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { buttonClass } from './ui/button'
+import { EmptyState } from './ui/states'
 
 type Props = {
   children: ReactNode
@@ -27,13 +30,12 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (!this.state.failed) return this.props.children
     return (
-      <div className="p-6 text-center">
-        <p role="alert" className="text-ink">Bir şeyler ters gitti. Sayfayı yenilemeyi dene.</p>
-        <button type="button" onClick={() => window.location.reload()}
-          className="mt-3 rounded-lg bg-accent hover:opacity-90 px-3 py-2 text-sm font-semibold text-accent-ink">
+      <EmptyState icon={TriangleAlert}>
+        <p role="alert" className="font-semibold text-ink">Bir şeyler ters gitti. Sayfayı yenilemeyi dene.</p>
+        <button type="button" onClick={() => window.location.reload()} className={`${buttonClass({ variant: 'primary', size: 'md' })} mt-5`}>
           Sayfayı yenile
         </button>
-      </div>
+      </EmptyState>
     )
   }
 }
