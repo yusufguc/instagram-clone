@@ -49,6 +49,20 @@ command -v k6 >/dev/null || { echo "k6 is not installed (brew install k6)" >&2; 
 command -v docker >/dev/null || { echo "docker is not installed" >&2; exit 1; }
 K6_VERSION="$(k6 version | head -n 1)"
 
+# A laptop that goes to sleep mid-run breaks every open connection and stretches a 5-minute run over the sleep:
+# the first v0 attempt lost a whole run that way. caffeinate keeps the machine awake for as long as this script runs.
+if command -v caffeinate >/dev/null; then
+  caffeinate -i -w $$ &
+fi
+# Low Power Mode lowers CPU performance, so results taken with it are not comparable; battery alone is not a problem
+# on Apple silicon. Record both and refuse Low Power Mode.
+POWER_SOURCE="$(pmset -g batt 2>/dev/null | head -n 1 | sed -E "s/.*'(.*)'.*/\1/")"
+LOW_POWER_MODE="$(pmset -g 2>/dev/null | awk '/lowpowermode/ {print $2}')"
+if [[ "$LOW_POWER_MODE" == "1" ]]; then
+  echo "Low Power Mode is on; it slows the CPU and makes results incomparable. Turn it off first." >&2
+  exit 1
+fi
+
 # The harness owns the app container; stop a leftover one first so it is not mistaken for something else on :8080.
 "${DC[@]}" stop app >/dev/null 2>&1 || true
 if lsof -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then
@@ -111,6 +125,7 @@ META_K6="$K6_VERSION" META_DOCKER="$(docker --version)" \
 META_HOST_MODEL="$(sysctl -n hw.model)" META_HOST_CPU="$(sysctl -n machdep.cpu.brand_string)" \
 META_HOST_NCPU="$(sysctl -n hw.ncpu)" META_HOST_MEM="$(sysctl -n hw.memsize)" \
 META_VM_NCPU="$(docker info --format '{{.NCPU}}')" META_VM_MEM="$(docker info --format '{{.MemTotal}}')" \
+META_POWER="$POWER_SOURCE" META_LOW_POWER="${LOW_POWER_MODE:-unknown}" \
 python3 - <<'EOF'
 import json, os, subprocess, datetime
 e = os.environ
@@ -128,6 +143,8 @@ meta = {
     "host": {"model": e["META_HOST_MODEL"], "cpu": e["META_HOST_CPU"], "ncpu": int(e["META_HOST_NCPU"]),
              "memory_bytes": int(e["META_HOST_MEM"])},
     "docker_vm": {"ncpu": int(e["META_VM_NCPU"]), "memory_bytes": int(e["META_VM_MEM"])},
+    "power_source": e["META_POWER"],
+    "low_power_mode": e["META_LOW_POWER"],
     "resource_budget": budget,
 }
 with open(os.path.join(e["META_OUT"], "meta.json"), "w") as f:
@@ -237,6 +254,22 @@ for ((i = 1; i <= RUNS; i++)); do
   echo "=== run $i of $RUNS ==="
   reset_state
   start_app
+  if ((i == 1)); then
+    # meta.json is written before the app starts, so its budget is added once the container exists.
+    META_FILE="$OUT/meta.json" python3 - <<'EOF'
+import json, os, subprocess
+path = os.environ["META_FILE"]
+meta = json.load(open(path))
+names = subprocess.run(["docker", "ps", "--format", "{{.Names}}", "--filter", "name=instaklon-"],
+                       capture_output=True, text=True).stdout.split()
+for name in sorted(names):
+    if name not in meta["resource_budget"]:
+        cfg = json.loads(subprocess.run(["docker", "inspect", name], capture_output=True, text=True).stdout)[0]["HostConfig"]
+        meta["resource_budget"][name] = {"cpus": cfg["NanoCpus"] / 1e9, "memory_mib": cfg["Memory"] // (1024 * 1024)}
+with open(path, "w") as f:
+    json.dump(meta, f, indent=2)
+EOF
+  fi
   prepare_prometheus_auth
 
   echo "Warm-up (output discarded)..."
