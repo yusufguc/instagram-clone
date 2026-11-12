@@ -12,7 +12,7 @@ A learning-focused full-stack social photo-sharing app. Backend is a Spring Boot
 - Notification: async notifications via Kafka (follow, like, comment, post rejected)
 - Infra: PostgreSQL, Redis, Flyway, OpenAPI, Testcontainers
 
-Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [docs/load-test-baseline.md](docs/load-test-baseline.md).
+Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/README.md](bench/README.md) for how to measure, and [docs/load-test-baseline.md](docs/load-test-baseline.md) for the first (historical) baseline.
 
 ## User Stories
 
