@@ -2,6 +2,20 @@
 
 A learning-focused full-stack social photo-sharing app. Backend is a Spring Boot monolith (to be split into microservices in Phase 4), built around an async NSFW/nude-content moderation pipeline. Frontend (React + TypeScript) is added last, after the backend and DevOps layers are done.
 
+## Versions
+
+The project is built as a monolith first (v0) and then split into microservices one service at a time. Every version is
+load-tested the same way ([`bench/`](bench/README.md)); the scorecard is in [`docs/versions/`](docs/versions/README.md).
+
+| Version | What changed | Status |
+|---|---|---|
+| [v0](docs/versions/v0-monolith.md) | Monolith baseline | measured |
+| v1 | moderation-service + tracing | planned |
+| v2 | API gateway, RS256 + JWKS | planned |
+| v3 | notification-service | planned |
+| v4 | media-service, gRPC, circuit breaker | planned |
+| v5 | identity + core services | planned |
+
 ## Overview
 
 - User: sign-up/login, JWT + refresh token, profile, follow/follower relation

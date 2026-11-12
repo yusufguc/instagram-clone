@@ -1,0 +1,57 @@
+{
+  "version": "v0-stress",
+  "git_sha": "9e94787b082290505656eda8b1fc6e8e720909ba",
+  "dirty": false,
+  "mode": "stress",
+  "runs": 1,
+  "date_utc": "2026-11-12T16:45:47+00:00",
+  "k6": "k6 v2.3.0 (commit/devel, go1.27.1, darwin/arm64)",
+  "docker": "Docker version 29.1.2, build 890dcca",
+  "host": {
+    "model": "Mac16,13",
+    "cpu": "Apple M4",
+    "ncpu": 10,
+    "memory_bytes": 17179869184
+  },
+  "docker_vm": {
+    "ncpu": 10,
+    "memory_bytes": 8217448448
+  },
+  "resource_budget": {
+    "instaklon-app": {
+      "cpus": 4.0,
+      "memory_mib": 2048
+    },
+    "instaklon-garage": {
+      "cpus": 1.0,
+      "memory_mib": 256
+    },
+    "instaklon-grafana": {
+      "cpus": 0.5,
+      "memory_mib": 256
+    },
+    "instaklon-kafka": {
+      "cpus": 1.0,
+      "memory_mib": 1024
+    },
+    "instaklon-nsfw-model": {
+      "cpus": 2.0,
+      "memory_mib": 1024
+    },
+    "instaklon-postgres": {
+      "cpus": 2.0,
+      "memory_mib": 768
+    },
+    "instaklon-prometheus": {
+      "cpus": 0.5,
+      "memory_mib": 256
+    },
+    "instaklon-redis": {
+      "cpus": 0.5,
+      "memory_mib": 128
+    }
+  },
+  "notes": [
+    "instaklon-app budget added afterwards from bench/compose.bench.yml (4 CPUs, 2 GiB); run.sh at this commit wrote meta.json before the app container existed."
+  ]
+}
