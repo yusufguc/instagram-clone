@@ -1,0 +1,13 @@
+# Scrapes only the application under test. In later versions add one job (or target) per service.
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: instaklon
+    metrics_path: /actuator/prometheus
+    # /actuator/** needs an admin's bearer token. run.sh mints one per run (the database is new every run, so the
+    # admin user is too) and writes it here; Prometheus re-reads the file on every scrape.
+    authorization:
+      credentials_file: /etc/prometheus/secrets/token
+    static_configs:
+      - targets: ["app:8080"]

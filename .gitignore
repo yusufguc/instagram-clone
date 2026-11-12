@@ -61,3 +61,5 @@ plan.md
 HANDOFF.md
 ogrenme-rehberi.md
 postman/*
+# Bench: generated Prometheus token. Everything under bench/results is meant to be committed.
+bench/prometheus/secrets/

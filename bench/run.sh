@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# Runs the fixed load test against the current commit, N times, and writes the results to
+# bench/results/<version>/<UTC yyyymmdd-HHMM>-<sha7>/. See bench/README.md.
+#
+#   bench/run.sh <version> [--runs N] [--stress] [--smoke] [--allow-dirty] [--keep]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+usage() {
+  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--allow-dirty] [--keep]" >&2
+  exit 2
+}
+
+VERSION=""
+RUNS=3
+MODE=full
+ALLOW_DIRTY=false
+KEEP=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --runs) RUNS="${2:?--runs needs a number}"; shift 2 ;;
+    --stress) MODE=stress; shift ;;
+    --smoke) MODE=smoke; shift ;;
+    --allow-dirty) ALLOW_DIRTY=true; shift ;;
+    --keep) KEEP=true; shift ;;
+    -*) usage ;;
+    *) [[ -z "$VERSION" ]] || usage; VERSION="$1"; shift ;;
+  esac
+done
+[[ -n "$VERSION" ]] || usage
+[[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || usage
+
+# Never the developer's database: these are the only names this script ever drops or flushes.
+BENCH_DB="instaklon_bench"
+BENCH_REDIS_DB=1
+BENCH_BUCKET="instaklon-bench"
+# The app's local dev Garage key, read from .env.example so the value lives in one place; the bench bucket is
+# granted to it.
+KEY_ID="$(sed -n 's/^INSTAKLON_MEDIA_ACCESS_KEY=//p' .env.example)"
+SECRET_KEY="$(sed -n 's/^INSTAKLON_MEDIA_SECRET_KEY=//p' .env.example)"
+[[ -n "$KEY_ID" && -n "$SECRET_KEY" ]] || { echo "Garage dev key not found in .env.example" >&2; exit 1; }
+
+DC=(docker compose -f docker-compose.yml -f bench/compose.bench.yml --profile app --profile bench)
+PROM_URL="http://localhost:9090"
+
+# --- preconditions -----------------------------------------------------------------------------------------------
+
+command -v k6 >/dev/null || { echo "k6 is not installed (brew install k6)" >&2; exit 1; }
+command -v docker >/dev/null || { echo "docker is not installed" >&2; exit 1; }
+K6_VERSION="$(k6 version | head -n 1)"
+
+# The harness owns the app container; stop a leftover one first so it is not mistaken for something else on :8080.
+"${DC[@]}" stop app >/dev/null 2>&1 || true
+if lsof -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "Something else is listening on :8080 (the dev app started with mvnw?). Stop it first." >&2
+  exit 1
+fi
+
+# Results are untracked files too, so they must not make the tree look dirty for the next run.
+if [[ -n "$(git status --porcelain -- . ':(exclude)bench/results')" ]]; then
+  DIRTY=true
+  if [[ "$ALLOW_DIRTY" != true ]]; then
+    echo "The git tree is dirty; commit first so the measurement names an exact commit (or pass --allow-dirty)." >&2
+    exit 1
+  fi
+else
+  DIRTY=false
+fi
+SHA="$(git rev-parse HEAD)"
+SHA7="${SHA:0:7}"
+
+OUT="bench/results/${VERSION}/$(date -u +%Y%m%d-%H%M)-${SHA7}"
+mkdir -p "$OUT"
+echo "Results: $OUT (mode=$MODE, runs=$RUNS, sha=$SHA7, dirty=$DIRTY)"
+
+# --- infrastructure ----------------------------------------------------------------------------------------------
+
+echo "Building the app image from the working tree..."
+"${DC[@]}" build app
+
+# Holds the generated Prometheus token (git-ignored); the directory must exist before the container is created.
+mkdir -p bench/prometheus/secrets
+
+echo "Starting infrastructure..."
+"${DC[@]}" up -d postgres kafka redis garage nsfw-model
+"${DC[@]}" up -d --no-deps prometheus grafana
+
+until "${DC[@]}" exec -T postgres pg_isready -U instaklon -d postgres >/dev/null 2>&1; do sleep 1; done
+
+echo "Preparing the Garage bucket $BENCH_BUCKET..."
+until "${DC[@]}" exec -T garage /garage status >/dev/null 2>&1; do sleep 1; done
+if "${DC[@]}" exec -T garage /garage status 2>/dev/null | grep -q "NO ROLE ASSIGNED"; then
+  NODE_ID="$("${DC[@]}" exec -T garage /garage status 2>/dev/null | grep -E '^[0-9a-f]{16}\s' | awk '{print $1}')"
+  "${DC[@]}" exec -T garage /garage layout assign -z dc1 -c 1G "$NODE_ID"
+  "${DC[@]}" exec -T garage /garage layout apply --version 1
+fi
+if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$KEY_ID"; then
+  "${DC[@]}" exec -T garage /garage key import "$KEY_ID" "$SECRET_KEY" -n instaklon-app --yes
+fi
+if ! "${DC[@]}" exec -T garage /garage bucket list 2>/dev/null | grep -q "$BENCH_BUCKET"; then
+  "${DC[@]}" exec -T garage /garage bucket create "$BENCH_BUCKET"
+fi
+# Granting again is harmless, so it is not guarded.
+"${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$KEY_ID" >/dev/null
+
+# --- meta.json ---------------------------------------------------------------------------------------------------
+
+# The budget is read from the running containers, so meta.json records what was really enforced.
+META_OUT="$OUT" META_VERSION="$VERSION" META_SHA="$SHA" META_DIRTY="$DIRTY" META_MODE="$MODE" META_RUNS="$RUNS" \
+META_K6="$K6_VERSION" META_DOCKER="$(docker --version)" \
+META_HOST_MODEL="$(sysctl -n hw.model)" META_HOST_CPU="$(sysctl -n machdep.cpu.brand_string)" \
+META_HOST_NCPU="$(sysctl -n hw.ncpu)" META_HOST_MEM="$(sysctl -n hw.memsize)" \
+META_VM_NCPU="$(docker info --format '{{.NCPU}}')" META_VM_MEM="$(docker info --format '{{.MemTotal}}')" \
+python3 - <<'EOF'
+import json, os, subprocess, datetime
+e = os.environ
+budget = {}
+names = subprocess.run(["docker", "ps", "--format", "{{.Names}}", "--filter", "name=instaklon-"],
+                       capture_output=True, text=True).stdout.split()
+for name in sorted(names):
+    cfg = json.loads(subprocess.run(["docker", "inspect", name], capture_output=True, text=True).stdout)[0]["HostConfig"]
+    budget[name] = {"cpus": cfg["NanoCpus"] / 1e9, "memory_mib": cfg["Memory"] // (1024 * 1024)}
+meta = {
+    "version": e["META_VERSION"], "git_sha": e["META_SHA"], "dirty": e["META_DIRTY"] == "true",
+    "mode": e["META_MODE"], "runs": int(e["META_RUNS"]),
+    "date_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    "k6": e["META_K6"], "docker": e["META_DOCKER"],
+    "host": {"model": e["META_HOST_MODEL"], "cpu": e["META_HOST_CPU"], "ncpu": int(e["META_HOST_NCPU"]),
+             "memory_bytes": int(e["META_HOST_MEM"])},
+    "docker_vm": {"ncpu": int(e["META_VM_NCPU"]), "memory_bytes": int(e["META_VM_MEM"])},
+    "resource_budget": budget,
+}
+with open(os.path.join(e["META_OUT"], "meta.json"), "w") as f:
+    json.dump(meta, f, indent=2)
+EOF
+
+# --- one run -----------------------------------------------------------------------------------------------------
+
+STATS_PID=""
+cleanup() {
+  [[ -z "$STATS_PID" ]] || kill "$STATS_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+reset_state() {
+  echo "Resetting state: database $BENCH_DB, Redis db $BENCH_REDIS_DB..."
+  "${DC[@]}" stop app >/dev/null
+  # FORCE ends any connection still open (a leftover app); the database name is the constant above, never a variable
+  # from outside.
+  "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS ${BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${BENCH_DB}" >/dev/null
+  "${DC[@]}" exec -T redis redis-cli -n "$BENCH_REDIS_DB" FLUSHDB >/dev/null
+}
+
+start_app() {
+  "${DC[@]}" up -d --no-deps app >/dev/null
+  echo "Waiting for the app to be ready..."
+  local deadline=$((SECONDS + 240))
+  until curl -fs http://localhost:8080/actuator/health/readiness 2>/dev/null | grep -q '"UP"'; do
+    if ((SECONDS > deadline)); then
+      echo "The app was not ready after 240 s; last logs:" >&2
+      "${DC[@]}" logs --tail 30 app >&2
+      exit 1
+    fi
+    sleep 2
+  done
+}
+
+# /actuator/prometheus is for admins only, so Prometheus needs an admin's bearer token. The database is new every
+# run: register a user, make it an admin directly in the database, and sign a day-long token with the app's own
+# JWT secret (the dev default; the bench never overrides it). Prometheus reads the file on every scrape.
+prepare_prometheus_auth() {
+  local body='{"username":"bench_prom","email":"bench_prom@example.com","password":"password123"}'
+  curl -fs -X POST -H 'Content-Type: application/json' -d "$body" http://localhost:8080/api/auth/register >/dev/null
+  "${DC[@]}" exec -T postgres psql -U instaklon -d "$BENCH_DB" -v ON_ERROR_STOP=1 \
+    -c "UPDATE users SET role = 'ADMIN' WHERE username = 'bench_prom'" >/dev/null
+  JWT_SECRET="${INSTAKLON_JWT_SECRET:-dev-only-secret-change-before-any-real-deployment-0123456789}" \
+  TOKEN_FILE="bench/prometheus/secrets/token" python3 - <<'PY'
+import base64, hashlib, hmac, json, os, time
+secret = os.environ["JWT_SECRET"].encode()
+# jjwt picks the HMAC strength from the key length.
+alg, digest = ("HS512", hashlib.sha512) if len(secret) >= 64 else ("HS384", hashlib.sha384) if len(secret) >= 48 else ("HS256", hashlib.sha256)
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=")
+now = int(time.time())
+signing_input = b64(json.dumps({"alg": alg}).encode()) + b"." + b64(json.dumps(
+    {"sub": "bench_prom@example.com", "iat": now, "exp": now + 86400}).encode())
+token = signing_input + b"." + b64(hmac.new(secret, signing_input, digest).digest())
+with open(os.environ["TOKEN_FILE"], "wb") as f:
+    f.write(token)
+PY
+  chmod 644 bench/prometheus/secrets/token
+}
+
+# CPU and memory of every container, every ~5 s (docker stats itself takes about 2 s per call).
+sample_stats() {
+  echo "time,container,cpu_percent,mem_used" > "$1"
+  while true; do
+    local now
+    now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' 2>/dev/null \
+      | grep '^instaklon-' | sed -e "s/^/${now},/" -e 's/ \/ [^ ]*$//' -e 's/%//' >> "$1" || true
+    sleep 3
+  done
+}
+
+# Maxima from Prometheus over the run's time window, saved as prometheus.json.
+query_prometheus() {
+  local dir="$1" start="$2" end="$3"
+  local window=$((end - start + 10))
+  PROM_URL="$PROM_URL" END="$end" WINDOW="$window" OUTFILE="$dir/prometheus.json" python3 - <<'EOF'
+import json, os, urllib.parse, urllib.request
+base, end, w = os.environ["PROM_URL"], os.environ["END"], os.environ["WINDOW"]
+queries = {
+    "max_outbox_unsent_events": f"max_over_time(sum(instaklon_outbox_unsent_events)[{w}s:5s])",
+    "max_posts_pending_moderation": f"max_over_time(sum(instaklon_posts_pending_moderation)[{w}s:5s])",
+    "max_hikari_pending_connections": f"max_over_time(sum(hikaricp_connections_pending)[{w}s:5s])",
+    "max_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap"}})[{w}s:5s])',
+    "app_target_up": f"max_over_time(max(up{{job=\"instaklon\"}})[{w}s:5s])",
+}
+result = {}
+for name, q in queries.items():
+    url = base + "/api/v1/query?" + urllib.parse.urlencode({"query": q, "time": end})
+    try:
+        data = json.load(urllib.request.urlopen(url, timeout=20))["data"]["result"]
+        result[name] = float(data[0]["value"][1]) if data else None
+    except Exception as exc:  # a missing number must not lose the whole run
+        result[name] = None
+        result[name + "_error"] = str(exc)
+with open(os.environ["OUTFILE"], "w") as f:
+    json.dump(result, f, indent=2)
+EOF
+}
+
+for ((i = 1; i <= RUNS; i++)); do
+  RUN_DIR="$OUT/run-$i"
+  mkdir -p "$RUN_DIR"
+  echo "=== run $i of $RUNS ==="
+  reset_state
+  start_app
+  prepare_prometheus_auth
+
+  echo "Warm-up (output discarded)..."
+  if ! k6 run -e MODE=warmup bench/load-test.js > "$RUN_DIR/warmup.log" 2>&1; then
+    echo "Warm-up failed:" >&2
+    tail -n 30 "$RUN_DIR/warmup.log" >&2
+    exit 1
+  fi
+  rm -f "$RUN_DIR/warmup.log"
+
+  echo "Measured run (mode=$MODE)..."
+  sample_stats "$RUN_DIR/stats.csv" &
+  STATS_PID=$!
+  START="$(date +%s)"
+  # Exit code 99 means a threshold failed: the run still produced numbers, so it is recorded, not fatal.
+  set +e
+  K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT="$RUN_DIR/report.html" \
+    k6 run -e MODE="$MODE" --summary-export "$RUN_DIR/summary-k6.json" bench/load-test.js 2>&1 | tee "$RUN_DIR/k6.log"
+  K6_EXIT="${PIPESTATUS[0]}"
+  set -e
+  END="$(date +%s)"
+  kill "$STATS_PID" 2>/dev/null || true
+  wait "$STATS_PID" 2>/dev/null || true
+  STATS_PID=""
+  echo "$K6_EXIT" > "$RUN_DIR/k6-exit-code"
+  echo "k6 exit code: $K6_EXIT (0 = ok, 99 = a threshold failed)"
+  if [[ ! -s "$RUN_DIR/summary-k6.json" ]]; then
+    echo "k6 wrote no summary; the run is invalid." >&2
+    exit 1
+  fi
+
+  # Let the last scrape land before asking Prometheus.
+  sleep 6
+  query_prometheus "$RUN_DIR" "$START" "$(date +%s)"
+done
+
+# --- wrap up -----------------------------------------------------------------------------------------------------
+
+python3 bench/aggregate.py "$OUT"
+
+if [[ "$KEEP" == true ]]; then
+  echo "Leaving the stack running (--keep). Grafana http://localhost:3000, Prometheus http://localhost:9090"
+else
+  # stop, never down -v: the volumes hold the developer's data too.
+  "${DC[@]}" stop
+fi
+echo "Done: $OUT/summary.md"

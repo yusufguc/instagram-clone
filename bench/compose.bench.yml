@@ -1,0 +1,79 @@
+# Overlay for the benchmark harness. Use it with the base file and both profiles:
+#
+#   docker compose -f docker-compose.yml -f bench/compose.bench.yml --profile app --profile bench up -d
+#
+# What it fixes (see bench/README.md for why):
+#   * a resource budget that stays identical across versions: the application under test gets 4 CPUs and 2 GiB IN
+#     TOTAL (today one container; when services are split out, this same total is divided among them), and the
+#     infrastructure gets fixed limits of its own;
+#   * a separate database (instaklon_bench), Redis database 1 and bucket, so the developer's data is never touched.
+# Limits are ceilings, not reservations, so the sum of the CPU limits may exceed the Docker VM's CPU count.
+services:
+  postgres:
+    cpus: 2
+    mem_limit: 768m
+
+  kafka:
+    cpus: 1
+    mem_limit: 1g
+    environment:
+      # The broker's JVM would otherwise size its heap from the host/VM, not from the container limit.
+      KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m"
+
+  redis:
+    cpus: 0.5
+    mem_limit: 128m
+
+  garage:
+    cpus: 1
+    mem_limit: 256m
+
+  nsfw-model:
+    cpus: 2
+    mem_limit: 1g
+
+  app:
+    # The budget of the application under test. Keep the total at 4 CPUs / 2 GiB in every version.
+    cpus: 4
+    mem_limit: 2g
+    environment:
+      # Heap = 75% of the container limit; without this the JVM would size itself from the whole VM.
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      INSTAKLON_DB_NAME: instaklon_bench
+      # Not an INSTAKLON_* variable: application.yml has no such setting, Spring Boot's own relaxed binding reads it.
+      SPRING_DATA_REDIS_DATABASE: "1"
+      INSTAKLON_MEDIA_BUCKET: instaklon-bench
+      # The bench registers 50 users from one address; the default allows 10 per hour.
+      APP_RATELIMIT_REGISTER_PER_IP: "100000"
+
+  prometheus:
+    profiles: ["bench"]
+    image: prom/prometheus:v2.55.1
+    container_name: instaklon-prometheus
+    cpus: 0.5
+    mem_limit: 256m
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./bench/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./bench/prometheus/secrets:/etc/prometheus/secrets:ro
+    depends_on:
+      - app
+
+  grafana:
+    profiles: ["bench"]
+    image: grafana/grafana:11.3.1
+    container_name: instaklon-grafana
+    cpus: 0.5
+    mem_limit: 256m
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+    volumes:
+      - ./bench/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./bench/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
