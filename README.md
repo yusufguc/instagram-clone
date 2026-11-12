@@ -1,9 +1,6 @@
 # InstaKlon
 
-Instagram clone — a learning-focused full-stack project. Backend is a
-Spring Boot monolith (to be split into microservices in Phase 4), built
-around an async NSFW/nude-content moderation pipeline. Frontend (React +
-TypeScript) is added last, after the backend and DevOps layers are done.
+A learning-focused full-stack social photo-sharing app. Backend is a Spring Boot monolith (to be split into microservices in Phase 4), built around an async NSFW/nude-content moderation pipeline. Frontend (React + TypeScript) is added last, after the backend and DevOps layers are done.
 
 ## Overview
 

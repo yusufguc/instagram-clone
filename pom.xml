@@ -9,9 +9,9 @@
 		<relativePath/>
 	</parent>
 	<groupId>com.instaklon</groupId>
-	<artifactId>instagram-clone</artifactId>
+	<artifactId>instaklon</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>instagram-clone</name>
+	<name>instaklon</name>
 	<description>InstaKlon backend monolith</description>
 
 	<properties>
