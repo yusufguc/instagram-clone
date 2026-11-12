@@ -58,5 +58,6 @@ dist/
 
 ### Private (local-only) ###
 plan.md
+HANDOFF.md
+ogrenme-rehberi.md
 postman/*
-!postman/instagram-clone.postman_collection.json

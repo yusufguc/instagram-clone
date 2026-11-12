@@ -35,7 +35,7 @@ database and its own Redis database:
 
 ```
 docker exec instaklon-postgres psql -U instaklon -d postgres -c "create database instaklon_k6"
-INSTAKLON_DB_NAME=instaklon_k6 java -jar target/instagram-clone-0.0.1-SNAPSHOT.jar --spring.data.redis.database=1
+INSTAKLON_DB_NAME=instaklon_k6 java -jar target/*-SNAPSHOT.jar --spring.data.redis.database=1
 k6 run k6/load-test.js
 ```
 

@@ -15,7 +15,7 @@ WORKDIR /app
 RUN useradd --system --no-create-home instaklon
 USER instaklon
 
-COPY --from=build /build/target/instagram-clone-*.jar app.jar
+COPY --from=build /build/target/instaklon-*.jar app.jar
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
