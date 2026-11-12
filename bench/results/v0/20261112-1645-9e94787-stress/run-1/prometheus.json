@@ -1,0 +1,7 @@
+{
+  "max_outbox_unsent_events": 201.0,
+  "max_posts_pending_moderation": 84.0,
+  "max_hikari_pending_connections": 0.0,
+  "max_jvm_heap_used_bytes": 375763400.0,
+  "app_target_up": 1.0
+}
