@@ -60,7 +60,9 @@ services:
   # --with-app: Garage's bucket/key must be bootstrapped before the API boots.
   app:
     profiles: ["app"]
-    build: .
+    build:
+      context: .
+      dockerfile: services/monolith/Dockerfile
     container_name: instaklon-app
     # No restart policy: Docker brings back any container that has one whenever it restarts itself, so a
     # stale image of the API would come up on its own and hold :8080 while the infrastructure stays down.
