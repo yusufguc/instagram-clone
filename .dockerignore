@@ -6,7 +6,8 @@ target
 backups
 k6
 docs
-services
+services/*
+!services/monolith
 frontend
 tools
 scripts
