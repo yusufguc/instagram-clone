@@ -118,7 +118,7 @@ collide with the application's Flyway-managed schema in the main
 ### Backend
 
 ```
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw spring-boot:run   # start the API on :8080
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/monolith spring-boot:run   # start the API on :8080
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
 
@@ -206,7 +206,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
 After `./scripts/seed-demo.sh`, log in as `demo@example.com` / `demo12345` (the other demo users share the password).
-See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw spring-boot:run`
+See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw -pl services/monolith spring-boot:run`
 or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 `INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 
@@ -253,4 +253,4 @@ change applies at once):
 | Redis                 | 6380 | running |
 | NSFW model (FastAPI)  | 8001 | running (called by the moderation worker) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
-| Spring Boot API       | 8080 | `./mvnw spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
+| Spring Boot API       | 8080 | `./mvnw -pl services/monolith spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
