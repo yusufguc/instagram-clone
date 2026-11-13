@@ -41,7 +41,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: surefire-reports
-          path: target/surefire-reports
+          path: services/monolith/target/surefire-reports
 
   frontend:
     runs-on: ubuntu-latest
@@ -74,7 +74,7 @@ jobs:
         run: docker compose --profile app config --quiet
 
       - name: Build the API image
-        run: docker build -t instaklon-api:ci .
+        run: docker build -f services/monolith/Dockerfile -t instaklon-api:ci .
 
       # The Dockerfile promises a small runtime image that does not run as root.
       - name: Image holds the jar and does not run as root
