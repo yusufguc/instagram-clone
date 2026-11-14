@@ -87,7 +87,12 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 	/** The value of a metric line (the first one with that name), or null when it is not there. */
 	private static Double metric(String scraped, String name) {
 		Matcher m = Pattern.compile("^" + Pattern.quote(name) + "(\\{[^}]*\\})? (\\S+)$", Pattern.MULTILINE).matcher(scraped);
-		return m.find() ? Double.valueOf(m.group(2)) : null;
+		// A metric with tags is several lines (one per tag value, e.g. per verdict): the total is what is compared.
+		Double total = null;
+		while (m.find()) {
+			total = (total == null ? 0.0 : total) + Double.parseDouble(m.group(2));
+		}
+		return total;
 	}
 
 	@Test
