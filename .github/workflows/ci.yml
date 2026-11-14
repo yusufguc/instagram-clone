@@ -43,6 +43,7 @@ jobs:
           name: surefire-reports
           path: |
             libs/events/target/surefire-reports
+            libs/outbox/target/surefire-reports
             services/monolith/target/surefire-reports
 
   frontend:
