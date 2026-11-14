@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.events.Topics;
 import com.instaklon.moderation.PendingPostSweeper;
 import com.instaklon.outbox.OutboxEvent;
 import com.instaklon.outbox.OutboxRelay;
@@ -148,8 +149,8 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 		outboxRelay.stop();
 		OutboxEvent waiting = null;
 		try {
-			waiting = outboxRepository.save(OutboxEvent.builder().topic(PostService.POST_UPLOADED_TOPIC)
-					.eventKey(id.toString()).payloadType("com.instaklon.post.event.PostUploadedEvent")
+			waiting = outboxRepository.save(OutboxEvent.builder().topic(Topics.POST_UPLOADED)
+					.eventKey(id.toString()).payloadType("post-uploaded")
 					.payload("{\"postId\":" + id + "}").build());
 			leaveAs(id, PostStatus.PENDING, longAgo(), 0);
 

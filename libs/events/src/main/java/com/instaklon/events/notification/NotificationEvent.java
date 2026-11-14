@@ -1,6 +1,4 @@
-package com.instaklon.notification.event;
-
-import com.instaklon.notification.NotificationType;
+package com.instaklon.events.notification;
 
 import java.util.UUID;
 

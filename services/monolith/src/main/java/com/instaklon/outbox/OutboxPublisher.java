@@ -2,6 +2,7 @@ package com.instaklon.outbox;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.instaklon.events.EventTypes;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,12 +21,14 @@ public class OutboxPublisher {
 		this.outboxRepository = outboxRepository;
 	}
 
+	/** Stores the event under its logical type name; an unregistered class is an {@link IllegalArgumentException}. */
 	public void publish(String topic, String key, Object event) {
+		String type = EventTypes.nameOf(event.getClass());
 		try {
 			outboxRepository.save(OutboxEvent.builder()
 					.topic(topic)
 					.eventKey(key)
-					.payloadType(event.getClass().getName())
+					.payloadType(type)
 					.payload(JSON.writeValueAsString(event))
 					.build());
 		}

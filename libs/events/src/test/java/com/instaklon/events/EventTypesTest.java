@@ -1,0 +1,85 @@
+package com.instaklon.events;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.instaklon.events.notification.NotificationEvent;
+import com.instaklon.events.notification.NotificationType;
+import com.instaklon.events.post.PostUploadedEvent;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class EventTypesTest {
+
+	private static final ObjectMapper JSON = new ObjectMapper();
+
+	private static final List<Object> SAMPLES = List.of(
+			new PostUploadedEvent(7L, 3L, "posts/abc.png"),
+			new NotificationEvent(NotificationType.LIKE, 1L, 2L, 3L, UUID.randomUUID()));
+
+	@Test
+	void everyRegisteredTypeHasASampleHere() {
+		// Adding an event type must add a sample above, so it takes part in the round trip.
+		assertThat(SAMPLES.stream().map(Object::getClass).toList())
+				.containsExactlyInAnyOrderElementsOf(EventTypes.entries().stream().map(EventTypes.Entry::type).toList());
+	}
+
+	@Test
+	void everyRegisteredTypeRoundTripsThroughItsLogicalName() throws Exception {
+		for (Object event : SAMPLES) {
+			String name = EventTypes.nameOf(event.getClass());
+			String json = JSON.writeValueAsString(event);
+
+			Object back = JSON.readValue(json, EventTypes.classOf(name));
+
+			assertThat(back).as(name).isEqualTo(event);
+		}
+	}
+
+	@Test
+	void logicalNamesAreTheDocumentedOnes() {
+		assertThat(EventTypes.nameOf(PostUploadedEvent.class)).isEqualTo("post-uploaded");
+		assertThat(EventTypes.nameOf(NotificationEvent.class)).isEqualTo("notification");
+	}
+
+	@Test
+	void namesAndLegacyNamesAreUniqueAndNeverLookLikeClassNames() {
+		List<String> names = EventTypes.entries().stream().map(EventTypes.Entry::name).toList();
+		assertThat(new HashSet<>(names)).hasSameSizeAs(names);
+		assertThat(names).noneMatch(name -> name.contains("."));
+		assertThat(EventTypes.byNameOrLegacy()).hasSize(names.size() * 2);
+	}
+
+	@Test
+	void anUnregisteredClassIsRejected() {
+		assertThatThrownBy(() -> EventTypes.nameOf(String.class)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void anUnknownNameIsRejected() {
+		assertThatThrownBy(() -> EventTypes.classOf("java.lang.String")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> EventTypes.resolve("java.lang.String")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> EventTypes.resolve("nope")).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void legacyClassNamesStillResolveButOnlyForReading() {
+		assertThat(EventTypes.resolve("com.instaklon.post.event.PostUploadedEvent")).isEqualTo(PostUploadedEvent.class);
+		assertThat(EventTypes.resolve("com.instaklon.notification.event.NotificationEvent")).isEqualTo(NotificationEvent.class);
+		assertThat(EventTypes.byName()).doesNotContainKey("com.instaklon.post.event.PostUploadedEvent");
+		assertThatThrownBy(() -> EventTypes.classOf("com.instaklon.post.event.PostUploadedEvent"))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void aMessageFromBeforeTheNewFieldsStillDeserialises() throws Exception {
+		PostUploadedEvent old = JSON.readValue("{\"postId\":5}", PostUploadedEvent.class);
+
+		assertThat(old).isEqualTo(new PostUploadedEvent(5L, null, null));
+	}
+
+}

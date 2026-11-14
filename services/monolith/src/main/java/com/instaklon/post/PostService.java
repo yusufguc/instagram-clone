@@ -6,7 +6,8 @@ import com.instaklon.media.MediaService;
 import com.instaklon.media.OrphanMediaCleaner;
 import com.instaklon.media.UploadedMedia;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.post.event.PostUploadedEvent;
+import com.instaklon.events.Topics;
+import com.instaklon.events.post.PostUploadedEvent;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
 import com.instaklon.outbox.OutboxPublisher;
@@ -23,7 +24,6 @@ import java.util.stream.Collectors;
 @Service
 public class PostService {
 
-	public static final String POST_UPLOADED_TOPIC = "post-uploaded";
 	private static final int MAX_CAPTION_LENGTH = 2200;
 
 	private final PostRepository postRepository;
@@ -65,7 +65,7 @@ public class PostService {
 						.mediaKey(media.mediaKey())
 						.thumbnailKey(media.thumbnailKey())
 						.build());
-				outbox.publish(POST_UPLOADED_TOPIC, created.getId().toString(), new PostUploadedEvent(created.getId()));
+				outbox.publish(Topics.POST_UPLOADED, created.getId().toString(), new PostUploadedEvent(created.getId(), created.getUserId(), created.getMediaKey()));
 				return created;
 			});
 		}

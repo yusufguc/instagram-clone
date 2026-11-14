@@ -1,6 +1,8 @@
 package com.instaklon.notification;
 
-import com.instaklon.notification.event.NotificationEvent;
+import com.instaklon.events.notification.NotificationType;
+import com.instaklon.events.Topics;
+import com.instaklon.events.notification.NotificationEvent;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -15,7 +17,7 @@ public class NotificationConsumer {
 	}
 
 	// Delivery is at-least-once, so the same event can arrive twice; it must still notify once.
-	@KafkaListener(topics = NotificationPublisher.NOTIFICATIONS_TOPIC)
+	@KafkaListener(topics = Topics.NOTIFICATIONS)
 	public void onNotificationEvent(NotificationEvent event) {
 		if (event.eventId() != null && notificationRepository.existsByEventId(event.eventId())) {
 			return;

@@ -3,7 +3,7 @@ package com.instaklon;
 import com.instaklon.moderation.ModerationDecision;
 import com.instaklon.moderation.ModerationDecisionRepository;
 import com.instaklon.moderation.dto.FlaggedCountResponse;
-import com.instaklon.notification.NotificationType;
+import com.instaklon.events.notification.NotificationType;
 import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;

@@ -1,14 +1,15 @@
 package com.instaklon.moderation;
 
+import com.instaklon.events.Topics;
 import com.instaklon.media.MediaService;
 import com.instaklon.notification.NotificationPublisher;
-import com.instaklon.notification.NotificationType;
-import com.instaklon.notification.event.NotificationEvent;
+import com.instaklon.events.notification.NotificationType;
+import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
 import com.instaklon.post.PostStatus;
-import com.instaklon.post.event.PostUploadedEvent;
+import com.instaklon.events.post.PostUploadedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -31,7 +32,7 @@ public class PostModerationConsumer {
 		this.mediaService = mediaService;
 	}
 
-	@KafkaListener(topics = PostService.POST_UPLOADED_TOPIC)
+	@KafkaListener(topics = Topics.POST_UPLOADED)
 	public void onPostUploaded(PostUploadedEvent event) {
 		Post post = postRepository.findById(event.postId())
 				.orElseThrow(() -> new IllegalStateException("post not found: " + event.postId()));

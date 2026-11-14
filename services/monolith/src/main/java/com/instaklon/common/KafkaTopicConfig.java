@@ -1,7 +1,6 @@
 package com.instaklon.common;
 
-import com.instaklon.notification.NotificationPublisher;
-import com.instaklon.post.PostService;
+import com.instaklon.events.Topics;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,7 +11,7 @@ public class KafkaTopicConfig {
 
 	@Bean
 	public NewTopic postUploadedTopic() {
-		return TopicBuilder.name(PostService.POST_UPLOADED_TOPIC)
+		return TopicBuilder.name(Topics.POST_UPLOADED)
 				.partitions(1)
 				.replicas(1)
 				.build();
@@ -20,7 +19,7 @@ public class KafkaTopicConfig {
 
 	@Bean
 	public NewTopic notificationsTopic() {
-		return TopicBuilder.name(NotificationPublisher.NOTIFICATIONS_TOPIC)
+		return TopicBuilder.name(Topics.NOTIFICATIONS)
 				.partitions(1)
 				.replicas(1)
 				.build();

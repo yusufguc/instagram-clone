@@ -1,7 +1,7 @@
 package com.instaklon.notification.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.instaklon.notification.NotificationType;
+import com.instaklon.events.notification.NotificationType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;

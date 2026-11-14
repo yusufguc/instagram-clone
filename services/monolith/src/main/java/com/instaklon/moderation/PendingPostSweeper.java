@@ -1,12 +1,13 @@
 package com.instaklon.moderation;
 
+import com.instaklon.events.Topics;
 import com.instaklon.outbox.OutboxPublisher;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
-import com.instaklon.post.event.PostUploadedEvent;
+import com.instaklon.events.post.PostUploadedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -114,11 +115,11 @@ public class PendingPostSweeper implements SmartLifecycle {
 		Instant now = Instant.now();
 		Integer asked = transaction.execute(status -> {
 			List<Post> stale = postRepository.lockStalePending(now.minus(staleAfter), maxAttempts,
-					PostService.POST_UPLOADED_TOPIC, batchSize);
+					Topics.POST_UPLOADED, batchSize);
 			for (Post post : stale) {
 				post.setModerationRequestedAt(now);
 				post.setModerationAttempts(post.getModerationAttempts() + 1);
-				outbox.publish(PostService.POST_UPLOADED_TOPIC, post.getId().toString(), new PostUploadedEvent(post.getId()));
+				outbox.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(), post.getUserId(), post.getMediaKey()));
 				if (post.getModerationAttempts() >= maxAttempts) {
 					log.error("post {} is still PENDING after {} repeated moderation requests; this was the last automatic one",
 							post.getId(), maxAttempts);

@@ -1,6 +1,7 @@
 package com.instaklon.notification;
 
-import com.instaklon.notification.event.NotificationEvent;
+import com.instaklon.events.Topics;
+import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.outbox.OutboxPublisher;
 import org.springframework.stereotype.Component;
 
@@ -12,8 +13,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class NotificationPublisher {
 
-	public static final String NOTIFICATIONS_TOPIC = "notifications";
-
 	private final OutboxPublisher outbox;
 
 	public NotificationPublisher(OutboxPublisher outbox) {
@@ -21,7 +20,7 @@ public class NotificationPublisher {
 	}
 
 	public void publish(NotificationEvent event) {
-		outbox.publish(NOTIFICATIONS_TOPIC, event.recipientUserId().toString(), event);
+		outbox.publish(Topics.NOTIFICATIONS, event.recipientUserId().toString(), event);
 	}
 
 }
