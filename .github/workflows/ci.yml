@@ -41,7 +41,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: surefire-reports
-          path: services/monolith/target/surefire-reports
+          path: |
+            libs/events/target/surefire-reports
+            services/monolith/target/surefire-reports
 
   frontend:
     runs-on: ubuntu-latest

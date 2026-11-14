@@ -4,6 +4,8 @@ WORKDIR /build
 
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
+COPY libs/events/pom.xml libs/events/pom.xml
+COPY libs/events/src libs/events/src
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/monolith/src services/monolith/src
 # maven.test.skip leaves the tests uncompiled, so none of the test dependencies (hundreds of MB, among them a 70 MB
