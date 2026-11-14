@@ -8,6 +8,7 @@ k6
 docs
 services/*
 !services/monolith
+!services/moderation-service
 frontend
 tools
 scripts

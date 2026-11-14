@@ -45,6 +45,7 @@ jobs:
             libs/events/target/surefire-reports
             libs/outbox/target/surefire-reports
             services/monolith/target/surefire-reports
+            services/moderation-service/target/surefire-reports
 
   frontend:
     runs-on: ubuntu-latest
@@ -79,6 +80,12 @@ jobs:
       - name: Build the API image
         run: docker build -f services/monolith/Dockerfile -t instaklon-api:ci .
 
-      # The Dockerfile promises a small runtime image that does not run as root.
-      - name: Image holds the jar and does not run as root
-        run: docker run --rm --entrypoint sh instaklon-api:ci -c 'test "$(id -u)" != 0 && test -f /app/app.jar'
+      - name: Build the moderation-service image
+        run: docker build -f services/moderation-service/Dockerfile -t instaklon-moderation-service:ci .
+
+      # The Dockerfiles promise small runtime images that do not run as root.
+      - name: Images hold the jar and do not run as root
+        run: |
+          for image in instaklon-api:ci instaklon-moderation-service:ci; do
+            docker run --rm --entrypoint sh "$image" -c 'test "$(id -u)" != 0 && test -f /app/app.jar'
+          done
