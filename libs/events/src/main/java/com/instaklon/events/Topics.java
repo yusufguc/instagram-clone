@@ -9,6 +9,9 @@ public final class Topics {
 	/** Something a user should be told about. Carries a {@link com.instaklon.events.notification.NotificationEvent}. */
 	public static final String NOTIFICATIONS = "notifications";
 
+	/** moderation-service scored a post. Carries a {@link com.instaklon.events.moderation.PostModeratedEvent}. */
+	public static final String POST_MODERATED = "post-moderated";
+
 	private Topics() {
 	}
 

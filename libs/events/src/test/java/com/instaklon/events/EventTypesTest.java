@@ -1,6 +1,8 @@
 package com.instaklon.events;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.instaklon.events.moderation.ModerationVerdict;
+import com.instaklon.events.moderation.PostModeratedEvent;
 import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.events.notification.NotificationType;
 import com.instaklon.events.post.PostUploadedEvent;
@@ -19,7 +21,8 @@ class EventTypesTest {
 
 	private static final List<Object> SAMPLES = List.of(
 			new PostUploadedEvent(7L, 3L, "posts/abc.png"),
-			new NotificationEvent(NotificationType.LIKE, 1L, 2L, 3L, UUID.randomUUID()));
+			new NotificationEvent(NotificationType.LIKE, 1L, 2L, 3L, UUID.randomUUID()),
+			new PostModeratedEvent(7L, ModerationVerdict.FLAGGED, 0.55));
 
 	@Test
 	void everyRegisteredTypeHasASampleHere() {
@@ -44,6 +47,8 @@ class EventTypesTest {
 	void logicalNamesAreTheDocumentedOnes() {
 		assertThat(EventTypes.nameOf(PostUploadedEvent.class)).isEqualTo("post-uploaded");
 		assertThat(EventTypes.nameOf(NotificationEvent.class)).isEqualTo("notification");
+		assertThat(EventTypes.nameOf(PostModeratedEvent.class)).isEqualTo("post-moderated");
+		assertThat(Topics.POST_MODERATED).isEqualTo("post-moderated");
 	}
 
 	@Test
@@ -51,7 +56,14 @@ class EventTypesTest {
 		List<String> names = EventTypes.entries().stream().map(EventTypes.Entry::name).toList();
 		assertThat(new HashSet<>(names)).hasSameSizeAs(names);
 		assertThat(names).noneMatch(name -> name.contains("."));
-		assertThat(EventTypes.byNameOrLegacy()).hasSize(names.size() * 2);
+		assertThat(EventTypes.byNameOrLegacy()).hasSize(names.size() + 2);
+	}
+
+	@Test
+	void postModeratedHasNoLegacyAlias() {
+		assertThat(EventTypes.entries()).filteredOn(entry -> entry.type() == PostModeratedEvent.class)
+				.singleElement().satisfies(entry -> assertThat(entry.legacyClassName()).isNull());
+		assertThat(EventTypes.resolve("post-moderated")).isEqualTo(PostModeratedEvent.class);
 	}
 
 	@Test
