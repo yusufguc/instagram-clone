@@ -16,3 +16,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0004](0004-self-hosted-nsfw-model.md) | Self-hosted open-source NSFW model |
 | [0005](0005-garage-instead-of-minio.md) | Garage instead of MinIO for object storage |
 | [0006](0006-shared-libraries-hold-contracts.md) | Shared libraries hold contracts, with one infrastructure exception |
+| [0007](0007-extract-moderation-service.md) | Extract automatic moderation into moderation-service |
