@@ -1,6 +1,9 @@
 package com.instaklon;
 
 import com.instaklon.events.Topics;
+import com.instaklon.events.moderation.ModerationVerdict;
+import com.instaklon.events.moderation.PostModeratedEvent;
+import org.springframework.kafka.core.KafkaTemplate;
 import com.instaklon.moderation.PendingPostSweeper;
 import com.instaklon.outbox.OutboxEvent;
 import com.instaklon.outbox.OutboxRelay;
@@ -56,6 +59,9 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	PendingPostSweeper sweeper;
 
+	@Autowired
+	KafkaTemplate<String, Object> kafkaTemplate;
+
 	@Value("${app.moderation.stale-after}")
 	Duration staleAfter;
 
@@ -73,7 +79,7 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 		return out.toByteArray();
 	}
 
-	/** A real post (with its image in object storage) that has gone through moderation. */
+	/** A real post (with its image in object storage) that has been through moderation: the verdict is delivered as moderation-service would. */
 	private Long publishedPost(String username) throws IOException {
 		AuthResponse author = register(username);
 		HttpHeaders headers = new HttpHeaders();
@@ -90,9 +96,18 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 		});
 		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class)
 				.getBody().id();
+		sendVerdict(id);
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(
 				() -> assertThat(postRepository.findById(id).orElseThrow().getStatus()).isEqualTo(PostStatus.PUBLISHED));
+		// the upload's own question has reached Kafka, so the sweeper has no reason to hold back
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(outboxRepository.findAll().stream()
+				.filter(e -> e.getTopic().equals(Topics.POST_UPLOADED) && e.getEventKey().equals(id.toString())))
+				.isNotEmpty().allSatisfy(e -> assertThat(e.getSentAt()).isNotNull()));
 		return id;
+	}
+
+	private void sendVerdict(Long id) {
+		kafkaTemplate.send(Topics.POST_MODERATED, id.toString(), new PostModeratedEvent(id, ModerationVerdict.SAFE, 0.01));
 	}
 
 	/** Puts a post into the state a lost message leaves behind. */
@@ -104,21 +119,29 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 		postRepository.save(post);
 	}
 
+	private long questionsAbout(Long id) {
+		return outboxRepository.findAll().stream()
+				.filter(e -> e.getTopic().equals(Topics.POST_UPLOADED) && e.getEventKey().equals(id.toString())).count();
+	}
+
 	private Duration longAgo() {
 		return staleAfter.plusMinutes(1);
 	}
 
 	@Test
-	void aPostStuckPendingIsAskedAboutAgainAndGetsModerated() throws IOException {
+	void aPostStuckPendingIsAskedAboutAgainAndGetsModeratedWhenTheAnswerArrives() throws IOException {
 		Long id = publishedPost("sw_stuck");
 		leaveAs(id, PostStatus.PENDING, longAgo(), 0);
 		Instant before = Instant.now();
+		long questionsBefore = questionsAbout(id);
 
 		sweeper.sweep();
 
 		Post asked = postRepository.findById(id).orElseThrow();
 		assertThat(asked.getModerationAttempts()).isEqualTo(1);
 		assertThat(asked.getModerationRequestedAt()).isAfterOrEqualTo(before);
+		assertThat(questionsAbout(id)).as("a fresh post-uploaded event, with every field, is queued").isEqualTo(questionsBefore + 1);
+		sendVerdict(id);
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(
 				() -> assertThat(postRepository.findById(id).orElseThrow().getStatus()).isEqualTo(PostStatus.PUBLISHED));
 	}

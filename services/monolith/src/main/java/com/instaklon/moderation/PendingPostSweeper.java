@@ -24,11 +24,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Moderation is asked for through one Kafka message per post. If the consumer could not finish it (the model was
- * down) and gave the message up, nothing else would ever look at that post again. This asks again for posts that
- * have stayed PENDING for too long, by writing a fresh "post uploaded" event to the outbox together with the
- * bookkeeping that limits how often that can happen. The consumer only moderates posts still PENDING, so a
- * message that turns out to be a repeat is harmless. Runs on its own daemon thread, like the outbox relay.
+ * Moderation is asked for through one Kafka message per post. If moderation-service could not finish it (the model
+ * was down, the message was dead-lettered) or its answer never arrived, nothing else would ever look at that post
+ * again. This asks again for posts that have stayed PENDING for too long, by writing a fresh "post uploaded" event
+ * to the outbox together with the bookkeeping that limits how often that can happen. A repeated question is
+ * harmless: moderation-service answers it from the stored result, and the verdict is applied only to a post that is
+ * still PENDING. Runs on its own daemon thread, like the outbox relay.
  */
 @Component
 public class PendingPostSweeper implements SmartLifecycle {

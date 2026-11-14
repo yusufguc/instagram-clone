@@ -25,11 +25,18 @@ public class KafkaTopicConfig {
 				.build();
 	}
 
-	// Where records that could not be processed end up (the error handler in libs/outbox sends them to <topic>.DLT).
-	// Declared for the topics this service consumes so they exist before the first failure.
+	// Where records that could not be processed end up (the error handler in libs/outbox sends them to <topic>.DLT),
+	// declared for the topics this service consumes so they exist before the first failure.
+	// post-moderated is produced by moderation-service, which declares it; the monolith consumes it and declares the same
+	// topic so it exists whichever service starts first (identical settings, so the two declarations agree).
 	@Bean
-	public NewTopic postUploadedDeadLetterTopic() {
-		return TopicBuilder.name(Topics.POST_UPLOADED + ".DLT").partitions(1).replicas(1).build();
+	public NewTopic postModeratedTopic() {
+		return TopicBuilder.name(Topics.POST_MODERATED).partitions(1).replicas(1).build();
+	}
+
+	@Bean
+	public NewTopic postModeratedDeadLetterTopic() {
+		return TopicBuilder.name(Topics.POST_MODERATED + ".DLT").partitions(1).replicas(1).build();
 	}
 
 	@Bean

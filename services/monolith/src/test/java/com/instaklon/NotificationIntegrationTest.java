@@ -84,6 +84,7 @@ class NotificationIntegrationTest extends IntegrationTestBase {
 		PostResponse created = restTemplate.exchange(
 				"/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class).getBody();
 
+		deliverVerdict(created.id(), com.instaklon.events.moderation.ModerationVerdict.SAFE);
 		HttpHeaders getHeaders = authHeaders(accessToken);
 		Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
 			PostResponse current = restTemplate.exchange(

@@ -222,33 +222,4 @@ class EventContractIntegrationTest extends IntegrationTestBase {
 		assertThat(event.mediaKey()).isNotBlank().isEqualTo(post.getMediaKey());
 	}
 
-	@Test
-	void theModerationConsumerStillHandlesAMessageWhoseHeaderIsTheOldClassName() throws Exception {
-		AuthResponse author = register("contract_legacy_author");
-		Long postId;
-		outboxRelay.stop(); // keep the real event back, so the only message the consumer sees is the one sent below
-		try {
-			postId = upload(author, "legacy header").getBody().id();
-			assertThat(postRepository.findById(postId).orElseThrow().getStatus()).isEqualTo(PostStatus.PENDING);
-
-			Properties props = new Properties();
-			props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
-			props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-			props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-			try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
-				ProducerRecord<String, String> record = new ProducerRecord<>(Topics.POST_UPLOADED, postId.toString(),
-						"{\"postId\":" + postId + "}");
-				record.headers().add(TYPE_HEADER, LEGACY_POST_UPLOADED.getBytes(StandardCharsets.UTF_8));
-				producer.send(record).get();
-			}
-
-			Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() ->
-					assertThat(postRepository.findById(postId).orElseThrow().getStatus()).isNotEqualTo(PostStatus.PENDING));
-		}
-		finally {
-			jdbc.update("delete from outbox_events where topic = ? and sent_at is null", Topics.POST_UPLOADED);
-			outboxRelay.start();
-		}
-	}
-
 }

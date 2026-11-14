@@ -1,12 +1,12 @@
 package com.instaklon.events.post;
 
 /**
- * Kafka message published when a post is uploaded.
+ * Kafka message published by the monolith when a post is uploaded: the question "is this photo acceptable?".
  *
- * The monolith's moderation consumer still reads only {@code postId} and re-reads current state from Postgres
- * rather than trusting a possibly stale payload. {@code authorId} and {@code mediaKey} are here because the
- * future moderation-service cannot read the {@code posts} table: it needs to know whose post this is and which
- * object to download. Both are null on messages written before the fields existed.
+ * moderation-service cannot read the {@code posts} table, so the event carries what it needs: {@code authorId}
+ * (whose post this is) and {@code mediaKey} (which object to download). Both are null on messages written before
+ * the fields existed; moderation-service skips those and relies on the sweeper to ask again with full fields. The
+ * answer is a {@link com.instaklon.events.moderation.PostModeratedEvent}.
  */
 public record PostUploadedEvent(Long postId, Long authorId, String mediaKey) {
 }
