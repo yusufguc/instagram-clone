@@ -1,5 +1,8 @@
 package com.instaklon;
 
+import com.instaklon.events.Topics;
+import com.instaklon.events.moderation.ModerationVerdict;
+import com.instaklon.events.moderation.PostModeratedEvent;
 import com.instaklon.outbox.OutboxEvent;
 import com.instaklon.outbox.OutboxRelay;
 import com.instaklon.outbox.OutboxRepository;
@@ -15,17 +18,11 @@ import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.regex.Matcher;
@@ -40,6 +37,9 @@ import static org.awaitility.Awaitility.await;
  * trouble spots: events stuck in the outbox and posts stuck waiting for moderation.
  */
 class ObservabilityIntegrationTest extends IntegrationTestBase {
+
+	@Autowired
+	KafkaTemplate<String, Object> kafkaTemplate;
 
 	@Autowired
 	TestRestTemplate restTemplate;
@@ -153,20 +153,9 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 		AuthResponse author = register("ob_author2");
 		Double before = metric(scrape(admin), "instaklon_moderation_verdicts_total");
 
-		HttpHeaders headers = new HttpHeaders();
-		headers.setBearerAuth(author.accessToken());
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-		ByteArrayOutputStream png = new ByteArrayOutputStream();
-		ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", png);
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", "counted");
-		body.add("image", new ByteArrayResource(png.toByteArray()) {
-			@Override
-			public String getFilename() {
-				return "t.png";
-			}
-		});
-		restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+		Post waiting = postRepository.save(Post.builder().userId(author.userId()).caption("counted").status(PostStatus.PENDING).build());
+		kafkaTemplate.send(Topics.POST_MODERATED, waiting.getId().toString(),
+				new PostModeratedEvent(waiting.getId(), ModerationVerdict.SAFE, 0.01));
 
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
 			Double after = metric(scrape(admin), "instaklon_moderation_verdicts_total");

@@ -139,7 +139,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void anUploadWhileKafkaIsDownIsAcceptedAtOnceAndGetsModeratedWhenKafkaReturns() throws Exception {
+	void anUploadWhileKafkaIsDownIsAcceptedAtOnceAndItsQuestionIsDeliveredWhenKafkaReturns() throws Exception {
 		AuthResponse author = register("ob1_author");
 		pauseKafka();
 		Long postId;
@@ -164,9 +164,12 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 			resumeKafka();
 		}
 
-		Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> assertThat(statusOf(postId)).isEqualTo(PostStatus.PUBLISHED));
-		assertThat(eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getEventKey().equals(postId.toString())))
-				.hasSize(1).allSatisfy(e -> assertThat(e.getSentAt()).isNotNull());
+		// moderation-service answers the delivered question; here only the monolith's side is under test: the event
+		// that was waiting in the outbox goes out, once, when Kafka is back.
+		Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() ->
+				assertThat(eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getEventKey().equals(postId.toString())))
+						.hasSize(1).allSatisfy(e -> assertThat(e.getSentAt()).isNotNull()));
+		assertThat(statusOf(postId)).as("the monolith does not decide on its own").isEqualTo(PostStatus.PENDING);
 	}
 
 	@Test

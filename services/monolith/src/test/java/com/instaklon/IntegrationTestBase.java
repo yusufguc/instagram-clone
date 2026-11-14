@@ -1,11 +1,15 @@
 package com.instaklon;
 
+import com.instaklon.events.Topics;
+import com.instaklon.events.moderation.ModerationVerdict;
+import com.instaklon.events.moderation.PostModeratedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -45,6 +49,22 @@ abstract class IntegrationTestBase {
 
 	@Autowired
 	private StringRedisTemplate redisTemplate;
+
+	@Autowired
+	private KafkaTemplate<String, Object> verdictTemplate;
+
+	/**
+	 * Plays moderation-service: the monolith no longer decides on uploaded posts itself, so tests that need an
+	 * uploaded post to be PUBLISHED deliver the verdict the way the real service does, as a post-moderated message.
+	 */
+	protected void deliverVerdict(Long postId, ModerationVerdict verdict) {
+		try {
+			verdictTemplate.send(Topics.POST_MODERATED, postId.toString(), new PostModeratedEvent(postId, verdict, 0.01)).get();
+		}
+		catch (Exception e) {
+			throw new IllegalStateException("could not deliver the verdict for post " + postId, e);
+		}
+	}
 
 	// Discover ranks every post in the database, so likes left by other tests would crowd out this test's posts.
 	@BeforeEach

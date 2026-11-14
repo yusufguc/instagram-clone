@@ -66,7 +66,8 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 		PostResponse created = restTemplate.exchange(
 				"/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class).getBody();
 
-		// moderation STUB resolves almost instantly, but it's still async
+		// moderation-service's verdict, delivered the way it would deliver it
+		deliverVerdict(created.id(), com.instaklon.events.moderation.ModerationVerdict.SAFE);
 		HttpHeaders getHeaders = authHeaders(accessToken);
 		org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(15)).untilAsserted(() -> {
 			PostResponse current = restTemplate.exchange(

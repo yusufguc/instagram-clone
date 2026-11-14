@@ -70,6 +70,9 @@ class RedisOutageIntegrationTest {
 	PostRepository postRepository;
 
 	@Autowired
+	org.springframework.kafka.core.KafkaTemplate<String, Object> kafkaTemplate;
+
+	@Autowired
 	LikeRepository likeRepository;
 
 	@Autowired
@@ -106,6 +109,8 @@ class RedisOutageIntegrationTest {
 		});
 		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class)
 				.getBody().id();
+		kafkaTemplate.send(com.instaklon.events.Topics.POST_MODERATED, id.toString(),
+				new com.instaklon.events.moderation.PostModeratedEvent(id, com.instaklon.events.moderation.ModerationVerdict.SAFE, 0.01));
 		await().atMost(Duration.ofSeconds(15)).until(
 				() -> postRepository.findById(id).orElseThrow().getStatus() == PostStatus.PUBLISHED);
 		return id;
