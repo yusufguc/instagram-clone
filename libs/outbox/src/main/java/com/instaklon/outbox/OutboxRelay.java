@@ -4,11 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.EventTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,7 +30,6 @@ import java.util.concurrent.TimeUnit;
  * blocked socket read cannot be interrupted) must not hold up shutting the application down. The row it was
  * holding is simply picked up again later.
  */
-@Component
 public class OutboxRelay implements SmartLifecycle {
 
 	private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
@@ -52,12 +49,12 @@ public class OutboxRelay implements SmartLifecycle {
 
 	public OutboxRelay(OutboxRepository outboxRepository, KafkaTemplate<String, Object> kafkaTemplate,
 			PlatformTransactionManager transactionManager,
-			@Value("${app.outbox.batch-size:100}") int batchSize,
-			@Value("${app.outbox.send-timeout:PT10S}") Duration sendTimeout,
-			@Value("${app.outbox.keep-sent:P1D}") Duration keepSent,
-			@Value("${app.outbox.poll-interval-ms:500}") long pollIntervalMs,
-			@Value("${app.outbox.cleanup-interval:PT1H}") Duration cleanupInterval,
-			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait) {
+			int batchSize,
+			Duration sendTimeout,
+			Duration keepSent,
+			long pollIntervalMs,
+			Duration cleanupInterval,
+			Duration stopWait) {
 		this.outboxRepository = outboxRepository;
 		this.kafkaTemplate = kafkaTemplate;
 		this.transaction = new TransactionTemplate(transactionManager);

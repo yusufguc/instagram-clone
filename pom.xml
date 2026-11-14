@@ -17,6 +17,7 @@
 
 	<modules>
 		<module>libs/events</module>
+		<module>libs/outbox</module>
 		<module>services/monolith</module>
 	</modules>
 

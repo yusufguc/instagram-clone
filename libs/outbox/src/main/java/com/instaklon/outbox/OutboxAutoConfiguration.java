@@ -1,0 +1,112 @@
+package com.instaklon.outbox;
+
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ImportBeanDefinitionRegistrar;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.type.AnnotationMetadata;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * Wires the outbox into any Spring Boot application that has this jar, whatever its base package.
+ *
+ * {@link OutboxPackageRegistrar} adds this library's package to Boot's auto-configuration packages (what
+ * {@code @AutoConfigurationPackage} does), which is where
+ * entity scanning and JPA repository scanning look in addition to the application's own: {@link OutboxEvent} and
+ * {@link OutboxRepository} are found without the application declaring {@code @EntityScan} or
+ * {@code @EnableJpaRepositories} (which would replace its own scanning instead of extending it). The classes are
+ * deliberately not {@code @Component}s: an application whose base package covers this one would otherwise register
+ * them a second time, outside the conditions here.
+ *
+ * Every bean backs off when the application defines its own.
+ */
+@AutoConfiguration(afterName = {
+		"org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration",
+		"org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration"
+})
+@Import(OutboxAutoConfiguration.OutboxPackageRegistrar.class)
+public class OutboxAutoConfiguration {
+
+	@Bean
+	@ConditionalOnMissingBean
+	public OutboxPublisher outboxPublisher(OutboxRepository outboxRepository) {
+		return new OutboxPublisher(outboxRepository);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public OutboxRelay outboxRelay(OutboxRepository outboxRepository, KafkaTemplate<String, Object> kafkaTemplate,
+			PlatformTransactionManager transactionManager,
+			@Value("${app.outbox.batch-size:100}") int batchSize,
+			@Value("${app.outbox.send-timeout:PT10S}") Duration sendTimeout,
+			@Value("${app.outbox.keep-sent:P1D}") Duration keepSent,
+			@Value("${app.outbox.poll-interval-ms:500}") long pollIntervalMs,
+			@Value("${app.outbox.cleanup-interval:PT1H}") Duration cleanupInterval,
+			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait) {
+		return new OutboxRelay(outboxRepository, kafkaTemplate, transactionManager, batchSize, sendTimeout, keepSent,
+				pollIntervalMs, cleanupInterval, stopWait);
+	}
+
+	/**
+	 * Like {@code @AutoConfigurationPackage(basePackageClasses = OutboxEvent.class)}, except that it does nothing when
+	 * the application's own auto-configuration package already covers {@code com.instaklon.outbox} (the monolith's
+	 * base package is {@code com.instaklon}). Registering a package inside another one makes Spring Data scan the same
+	 * repository twice and fail with a bean definition override.
+	 */
+	static class OutboxPackageRegistrar implements ImportBeanDefinitionRegistrar {
+
+		@Override
+		public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
+			String ours = OutboxEvent.class.getPackageName();
+			if (registry instanceof BeanFactory beanFactory && AutoConfigurationPackages.has(beanFactory)
+					&& AutoConfigurationPackages.get(beanFactory).stream()
+							.anyMatch(existing -> ours.equals(existing) || ours.startsWith(existing + "."))) {
+				return;
+			}
+			AutoConfigurationPackages.register(registry, ours);
+		}
+
+	}
+
+	/** The outbox gauges, read from the database when metrics are scraped. */
+	@Configuration(proxyBeanMethods = false)
+	@ConditionalOnClass({ MeterRegistry.class, MeterRegistryCustomizer.class })
+	static class OutboxMetricsConfiguration {
+
+		// The repository is looked up only when a gauge is read: the meter registry is created very early (Redis and
+		// the database report to it), so asking for it here would make the registry wait on what waits on the registry.
+		@Bean
+		@ConditionalOnMissingBean(name = "outboxMetrics")
+		MeterRegistryCustomizer<MeterRegistry> outboxMetrics(ObjectProvider<OutboxRepository> outbox) {
+			return registry -> {
+				Gauge.builder("instaklon.outbox.unsent.events", () -> outbox.getObject().countUnsent())
+						.description("Events written to the outbox that have not reached Kafka yet")
+						.register(registry);
+				Gauge.builder("instaklon.outbox.oldest.unsent.age", () -> ageSeconds(outbox.getObject().oldestUnsentCreatedAt()))
+						.baseUnit("seconds").description("How long the oldest unsent outbox event has been waiting")
+						.register(registry);
+			};
+		}
+
+		private static double ageSeconds(Instant since) {
+			return since == null ? 0 : Duration.between(since, Instant.now()).toMillis() / 1000.0;
+		}
+
+	}
+
+}
