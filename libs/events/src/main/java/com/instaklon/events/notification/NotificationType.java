@@ -1,4 +1,4 @@
-package com.instaklon.notification;
+package com.instaklon.events.notification;
 
 public enum NotificationType {
 	FOLLOW,

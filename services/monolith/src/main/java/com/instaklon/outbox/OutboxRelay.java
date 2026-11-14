@@ -1,6 +1,7 @@
 package com.instaklon.outbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.instaklon.events.EventTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,8 +37,6 @@ public class OutboxRelay implements SmartLifecycle {
 
 	private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 	private static final ObjectMapper JSON = new ObjectMapper();
-	// Only our own event types are rebuilt from the table.
-	private static final String ALLOWED_TYPES = "com.instaklon.";
 
 	private final OutboxRepository outboxRepository;
 	private final KafkaTemplate<String, Object> kafkaTemplate;
@@ -195,11 +194,17 @@ public class OutboxRelay implements SmartLifecycle {
 		return text.length() <= 500 ? text : text.substring(0, 500);
 	}
 
+	// Only registered event types are rebuilt from the table; the registry also understands the class names that rows
+	// written by an older version (or by an instance still running during a rolling deploy) carry.
 	private Object rebuild(OutboxEvent event) throws Exception {
-		if (!event.getPayloadType().startsWith(ALLOWED_TYPES)) {
-			throw new IllegalStateException("refusing to rebuild an event of type " + event.getPayloadType());
+		Class<?> type;
+		try {
+			type = EventTypes.resolve(event.getPayloadType());
 		}
-		return JSON.readValue(event.getPayload(), Class.forName(event.getPayloadType()));
+		catch (IllegalArgumentException e) {
+			throw new IllegalStateException("refusing to rebuild an event of type " + event.getPayloadType(), e);
+		}
+		return JSON.readValue(event.getPayload(), type);
 	}
 
 }

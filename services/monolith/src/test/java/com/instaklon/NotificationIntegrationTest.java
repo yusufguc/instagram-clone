@@ -1,7 +1,7 @@
 package com.instaklon;
 
 import com.instaklon.engagement.dto.CommentRequest;
-import com.instaklon.notification.NotificationType;
+import com.instaklon.events.notification.NotificationType;
 import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.notification.dto.UnreadCountResponse;
 import com.instaklon.post.dto.PostResponse;
@@ -336,7 +336,7 @@ class NotificationIntegrationTest extends IntegrationTestBase {
 	void theSameEventDeliveredTwiceNotifiesOnce() {
 		AuthResponse actor = register("notif_dup_actor", "notif_dup_actor@example.com");
 		AuthResponse recipient = register("notif_dup_recipient", "notif_dup_recipient@example.com");
-		var event = new com.instaklon.notification.event.NotificationEvent(NotificationType.COMMENT, recipient.userId(),
+		var event = new com.instaklon.events.notification.NotificationEvent(NotificationType.COMMENT, recipient.userId(),
 				actor.userId(), null);
 
 		consumer.onNotificationEvent(event);
@@ -350,9 +350,9 @@ class NotificationIntegrationTest extends IntegrationTestBase {
 		AuthResponse actor = register("notif_cmt_actor", "notif_cmt_actor@example.com");
 		AuthResponse recipient = register("notif_cmt_recipient", "notif_cmt_recipient@example.com");
 
-		consumer.onNotificationEvent(new com.instaklon.notification.event.NotificationEvent(NotificationType.COMMENT,
+		consumer.onNotificationEvent(new com.instaklon.events.notification.NotificationEvent(NotificationType.COMMENT,
 				recipient.userId(), actor.userId(), null));
-		consumer.onNotificationEvent(new com.instaklon.notification.event.NotificationEvent(NotificationType.COMMENT,
+		consumer.onNotificationEvent(new com.instaklon.events.notification.NotificationEvent(NotificationType.COMMENT,
 				recipient.userId(), actor.userId(), null));
 
 		assertThat(getNotifications(recipient.accessToken())).hasSize(2);
@@ -363,7 +363,7 @@ class NotificationIntegrationTest extends IntegrationTestBase {
 		AuthResponse actor = register("notif_old_actor", "notif_old_actor@example.com");
 		AuthResponse recipient = register("notif_old_recipient", "notif_old_recipient@example.com");
 
-		consumer.onNotificationEvent(new com.instaklon.notification.event.NotificationEvent(NotificationType.FOLLOW,
+		consumer.onNotificationEvent(new com.instaklon.events.notification.NotificationEvent(NotificationType.FOLLOW,
 				recipient.userId(), actor.userId(), null, null));
 
 		assertThat(getNotifications(recipient.accessToken())).hasSize(1);

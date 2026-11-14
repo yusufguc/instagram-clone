@@ -36,7 +36,7 @@ class OutboxThroughputIntegrationTest extends IntegrationTestBase {
 		String run = UUID.randomUUID().toString().substring(0, 8);
 		List<Object[]> rows = new ArrayList<>();
 		for (int i = 0; i < EVENTS; i++) {
-			rows.add(new Object[] { TOPIC, run + "-" + String.format("%05d", i), "com.instaklon.notification.event.NotificationEvent",
+			rows.add(new Object[] { TOPIC, run + "-" + String.format("%05d", i), "notification",
 					"{\"type\":\"LIKE\",\"recipientUserId\":1,\"actorUserId\":2,\"postId\":null,\"eventId\":\"" + UUID.randomUUID() + "\"}" });
 		}
 

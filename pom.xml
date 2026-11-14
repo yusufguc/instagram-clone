@@ -16,6 +16,7 @@
 	<description>InstaKlon parent and aggregator</description>
 
 	<modules>
+		<module>libs/events</module>
 		<module>services/monolith</module>
 	</modules>
 

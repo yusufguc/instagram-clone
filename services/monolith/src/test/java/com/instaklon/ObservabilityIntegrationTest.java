@@ -119,7 +119,7 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 			Double before = metric(scrape(admin), "instaklon_outbox_unsent_events");
 			assertThat(before).as("the metric exists").isNotNull();
 			stuck = outboxRepository.save(OutboxEvent.builder().topic("notifications").eventKey("ob")
-					.payloadType("com.instaklon.notification.event.NotificationEvent").payload("{}").build());
+					.payloadType("notification").payload("{}").build());
 			sleep(1100);
 
 			String scraped = scrape(admin);

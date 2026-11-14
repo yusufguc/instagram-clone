@@ -1,0 +1,91 @@
+package com.instaklon.events;
+
+import com.instaklon.events.notification.NotificationEvent;
+import com.instaklon.events.post.PostUploadedEvent;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The single registry of event types: a stable logical name for each event class. The logical name, never a Java
+ * class name, is what is stored in the outbox ({@code payload_type}) and carried in the Kafka {@code __TypeId__}
+ * header, so services need not share packages and classes can be renamed or moved without breaking messages
+ * already stored or in flight.
+ *
+ * <ul>
+ * <li>{@value #POST_UPLOADED} -> {@link PostUploadedEvent}, on {@link Topics#POST_UPLOADED}</li>
+ * <li>{@value #NOTIFICATION} -> {@link NotificationEvent}, on {@link Topics#NOTIFICATIONS}</li>
+ * </ul>
+ *
+ * Each entry also remembers the class name the type had before the registry existed ({@code legacyClassName}).
+ * Rows and messages written by older versions carry it, and {@link #resolve(String)} still understands it.
+ * Adding an event type means adding one entry to {@link #ENTRIES}; names are forever, so never reuse one.
+ */
+public final class EventTypes {
+
+	public static final String POST_UPLOADED = "post-uploaded";
+	public static final String NOTIFICATION = "notification";
+
+	/** One registered type. {@code legacyClassName} is null for types that never travelled under a class name. */
+	public record Entry(String name, Class<?> type, String legacyClassName) {
+	}
+
+	private static final List<Entry> ENTRIES = List.of(
+			new Entry(POST_UPLOADED, PostUploadedEvent.class, "com.instaklon.post.event.PostUploadedEvent"),
+			new Entry(NOTIFICATION, NotificationEvent.class, "com.instaklon.notification.event.NotificationEvent"));
+
+	private EventTypes() {
+	}
+
+	public static List<Entry> entries() {
+		return ENTRIES;
+	}
+
+	/** Logical name of an event class; unknown classes are rejected. */
+	public static String nameOf(Class<?> type) {
+		for (Entry entry : ENTRIES) {
+			if (entry.type() == type) {
+				return entry.name();
+			}
+		}
+		throw new IllegalArgumentException("not a registered event type: " + type.getName());
+	}
+
+	/** Class for a logical name only; unknown names are rejected. */
+	public static Class<?> classOf(String name) {
+		for (Entry entry : ENTRIES) {
+			if (entry.name().equals(name)) {
+				return entry.type();
+			}
+		}
+		throw new IllegalArgumentException("unknown event type: " + name);
+	}
+
+	/** Class for a logical name or, for data written before the registry existed, a legacy class name. */
+	public static Class<?> resolve(String nameOrLegacyClassName) {
+		for (Entry entry : ENTRIES) {
+			if (entry.name().equals(nameOrLegacyClassName) || nameOrLegacyClassName.equals(entry.legacyClassName())) {
+				return entry.type();
+			}
+		}
+		throw new IllegalArgumentException("unknown event type: " + nameOrLegacyClassName);
+	}
+
+	/** Logical name -> class, for writing. */
+	public static Map<String, Class<?>> byName() {
+		Map<String, Class<?>> map = new LinkedHashMap<>();
+		ENTRIES.forEach(entry -> map.put(entry.name(), entry.type()));
+		return Collections.unmodifiableMap(map);
+	}
+
+	/** Logical names and legacy class names -> class, for reading. */
+	public static Map<String, Class<?>> byNameOrLegacy() {
+		Map<String, Class<?>> map = new LinkedHashMap<>(byName());
+		ENTRIES.stream().filter(entry -> entry.legacyClassName() != null)
+				.forEach(entry -> map.put(entry.legacyClassName(), entry.type()));
+		return Collections.unmodifiableMap(map);
+	}
+
+}

@@ -1,6 +1,8 @@
 package com.instaklon;
 
-import com.instaklon.notification.NotificationType;
+import com.instaklon.events.EventTypes;
+import com.instaklon.events.Topics;
+import com.instaklon.events.notification.NotificationType;
 import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.outbox.OutboxEvent;
 import com.instaklon.outbox.OutboxPublisher;
@@ -11,7 +13,7 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostService;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.post.event.PostUploadedEvent;
+import com.instaklon.events.post.PostUploadedEvent;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -151,7 +153,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 			postId = response.getBody().id();
 			assertThat(response.getBody().status()).isEqualTo(PostStatus.PENDING);
 
-			List<OutboxEvent> waiting = eventsFor(PostService.POST_UPLOADED_TOPIC).stream()
+			List<OutboxEvent> waiting = eventsFor(Topics.POST_UPLOADED).stream()
 					.filter(e -> e.getEventKey().equals(postId.toString())).toList();
 			assertThat(waiting).hasSize(1);
 			assertThat(waiting.get(0).getSentAt()).as("not delivered while Kafka is away").isNull();
@@ -163,7 +165,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		}
 
 		Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> assertThat(statusOf(postId)).isEqualTo(PostStatus.PUBLISHED));
-		assertThat(eventsFor(PostService.POST_UPLOADED_TOPIC).stream().filter(e -> e.getEventKey().equals(postId.toString())))
+		assertThat(eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getEventKey().equals(postId.toString())))
 				.hasSize(1).allSatisfy(e -> assertThat(e.getSentAt()).isNotNull());
 	}
 
@@ -195,12 +197,12 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
 		tx.executeWithoutResult(status -> {
-			outboxPublisher.publish("outbox-atomic", "rolled-back", new PostUploadedEvent(1L));
+			outboxPublisher.publish("outbox-atomic", "rolled-back", new PostUploadedEvent(1L, null, null));
 			status.setRollbackOnly();
 		});
 		assertThat(eventsFor("outbox-atomic")).isEmpty();
 
-		tx.executeWithoutResult(status -> outboxPublisher.publish("outbox-atomic", "committed", new PostUploadedEvent(2L)));
+		tx.executeWithoutResult(status -> outboxPublisher.publish("outbox-atomic", "committed", new PostUploadedEvent(2L, null, null)));
 		assertThat(eventsFor("outbox-atomic")).hasSize(1);
 		assertThat(eventsFor("outbox-atomic").get(0).getEventKey()).isEqualTo("committed");
 	}
@@ -209,7 +211,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	void eachEventIsDeliveredExactlyOnceEvenWithSeveralRelaysRunningAtTheSameTime() throws Exception {
 		String topic = "outbox-once";
 		for (int i = 0; i < 60; i++) {
-			outboxPublisher.publish(topic, "k" + i, new PostUploadedEvent((long) i));
+			outboxPublisher.publish(topic, "k" + i, new PostUploadedEvent((long) i, null, null));
 		}
 
 		ExecutorService pool = Executors.newFixedThreadPool(3);
@@ -266,12 +268,12 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("f").status(PostStatus.FLAGGED).mediaKey("m/f").build());
 		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("p").status(PostStatus.PUBLISHED).mediaKey("m/p").build());
 		for (Post post : List.of(rejected, flagged, published)) {
-			outboxPublisher.publish(PostService.POST_UPLOADED_TOPIC, post.getId().toString(), new PostUploadedEvent(post.getId()));
+			outboxPublisher.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(), null, null));
 		}
 
 		Set<Long> ids = new HashSet<>(List.of(rejected.getId(), flagged.getId(), published.getId()));
 		Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
-				assertThat(eventsFor(PostService.POST_UPLOADED_TOPIC).stream().filter(e -> ids.contains(Long.valueOf(e.getEventKey()))))
+				assertThat(eventsFor(Topics.POST_UPLOADED).stream().filter(e -> ids.contains(Long.valueOf(e.getEventKey()))))
 						.hasSize(3).allSatisfy(e -> assertThat(e.getSentAt()).isNotNull()));
 		// give the consumer time to act on them, then check nothing was overwritten
 		Awaitility.await().during(Duration.ofSeconds(4)).atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
@@ -287,9 +289,9 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		OutboxEvent poison = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("poison")
 				.payloadType("java.lang.String").payload("\"nobody may rebuild this\"").build());
 		OutboxEvent garbled = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("garbled")
-				.payloadType(PostUploadedEvent.class.getName()).payload("{ not json").build());
+				.payloadType(EventTypes.POST_UPLOADED).payload("{ not json").build());
 		OutboxEvent good = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("good")
-				.payloadType(PostUploadedEvent.class.getName()).payload("{\"postId\":7}").build());
+				.payloadType(EventTypes.POST_UPLOADED).payload("{\"postId\":7}").build());
 
 		Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
 				assertThat(outboxRepository.findById(good.getId()).orElseThrow().getSentAt()).isNotNull());
@@ -316,7 +318,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 			ResponseEntity<PostResponse> second = upload(author, "queued two");
 			Thread.sleep(2500); // a few relay rounds go by with Kafka unreachable
 			for (ResponseEntity<PostResponse> response : List.of(first, second)) {
-				OutboxEvent event = eventsFor(PostService.POST_UPLOADED_TOPIC).stream()
+				OutboxEvent event = eventsFor(Topics.POST_UPLOADED).stream()
 						.filter(e -> e.getEventKey().equals(response.getBody().id().toString())).findFirst().orElseThrow();
 				assertThat(event.getSentAt()).isNull();
 				assertThat(event.getFailedAt()).as("an outage is not the event's fault").isNull();
@@ -326,16 +328,16 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 			resumeKafka();
 		}
 		Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() ->
-				assertThat(eventsFor(PostService.POST_UPLOADED_TOPIC).stream().filter(e -> e.getSentAt() == null && e.getFailedAt() == null)).isEmpty());
+				assertThat(eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getSentAt() == null && e.getFailedAt() == null)).isEmpty());
 	}
 
 	@Test
 	void cleanupRemovesOnlyEventsThatWereSentLongAgo() {
 		String topic = "outbox-cleanup";
 		java.time.Instant now = java.time.Instant.now();
-		OutboxEvent old = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("old").payloadType(PostUploadedEvent.class.getName())
+		OutboxEvent old = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("old").payloadType(EventTypes.POST_UPLOADED)
 				.payload("{\"postId\":1}").sentAt(now.minus(Duration.ofDays(2))).build());
-		OutboxEvent recent = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("recent").payloadType(PostUploadedEvent.class.getName())
+		OutboxEvent recent = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("recent").payloadType(EventTypes.POST_UPLOADED)
 				.payload("{\"postId\":2}").sentAt(now.minus(Duration.ofHours(1))).build());
 		OutboxEvent failed = outboxRepository.save(OutboxEvent.builder().topic(topic).eventKey("failed").payloadType("java.lang.String")
 				.payload("\"x\"").failedAt(now.minus(Duration.ofDays(5))).failure("kept for inspection").build());
@@ -354,19 +356,20 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("fine").status(PostStatus.PUBLISHED).mediaKey("m/f").build());
 		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("no").status(PostStatus.REJECTED).mediaKey("m/n").build());
 		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("wait").status(PostStatus.FLAGGED).mediaKey("m/w").build());
-		long before = eventsFor(PostService.POST_UPLOADED_TOPIC).stream().filter(e -> e.getEventKey().equals(pending.getId().toString())).count();
+		long before = eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getEventKey().equals(pending.getId().toString())).count();
 
 		String sql = new String(new org.springframework.core.io.ClassPathResource("db/migration/V13__backfill_outbox_for_pending_posts.sql")
 				.getInputStream().readAllBytes());
 		jdbc.execute(sql);
 
-		List<OutboxEvent> events = eventsFor(PostService.POST_UPLOADED_TOPIC);
+		List<OutboxEvent> events = eventsFor(Topics.POST_UPLOADED);
 		assertThat(events.stream().filter(e -> e.getEventKey().equals(pending.getId().toString())).count()).isEqualTo(before + 1);
 		assertThat(events.stream().filter(e -> e.getEventKey().equals(published.getId().toString()))).isEmpty();
 		assertThat(events.stream().filter(e -> e.getEventKey().equals(rejected.getId().toString()))).isEmpty();
 		assertThat(events.stream().filter(e -> e.getEventKey().equals(flagged.getId().toString()))).as("awaiting an admin, not the model").isEmpty();
 		OutboxEvent queued = events.stream().filter(e -> e.getEventKey().equals(pending.getId().toString())).reduce((a, b) -> b).orElseThrow();
-		assertThat(queued.getPayloadType()).isEqualTo(PostUploadedEvent.class.getName());
+		// V13 predates the logical names; the next migration rewrites what it queued.
+		assertThat(queued.getPayloadType()).isEqualTo("com.instaklon.post.event.PostUploadedEvent");
 		assertThat(queued.getPayload()).isEqualTo("{\"postId\":" + pending.getId() + "}");
 		assertThat(queued.getFailedAt()).isNull();
 	}

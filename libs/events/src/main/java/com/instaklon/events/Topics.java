@@ -1,0 +1,15 @@
+package com.instaklon.events;
+
+/** Kafka topic names. The only place they are spelled out. */
+public final class Topics {
+
+	/** A post was uploaded and awaits moderation. Carries a {@link com.instaklon.events.post.PostUploadedEvent}. */
+	public static final String POST_UPLOADED = "post-uploaded";
+
+	/** Something a user should be told about. Carries a {@link com.instaklon.events.notification.NotificationEvent}. */
+	public static final String NOTIFICATIONS = "notifications";
+
+	private Topics() {
+	}
+
+}
