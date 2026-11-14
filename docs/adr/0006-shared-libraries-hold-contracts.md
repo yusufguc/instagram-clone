@@ -35,8 +35,9 @@ both sides had to have the same class in the same package.
 - **The one exception: `libs/outbox` (PR 3).** It is infrastructure rather
   than a contract, but it is already tested (batching, `SKIP LOCKED`,
   poison-event set-aside), and copying it into each service would mean
-  fixing the same bug in several places. Any further library holding logic
-  needs a new ADR.
+  fixing the same bug in several places. Only the code is shared: every
+  service keeps its own `outbox_events` table in its own database (see
+  `libs/outbox/README.md`). Any further library holding logic needs a new ADR.
 
 ## Alternatives considered
 - **Keep Java class names on the wire and duplicate the event classes per
