@@ -74,6 +74,34 @@ Guarantees:
 | `app.outbox.cleanup-interval` | `PT1H` | How often cleanup runs |
 | `app.outbox.stop-wait` | `PT3S` | How long shutdown waits for a round in progress |
 
+## Shared Kafka wiring and failure policy
+
+The outbox only makes sense if the services on both ends of a topic agree on the wire format and on what happens to a
+message nobody can process, so the same jar also carries that (`EventSerializationAutoConfiguration`, registered next
+to the outbox in the same `.imports` file). It lives here rather than in `libs/events`, which stays free of Spring
+and Kafka (ADR-0006), and rather than in each service, where two copies would drift ([ADR-0007](../../docs/adr/0007-extract-moderation-service.md)).
+
+- **Wire format.** The logical event type name from `EventTypes` goes in the `__TypeId__` header; old class-name
+  headers are still read; unregistered names are never instantiated.
+- **Unreadable messages.** The value deserializer is wrapped in `ErrorHandlingDeserializer`, so a message that cannot
+  be read is reported to the error handler instead of failing every poll forever.
+- **Failing messages.** A `DefaultErrorHandler` (`CommonErrorHandler` bean, backs off when the service defines its own)
+  retries a failing record with exponential back-off and then publishes it to `<topic>.DLT` (same key, original
+  headers plus `kafka_dlt-*` exception headers) and continues with the next record. Unreadable messages are not
+  retried; they go to the dead-letter topic at once. Their original bytes are sent as they are by a second producer
+  (a copy of the application's own, with a byte-array value serializer).
+- Dead-letter topics are not created by the library (it does not know the topics): each service declares
+  `<topic>.DLT` as a `NewTopic` for the topics it consumes.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `app.kafka.error-handler.max-attempts` | `4` | Deliveries of one record before it is dead-lettered (the first included) |
+| `app.kafka.error-handler.initial-interval` | `PT1S` | Wait before the first retry |
+| `app.kafka.error-handler.multiplier` | `2.0` | Growth of the wait |
+| `app.kafka.error-handler.max-interval` | `PT10S` | Upper bound of the wait |
+
+Dead-lettered messages are not replayed automatically; someone has to look at them.
+
 ## Metrics
 
 Registered when Micrometer is on the classpath:
@@ -83,7 +111,6 @@ Registered when Micrometer is on the classpath:
 
 ## What it does not do
 
-- It does not handle consumer-side errors, retries or dead-lettering: that is the consumer's job, and consumers must
-  tolerate duplicates.
+- It does not make consumers idempotent: delivery is at least once and consumers must tolerate duplicates.
 - It does not create or migrate the table, and it does not share one across services.
 - It does not guarantee ordering across instances or partitions beyond what Kafka gives per key.
