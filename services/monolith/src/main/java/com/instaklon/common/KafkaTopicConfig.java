@@ -25,4 +25,16 @@ public class KafkaTopicConfig {
 				.build();
 	}
 
+	// Where records that could not be processed end up (the error handler in libs/outbox sends them to <topic>.DLT).
+	// Declared for the topics this service consumes so they exist before the first failure.
+	@Bean
+	public NewTopic postUploadedDeadLetterTopic() {
+		return TopicBuilder.name(Topics.POST_UPLOADED + ".DLT").partitions(1).replicas(1).build();
+	}
+
+	@Bean
+	public NewTopic notificationsDeadLetterTopic() {
+		return TopicBuilder.name(Topics.NOTIFICATIONS + ".DLT").partitions(1).replicas(1).build();
+	}
+
 }

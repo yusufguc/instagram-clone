@@ -1,1 +1,2 @@
 com.instaklon.outbox.OutboxAutoConfiguration
+com.instaklon.outbox.kafka.EventSerializationAutoConfiguration
