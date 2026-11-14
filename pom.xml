@@ -19,6 +19,7 @@
 		<module>libs/events</module>
 		<module>libs/outbox</module>
 		<module>services/monolith</module>
+		<module>services/moderation-service</module>
 	</modules>
 
 	<properties>

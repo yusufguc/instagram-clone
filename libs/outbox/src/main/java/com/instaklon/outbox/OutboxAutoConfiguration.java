@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCustomizer;
 import org.springframework.context.annotation.Bean;
-import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.config.ConstructorArgumentValues;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportBeanDefinitionRegistrar;
@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Wires the outbox into any Spring Boot application that has this jar, whatever its base package.
@@ -35,8 +36,11 @@ import java.time.Instant;
  *
  * Every bean backs off when the application defines its own.
  */
-@AutoConfiguration(afterName = {
-		"org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration",
+// Before the JPA auto-configurations: they read the auto-configuration packages when they register repositories, so
+// the package registered below must be there by then (an application whose own package does not cover this one,
+// such as moderation-service, would otherwise not find OutboxRepository).
+@AutoConfiguration(afterName = "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration", beforeName = {
+		"org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration",
 		"org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration"
 })
 @Import(OutboxAutoConfiguration.OutboxPackageRegistrar.class)
@@ -73,12 +77,25 @@ public class OutboxAutoConfiguration {
 		@Override
 		public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
 			String ours = OutboxEvent.class.getPackageName();
-			if (registry instanceof BeanFactory beanFactory && AutoConfigurationPackages.has(beanFactory)
-					&& AutoConfigurationPackages.get(beanFactory).stream()
-							.anyMatch(existing -> ours.equals(existing) || ours.startsWith(existing + "."))) {
+			if (registeredPackages(registry).stream().anyMatch(existing -> ours.equals(existing) || ours.startsWith(existing + "."))) {
 				return;
 			}
 			AutoConfigurationPackages.register(registry, ours);
+		}
+
+		/**
+		 * The packages registered so far, read from the bean definition. They must not be read with
+		 * {@code AutoConfigurationPackages.get(beanFactory)}: that creates the {@code BasePackages} singleton, a
+		 * snapshot, and a package registered afterwards would never reach the repository scan.
+		 */
+		private static List<String> registeredPackages(BeanDefinitionRegistry registry) {
+			String bean = AutoConfigurationPackages.class.getName();
+			if (!registry.containsBeanDefinition(bean)) {
+				return List.of();
+			}
+			ConstructorArgumentValues.ValueHolder holder = registry.getBeanDefinition(bean).getConstructorArgumentValues()
+					.getIndexedArgumentValue(0, String[].class);
+			return holder != null && holder.getValue() instanceof String[] packages ? List.of(packages) : List.of();
 		}
 
 	}
