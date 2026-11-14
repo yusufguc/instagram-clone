@@ -73,7 +73,6 @@ services:
       - kafka
       - redis
       - garage
-      - nsfw-model
     ports:
       - "8080:8080"
     environment:
@@ -84,6 +83,29 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
+
+  # Scores uploaded photos (ADR-0007). Needs the 'moderation' database (scripts/setup.sh creates it) and the read-only
+  # Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Without it, uploaded posts
+  # stay PENDING. Start with scripts/setup.sh --with-app.
+  moderation-service:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: services/moderation-service/Dockerfile
+    container_name: instaklon-moderation-service
+    restart: "no"
+    depends_on:
+      - postgres
+      - kafka
+      - garage
+      - nsfw-model
+    ports:
+      - "8081:8081"
+    environment:
+      MODERATION_DB_HOST: postgres
+      MODERATION_DB_PORT: 5432
+      INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
 
 volumes:
