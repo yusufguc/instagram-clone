@@ -83,6 +83,8 @@ decision moves them to `PUBLISHED` or `REJECTED`.
 - [ADR-0003: Async moderation pipeline via Kafka](docs/adr/0003-async-moderation-via-kafka.md)
 - [ADR-0004: Self-hosted open-source NSFW model](docs/adr/0004-self-hosted-nsfw-model.md)
 - [ADR-0005: Garage instead of MinIO for object storage](docs/adr/0005-garage-instead-of-minio.md)
+- [ADR-0006: Shared libraries hold contracts, with one infrastructure exception](docs/adr/0006-shared-libraries-hold-contracts.md)
+- [ADR-0007: Extract automatic moderation into moderation-service](docs/adr/0007-extract-moderation-service.md)
 
 ## Tech Stack
 
@@ -118,9 +120,18 @@ collide with the application's Flyway-managed schema in the main
 ### Backend
 
 ```
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/monolith -am spring-boot:run   # start the API on :8080
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/monolith -am spring-boot:run             # start the API on :8080
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081 (second terminal)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
+
+**The monolith no longer moderates on its own.** An uploaded post stays `PENDING` until moderation-service is running:
+it reads `post-uploaded` from Kafka, scores the photo with the NSFW model and answers with `post-moderated`, which the
+monolith applies (see [ADR-0007](docs/adr/0007-extract-moderation-service.md)). Start both services for the upload ->
+`PUBLISHED` flow; if moderation-service is down, posts simply wait (and are asked about again by the sweeper) and get
+their verdict once it is back. moderation-service has its own database `moderation` on the same Postgres server
+(`scripts/setup.sh` creates it) and a read-only Garage key (`scripts/setup-garage.sh`). Its health is at
+`http://localhost:8081/actuator/health`. Messages neither service could process end up in `<topic>.DLT`.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
 (OpenAPI JSON at `/v3/api-docs`). All endpoints except `/api/auth/**` and
@@ -215,8 +226,8 @@ or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 The API never waits on Kafka. An event (a post was uploaded, a notification) is written to the `outbox_events` table in
 the same database transaction as the change that causes it, and a relay sends the waiting rows to Kafka (every 500 ms,
 oldest first; `app.outbox.*`). A Kafka outage therefore costs nothing at request time, and what was waiting goes out when
-Kafka is back. Delivery is at least once, so consumers must tolerate seeing an event twice (the moderation consumer
-ignores a post that is no longer PENDING). An event that can never be sent (unknown type, unreadable payload) is set
+Kafka is back. Delivery is at least once, so consumers must tolerate seeing an event twice (the monolith applies a
+verdict only to a post that is still PENDING; moderation-service answers a repeated question from its stored result). An event that can never be sent (unknown type, unreadable payload) is set
 aside in the table (`failed_at`, `failure`) instead of blocking the ones behind it; sent rows are deleted after a day.
 Several instances of the API can run: they take different rows (`FOR UPDATE SKIP LOCKED`). The relay runs on its own
 daemon thread and stops with the application; stopping waits a few seconds for a round under way and then lets go of
@@ -251,6 +262,7 @@ change applies at once):
 | Garage (S3 API)       | 3900 | running |
 | Garage (admin API)    | 3903 | running |
 | Redis                 | 6380 | running |
-| NSFW model (FastAPI)  | 8001 | running (called by the moderation worker) |
+| NSFW model (FastAPI)  | 8001 | running (called by moderation-service) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | Spring Boot API       | 8080 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
+| moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (actuator only, no business API) |
