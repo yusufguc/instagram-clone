@@ -55,6 +55,15 @@
 			</plugins>
 		</pluginManagement>
 		<plugins>
+			<!-- Skipped everywhere (the parent and libs/* are not runnable apps); services/monolith turns it back on.
+			     This lets `./mvnw -pl services/monolith -am spring-boot:run` run from a clean checkout. -->
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<skip>true</skip>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
