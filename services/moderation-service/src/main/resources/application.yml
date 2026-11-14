@@ -1,0 +1,76 @@
+spring:
+  application:
+    name: moderation-service
+
+  datasource:
+    # Same Postgres server as the monolith, a database of its own (and its own Flyway history).
+    url: jdbc:postgresql://${MODERATION_DB_HOST:localhost}:${MODERATION_DB_PORT:5433}/${MODERATION_DB_NAME:moderation}
+    username: ${MODERATION_DB_USER:instaklon}
+    password: ${MODERATION_DB_PASSWORD:instaklon}
+    hikari:
+      maximum-pool-size: ${MODERATION_DB_POOL_SIZE:10}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        # Fail fast: only the outbox relay talks to Kafka, and it must not hang a minute on an outage.
+        max.block.ms: 3000
+        request.timeout.ms: 4000
+        delivery.timeout.ms: 8000
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: moderation-service
+      # A group that has no committed offset (the first start of this service) reads post-uploaded from the beginning,
+      # so nothing uploaded before it existed is lost. Posts the monolith has already decided are scored once more
+      # and then ignored there (ADR-0007).
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+
+server:
+  port: ${MODERATION_SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: moderation-service
+
+# The photo is downloaded from the monolith's bucket with a READ-ONLY key (accepted debt until media-service, ADR-0007).
+media:
+  endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}
+  bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
+  access-key: ${MODERATION_MEDIA_ACCESS_KEY:GK2f1b0a7c9d3e5a6b8c4d7e1f}
+  secret-key: ${MODERATION_MEDIA_SECRET_KEY:5d7a2c91e4b83f60a1c9d2e7b4f8036a5c1e9d7b3a2f4c6e8d0b1a3c5e7f9d2b}
+
+moderation:
+  nsfw:
+    url: ${INSTAKLON_NSFW_MODEL_URL:http://localhost:8001}
+    # unsafe_score >= flagged -> FLAGGED (admin review), >= rejected -> REJECTED.
+    # Starting values, not tuned against real data.
+    flagged-threshold: ${INSTAKLON_NSFW_FLAGGED_THRESHOLD:0.4}
+    rejected-threshold: ${INSTAKLON_NSFW_REJECTED_THRESHOLD:0.7}
+
+app:
+  outbox:
+    poll-interval-ms: 500
+    batch-size: 100
+    send-timeout: PT10S
+    keep-sent: P1D
