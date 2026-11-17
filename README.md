@@ -85,6 +85,7 @@ decision moves them to `PUBLISHED` or `REJECTED`.
 - [ADR-0005: Garage instead of MinIO for object storage](docs/adr/0005-garage-instead-of-minio.md)
 - [ADR-0006: Shared libraries hold contracts, with one infrastructure exception](docs/adr/0006-shared-libraries-hold-contracts.md)
 - [ADR-0007: Extract automatic moderation into moderation-service](docs/adr/0007-extract-moderation-service.md)
+- [ADR-0008: Distributed tracing with OpenTelemetry and Jaeger](docs/adr/0008-distributed-tracing.md)
 
 ## Tech Stack
 
@@ -103,7 +104,7 @@ local tracking only).
 ### Infrastructure
 
 ```
-./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6380) + Garage (3900) + NSFW model (8001), bucket/key bootstrapped
+./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6380) + Garage (3900) + NSFW model (8001) + Jaeger (16686), bucket/key bootstrapped
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
@@ -233,6 +234,23 @@ Several instances of the API can run: they take different rows (`FOR UPDATE SKIP
 daemon thread and stops with the application; stopping waits a few seconds for a round under way and then lets go of
 it (a blocked read on a vanished database cannot be interrupted), so an unreachable database never holds shutdown up.
 
+### Tracing (Jaeger)
+
+Both services export traces to Jaeger, which `./scripts/setup.sh` starts. One upload is one trace: the HTTP request,
+the outbox send, moderation-service's processing, its reply and the monolith applying it (see
+[ADR-0008](docs/adr/0008-distributed-tracing.md)).
+
+1. Start the infrastructure and both services, upload a photo (or `./scripts/seed-demo.sh`).
+2. Open http://localhost:16686, pick service `instaklon`, operation `http post /api/posts`, **Find Traces**. The trace
+   with spans from both `instaklon` and `moderation-service` is that upload; its spans are `post-uploaded send`,
+   `post-uploaded process`, `post-moderated send` and `post-moderated process`.
+3. Scripted: `curl -s -G localhost:16686/api/v3/traces --data-urlencode query.service_name=moderation-service
+   --data-urlencode query.start_time_min=<RFC 3339> --data-urlencode query.start_time_max=<RFC 3339>`.
+
+Settings: `INSTAKLON_TRACING_SAMPLING` (default `1.0`; `0` turns tracing off in effect) and
+`INSTAKLON_OTLP_TRACES_ENDPOINT` (default `http://localhost:4318/v1/traces`). Jaeger keeps traces in memory only. The
+benchmark ([`bench/`](bench/README.md)) runs with sampling 0.
+
 ### Admin and the review queue
 
 Posts the NSFW check cannot decide on (score between the FLAGGED and REJECTED thresholds) wait in a review queue.
@@ -263,6 +281,8 @@ change applies at once):
 | Garage (admin API)    | 3903 | running |
 | Redis                 | 6380 | running |
 | NSFW model (FastAPI)  | 8001 | running (called by moderation-service) |
+| Jaeger UI             | 16686 | running (`setup.sh`) |
+| Jaeger OTLP/HTTP      | 4318 | running (spans from both services) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | Spring Boot API       | 8080 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (actuator only, no business API) |
