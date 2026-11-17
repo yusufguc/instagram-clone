@@ -1,6 +1,11 @@
 package com.instaklon;
 
 import com.instaklon.events.Topics;
+import com.instaklon.moderation.PendingPostSweeper;
+import com.instaklon.outbox.OutboxEvent;
+import com.instaklon.outbox.OutboxRepository;
+import com.instaklon.post.Post;
+import com.instaklon.post.PostRepository;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
@@ -10,6 +15,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -26,10 +32,13 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.Properties;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * One upload is one trace: the request's trace goes through the outbox (the relay sends later, on another thread)
@@ -40,12 +49,21 @@ class TracingIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	TestRestTemplate restTemplate;
 
-	@Test
-	void theTraceIdOfAnUploadRequestIsTheTraceIdOfItsPostUploadedMessage() throws Exception {
-		AuthResponse author = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("trace_author", "trace_author@example.com", "password123"), AuthResponse.class).getBody();
-		String traceId = "0af7651916cd43dd8448eb211c80319c";
+	@Autowired
+	PostRepository postRepository;
 
+	@Autowired
+	OutboxRepository outboxRepository;
+
+	@Autowired
+	PendingPostSweeper sweeper;
+
+	@Value("${app.moderation.stale-after}")
+	Duration staleAfter;
+
+	private String uploadWithTrace(String username, String traceId) throws Exception {
+		AuthResponse author = restTemplate.postForEntity("/api/auth/register",
+				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
 		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
@@ -63,13 +81,43 @@ class TracingIntegrationTest extends IntegrationTestBase {
 		ResponseEntity<PostResponse> created = restTemplate.exchange("/api/posts", HttpMethod.POST,
 				new HttpEntity<>(body, headers), PostResponse.class);
 		assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		String postId = created.getBody().id().toString();
+		return created.getBody().id().toString();
+	}
+
+	@Test
+	void theTraceIdOfAnUploadRequestIsTheTraceIdOfItsPostUploadedMessage() throws Exception {
+		String traceId = "0af7651916cd43dd8448eb211c80319c";
+		String postId = uploadWithTrace("trace_author", traceId);
 
 		ConsumerRecord<String, String> message = awaitPostUploaded(postId);
 
 		var header = message.headers().lastHeader("traceparent");
 		assertThat(header).as("traceparent header on post-uploaded").isNotNull();
 		assertThat(new String(header.value(), StandardCharsets.UTF_8).split("-")[1]).isEqualTo(traceId);
+	}
+
+	@Test
+	void aQuestionTheSweeperAsksAgainStartsANewTraceInsteadOfJoiningTheOldRequest() throws Exception {
+		String traceId = "1bf7651916cd43dd8448eb211c80319d";
+		String postId = uploadWithTrace("trace_sweep", traceId);
+		awaitPostUploaded(postId);
+		await().atMost(Duration.ofSeconds(15)).until(() -> questions(postId).stream().allMatch(e -> e.getSentAt() != null));
+		Post post = postRepository.findById(Long.valueOf(postId)).orElseThrow();
+		post.setModerationRequestedAt(Instant.now().minus(staleAfter.plusMinutes(1)));
+		postRepository.save(post);
+
+		sweeper.sweep();
+
+		List<OutboxEvent> asked = questions(postId);
+		assertThat(asked).hasSize(2);
+		assertThat(asked.get(0).getTraceParent()).as("the first question carries the request's trace").contains(traceId);
+		assertThat(asked.get(1).getTraceParent()).as("the repeat is not linked to it").isNull();
+	}
+
+	private List<OutboxEvent> questions(String postId) {
+		return outboxRepository.findAll().stream()
+				.filter(e -> e.getTopic().equals(Topics.POST_UPLOADED) && e.getEventKey().equals(postId))
+				.sorted(Comparator.comparing(OutboxEvent::getId)).toList();
 	}
 
 	private ConsumerRecord<String, String> awaitPostUploaded(String postId) {
