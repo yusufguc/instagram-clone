@@ -18,3 +18,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0006](0006-shared-libraries-hold-contracts.md) | Shared libraries hold contracts, with one infrastructure exception |
 | [0007](0007-extract-moderation-service.md) | Extract automatic moderation into moderation-service |
 | [0008](0008-distributed-tracing.md) | Distributed tracing with OpenTelemetry and Jaeger |
+| [0009](0009-api-gateway.md) | API gateway in front of the monolith |
