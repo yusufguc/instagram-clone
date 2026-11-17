@@ -38,6 +38,13 @@
 			<artifactId>spring-boot-micrometer-metrics</artifactId>
 			<optional>true</optional>
 		</dependency>
+		<!-- Trace context is stored and restored only when Micrometer Tracing is on the classpath; without it the outbox
+		     works as before (ADR-0008). -->
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing</artifactId>
+			<optional>true</optional>
+		</dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
@@ -57,6 +64,16 @@
 		<dependency>
 			<groupId>org.assertj</groupId>
 			<artifactId>assertj-core</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-otel</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-sdk</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

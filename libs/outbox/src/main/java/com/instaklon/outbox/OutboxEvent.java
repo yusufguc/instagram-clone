@@ -43,6 +43,10 @@ public class OutboxEvent {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
+	// W3C traceparent of the trace that was active when the row was written; null when there was none.
+	@Column(name = "trace_parent", length = 55)
+	private String traceParent;
+
 	@Column(name = "sent_at")
 	private Instant sentAt;
 

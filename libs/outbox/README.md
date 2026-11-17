@@ -50,7 +50,8 @@ Guarantees:
        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
        sent_at TIMESTAMPTZ,
        failed_at TIMESTAMPTZ,
-       failure VARCHAR(500)
+       failure VARCHAR(500),
+       trace_parent VARCHAR(55)
    );
    CREATE INDEX idx_outbox_unsent ON outbox_events (id) WHERE sent_at IS NULL AND failed_at IS NULL;
    CREATE INDEX idx_outbox_sent_at ON outbox_events (sent_at) WHERE sent_at IS NOT NULL;
@@ -101,6 +102,23 @@ and Kafka (ADR-0006), and rather than in each service, where two copies would dr
 | `app.kafka.error-handler.max-interval` | `PT10S` | Upper bound of the wait |
 
 Dead-lettered messages are not replayed automatically; someone has to look at them.
+
+## Tracing
+
+A relay sends a row later and from its own thread, so the trace of the request that wrote the row would be lost at the
+outbox. To keep one trace across it, `OutboxPublisher` stores the current trace context in `trace_parent` (a W3C
+`traceparent` string, nullable) and `OutboxRelay` makes the Kafka send a child of that stored context; the Kafka
+observation then puts the same trace id in the record's `traceparent` header. See
+[ADR-0008](../../docs/adr/0008-distributed-tracing.md).
+
+- It is active only when `io.micrometer:micrometer-tracing` is on the classpath and a `Tracer` bean exists (Spring Boot
+  provides one with `spring-boot-starter-opentelemetry`); the dependency is optional here. Without it nothing is
+  stored and the outbox behaves as before.
+- Rows with no stored context (written outside a trace, older rows, the monolith's sweeper) start a new trace when sent.
+- A stored value that cannot be read is ignored; it never blocks a send.
+- The library does not create the column: add `trace_parent VARCHAR(55)` in your own migration (the entity maps it, and
+  `ddl-auto: validate` fails without it). Define an `OutboxTracing` bean to replace the Micrometer-based one.
+- For the Kafka record to carry the header, the service enables `spring.kafka.template.observation-enabled`.
 
 ## Metrics
 

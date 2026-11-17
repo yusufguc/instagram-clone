@@ -15,8 +15,15 @@ public class OutboxPublisher {
 
 	private final OutboxRepository outboxRepository;
 
+	private final OutboxTracing tracing;
+
 	public OutboxPublisher(OutboxRepository outboxRepository) {
+		this(outboxRepository, OutboxTracing.NONE);
+	}
+
+	public OutboxPublisher(OutboxRepository outboxRepository, OutboxTracing tracing) {
 		this.outboxRepository = outboxRepository;
+		this.tracing = tracing;
 	}
 
 	/** Stores the event under its logical type name; an unregistered class is an {@link IllegalArgumentException}. */
@@ -28,6 +35,7 @@ public class OutboxPublisher {
 					.eventKey(key)
 					.payloadType(type)
 					.payload(JSON.writeValueAsString(event))
+					.traceParent(tracing.capture())
 					.build());
 		}
 		catch (JsonProcessingException e) {
