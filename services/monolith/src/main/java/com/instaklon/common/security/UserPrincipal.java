@@ -14,7 +14,7 @@ public class UserPrincipal implements UserDetails {
 	private final Long id;
 	private final String email;
 	private final Role role;
-	// Only present when the principal comes from the database (signing in); a token-authenticated request has none.
+	// Only present when the principal comes from the database (signing in); one built from a token has none.
 	private final String passwordHash;
 
 	public UserPrincipal(User user) {
@@ -24,15 +24,19 @@ public class UserPrincipal implements UserDetails {
 		this.passwordHash = user.getPasswordHash();
 	}
 
-	public UserPrincipal(AuthUser user) {
-		this.id = user.getId();
-		this.email = user.getEmail();
-		this.role = user.getRole();
+	public UserPrincipal(Long id, String email, Role role) {
+		this.id = id;
+		this.email = email;
+		this.role = role;
 		this.passwordHash = null;
 	}
 
 	public Long getUserId() {
 		return id;
+	}
+
+	public Role getRole() {
+		return role;
 	}
 
 	@Override

@@ -58,14 +58,14 @@ class AdminModerationIntegrationTest extends IntegrationTestBase {
 				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
 	}
 
-	// Promoted before its first authenticated request: the user lookup is cached for a minute,
-	// so a role change after that would not be seen at once.
+	// The role is a claim of the access token, so the token of an admin is one issued after the promotion.
 	private AuthResponse registerAdmin(String username) {
 		AuthResponse admin = register(username);
 		var user = userRepository.findById(admin.userId()).orElseThrow();
 		user.setRole(Role.ADMIN);
 		userRepository.save(user);
-		return admin;
+		return restTemplate.postForEntity("/api/auth/login",
+				new com.instaklon.user.dto.LoginRequest(username + "@example.com", "password123"), AuthResponse.class).getBody();
 	}
 
 	private <B> HttpEntity<B> as(AuthResponse who, B body) {
