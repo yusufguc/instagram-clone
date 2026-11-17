@@ -20,8 +20,8 @@ scrape_configs:
     static_configs:
       - targets: ["moderation-service:8081"]
 
-  # Like moderation-service, the gateway has no Spring Security, so its actuator endpoint is open on the bench network.
+  # Like moderation-service, the gateway has no Spring Security, so its actuator endpoint is open on the bench network. It is on a management port (8090) that the gateway does not route.
   - job_name: api-gateway
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["api-gateway:8080"]
+      - targets: ["api-gateway:8090"]

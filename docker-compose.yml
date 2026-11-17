@@ -107,8 +107,11 @@ services:
     restart: "no"
     depends_on:
       - app
+    # Actuator (health, metrics, prometheus) is on :8090, which is not routed; published on loopback only for readiness
+    # checks. Prometheus reaches it inside the compose network.
     ports:
       - "8080:8080"
+      - "127.0.0.1:8090:8090"
     environment:
       GATEWAY_MONOLITH_URI: http://app:8082
 

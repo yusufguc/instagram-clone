@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * behaviour: which paths are forwarded and unchanged, who answers preflights, and what the upstream is told about the
  * caller.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
 @AutoConfigureWebTestClient
 class GatewayRoutingTest {
 
@@ -72,6 +73,9 @@ class GatewayRoutingTest {
 	@Autowired
 	WebTestClient client;
 
+	@LocalManagementPort
+	int managementPort;
+
 	@BeforeEach
 	void forgetRequests() {
 		SEEN.clear();
@@ -102,10 +106,20 @@ class GatewayRoutingTest {
 	}
 
 	@Test
-	void actuatorIsTheGatewaysOwnAndIsNotForwarded() {
-		client.get().uri("/actuator/health").exchange().expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("UP");
+	void actuatorIsNotOnThePublicPortAndIsNotForwarded() {
+		for (String path : List.of("/actuator/health", "/actuator/metrics", "/actuator/prometheus")) {
+			client.get().uri(path).exchange().expectStatus().isNotFound();
+		}
 
 		assertThat(SEEN).isEmpty();
+	}
+
+	@Test
+	void actuatorLivesOnTheManagementPort() {
+		WebTestClient management = WebTestClient.bindToServer().baseUrl("http://localhost:" + managementPort).build();
+
+		management.get().uri("/actuator/health/readiness").exchange().expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("UP");
+		management.get().uri("/actuator/prometheus").exchange().expectStatus().isOk();
 	}
 
 	@Test
