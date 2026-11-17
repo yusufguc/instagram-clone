@@ -28,6 +28,11 @@ spring:
         delivery.timeout.ms: 8000
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    template:
+      # Trace context travels in the Kafka headers (traceparent), so a trace continues across services.
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     consumer:
       group-id: moderation-service
       # A group that has no committed offset (the first start of this service) reads post-uploaded from the beginning,
@@ -49,6 +54,25 @@ management:
     health:
       probes:
         enabled: true
+  tracing:
+    sampling:
+      # 100% for development; the benchmark sets INSTAKLON_TRACING_SAMPLING=0 so its numbers stay comparable with
+      # runs before tracing existed (ADR-0008).
+      probability: ${INSTAKLON_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${INSTAKLON_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  # The starter also brings OTLP metrics and log exporters; metrics go to Prometheus and Jaeger takes traces only.
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
   metrics:
     tags:
       application: moderation-service

@@ -14,7 +14,9 @@ import org.testcontainers.utility.DockerImageName;
  */
 // A short back-off and three attempts, so a failing message reaches the dead-letter topic in a moment, not in seconds.
 @SpringBootTest(properties = { "app.kafka.error-handler.max-attempts=3", "app.kafka.error-handler.initial-interval=PT0.1S",
-		"app.kafka.error-handler.max-interval=PT0.5S" })
+		"app.kafka.error-handler.max-interval=PT0.5S",
+		// Spans are created and propagated as in production, but nothing is sent to a collector.
+		"management.tracing.export.otlp.enabled=false" })
 @ActiveProfiles("test")
 @Import(TestBeans.class)
 abstract class ServiceTestBase {
