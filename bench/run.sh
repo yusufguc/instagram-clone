@@ -2,18 +2,19 @@
 # Runs the fixed load test against the current commit, N times, and writes the results to
 # bench/results/<version>/<UTC yyyymmdd-HHMM>-<sha7>/. See bench/README.md.
 #
-#   bench/run.sh <version> [--runs N] [--stress] [--smoke] [--allow-dirty] [--keep]
+#   bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--allow-dirty] [--keep]" >&2
+  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep]" >&2
   exit 2
 }
 
 VERSION=""
 RUNS=3
 MODE=full
+TRACED=false
 ALLOW_DIRTY=false
 KEEP=false
 while [[ $# -gt 0 ]]; do
@@ -21,6 +22,7 @@ while [[ $# -gt 0 ]]; do
     --runs) RUNS="${2:?--runs needs a number}"; shift 2 ;;
     --stress) MODE=stress; shift ;;
     --smoke) MODE=smoke; shift ;;
+    --traced) TRACED=true; shift ;;
     --allow-dirty) ALLOW_DIRTY=true; shift ;;
     --keep) KEEP=true; shift ;;
     -*) usage ;;
@@ -34,13 +36,26 @@ done
 BENCH_DB="instaklon_bench"
 BENCH_REDIS_DB=1
 BENCH_BUCKET="instaklon-bench"
+MOD_BENCH_DB="moderation_bench"
 # The app's local dev Garage key, read from .env.example so the value lives in one place; the bench bucket is
 # granted to it.
 KEY_ID="$(sed -n 's/^INSTAKLON_MEDIA_ACCESS_KEY=//p' .env.example)"
 SECRET_KEY="$(sed -n 's/^INSTAKLON_MEDIA_SECRET_KEY=//p' .env.example)"
 [[ -n "$KEY_ID" && -n "$SECRET_KEY" ]] || { echo "Garage dev key not found in .env.example" >&2; exit 1; }
+# moderation-service's read-only key (it may only download the photos; same values as scripts/setup-garage.sh).
+RO_KEY_ID="$(sed -n 's/^MODERATION_MEDIA_ACCESS_KEY=//p' .env.example)"
+RO_SECRET_KEY="$(sed -n 's/^MODERATION_MEDIA_SECRET_KEY=//p' .env.example)"
+[[ -n "$RO_KEY_ID" && -n "$RO_SECRET_KEY" ]] || { echo "moderation-service key not found in .env.example" >&2; exit 1; }
 
+# Measured runs are untraced (sampling 0, no Jaeger) so they stay comparable with versions before tracing existed.
+# --traced samples everything and starts Jaeger, to report what tracing costs; the compose overlay reads the variable.
 DC=(docker compose -f docker-compose.yml -f bench/compose.bench.yml --profile app --profile bench)
+if [[ "$TRACED" == true ]]; then
+  export BENCH_TRACING_SAMPLING=1.0
+  DC+=(--profile tracing)
+else
+  export BENCH_TRACING_SAMPLING=0
+fi
 PROM_URL="http://localhost:9090"
 
 # --- preconditions -----------------------------------------------------------------------------------------------
@@ -64,7 +79,7 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
 fi
 
 # The harness owns the app container; stop a leftover one first so it is not mistaken for something else on :8080.
-"${DC[@]}" stop app >/dev/null 2>&1 || true
+"${DC[@]}" stop app moderation-service >/dev/null 2>&1 || true
 if lsof -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Something else is listening on :8080 (the dev app started with mvnw?). Stop it first." >&2
   exit 1
@@ -83,14 +98,18 @@ fi
 SHA="$(git rev-parse HEAD)"
 SHA7="${SHA:0:7}"
 
-OUT="bench/results/${VERSION}/$(date -u +%Y%m%d-%H%M)-${SHA7}"
+SUFFIX=""
+[[ "$MODE" == stress ]] && SUFFIX="-stress"
+[[ "$MODE" == smoke ]] && SUFFIX="-smoke"
+[[ "$TRACED" == true ]] && SUFFIX="${SUFFIX}-traced"
+OUT="bench/results/${VERSION}/$(date -u +%Y%m%d-%H%M)-${SHA7}${SUFFIX}"
 mkdir -p "$OUT"
-echo "Results: $OUT (mode=$MODE, runs=$RUNS, sha=$SHA7, dirty=$DIRTY)"
+echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$DIRTY)"
 
 # --- infrastructure ----------------------------------------------------------------------------------------------
 
 echo "Building the app image from the working tree..."
-"${DC[@]}" build app
+"${DC[@]}" build app moderation-service
 
 # Holds the generated Prometheus token (git-ignored); the directory must exist before the container is created.
 mkdir -p bench/prometheus/secrets
@@ -98,6 +117,7 @@ mkdir -p bench/prometheus/secrets
 echo "Starting infrastructure..."
 "${DC[@]}" up -d postgres kafka redis garage nsfw-model
 "${DC[@]}" up -d --no-deps prometheus grafana
+[[ "$TRACED" != true ]] || "${DC[@]}" up -d --no-deps jaeger
 
 until "${DC[@]}" exec -T postgres pg_isready -U instaklon -d postgres >/dev/null 2>&1; do sleep 1; done
 
@@ -114,8 +134,13 @@ fi
 if ! "${DC[@]}" exec -T garage /garage bucket list 2>/dev/null | grep -q "$BENCH_BUCKET"; then
   "${DC[@]}" exec -T garage /garage bucket create "$BENCH_BUCKET"
 fi
-# Granting again is harmless, so it is not guarded.
+if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$RO_KEY_ID"; then
+  "${DC[@]}" exec -T garage /garage key import "$RO_KEY_ID" "$RO_SECRET_KEY" -n moderation-service --yes
+fi
+# Granting again is harmless, so it is not guarded. The moderation-service key stays read-only.
 "${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$KEY_ID" >/dev/null
+"${DC[@]}" exec -T garage /garage bucket deny --write --owner "$BENCH_BUCKET" --key "$RO_KEY_ID" >/dev/null
+"${DC[@]}" exec -T garage /garage bucket allow --read "$BENCH_BUCKET" --key "$RO_KEY_ID" >/dev/null
 
 # --- meta.json ---------------------------------------------------------------------------------------------------
 
@@ -125,7 +150,7 @@ META_K6="$K6_VERSION" META_DOCKER="$(docker --version)" \
 META_HOST_MODEL="$(sysctl -n hw.model)" META_HOST_CPU="$(sysctl -n machdep.cpu.brand_string)" \
 META_HOST_NCPU="$(sysctl -n hw.ncpu)" META_HOST_MEM="$(sysctl -n hw.memsize)" \
 META_VM_NCPU="$(docker info --format '{{.NCPU}}')" META_VM_MEM="$(docker info --format '{{.MemTotal}}')" \
-META_POWER="$POWER_SOURCE" META_LOW_POWER="${LOW_POWER_MODE:-unknown}" \
+META_TRACED="$TRACED" META_POWER="$POWER_SOURCE" META_LOW_POWER="${LOW_POWER_MODE:-unknown}" \
 python3 - <<'EOF'
 import json, os, subprocess, datetime
 e = os.environ
@@ -137,7 +162,7 @@ for name in sorted(names):
     budget[name] = {"cpus": cfg["NanoCpus"] / 1e9, "memory_mib": cfg["Memory"] // (1024 * 1024)}
 meta = {
     "version": e["META_VERSION"], "git_sha": e["META_SHA"], "dirty": e["META_DIRTY"] == "true",
-    "mode": e["META_MODE"], "runs": int(e["META_RUNS"]),
+    "mode": e["META_MODE"], "traced": e["META_TRACED"] == "true", "runs": int(e["META_RUNS"]),
     "date_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "k6": e["META_K6"], "docker": e["META_DOCKER"],
     "host": {"model": e["META_HOST_MODEL"], "cpu": e["META_HOST_CPU"], "ncpu": int(e["META_HOST_NCPU"]),
@@ -159,31 +184,61 @@ cleanup() {
 }
 trap cleanup EXIT
 
-reset_state() {
-  echo "Resetting state: database $BENCH_DB, Redis db $BENCH_REDIS_DB..."
-  "${DC[@]}" stop app >/dev/null
-  # FORCE ends any connection still open (a leftover app); the database name is the constant above, never a variable
-  # from outside.
-  "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 \
-    -c "DROP DATABASE IF EXISTS ${BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${BENCH_DB}" >/dev/null
-  "${DC[@]}" exec -T redis redis-cli -n "$BENCH_REDIS_DB" FLUSHDB >/dev/null
+KAFKA_BIN="/opt/kafka/bin"
+# Topics and consumer groups of the application. Kafka keeps them across runs, so a message a service had not read
+# when the previous run ended (or a group's old offset) would otherwise leak into the next run: the moderation-service
+# would score photos of a database that no longer exists. Deleting both makes every run start from an empty log; the
+# services declare the topics again when they start.
+reset_kafka() {
+  local topics=(post-uploaded post-moderated notifications post-uploaded.DLT post-moderated.DLT notifications.DLT)
+  for g in instaklon-moderation moderation-service; do
+    "${DC[@]}" exec -T kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --delete --group "$g" >/dev/null 2>&1 || true
+  done
+  for t in "${topics[@]}"; do
+    "${DC[@]}" exec -T kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --delete --topic "$t" >/dev/null 2>&1 || true
+  done
+  local deadline=$((SECONDS + 60))
+  while "${DC[@]}" exec -T kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --list 2>/dev/null \
+      | grep -qxE 'post-uploaded|post-moderated|notifications|(post-uploaded|post-moderated|notifications)\.DLT'; do
+    ((SECONDS < deadline)) || { echo "Kafka topics were not deleted in 60 s" >&2; exit 1; }
+    sleep 1
+  done
 }
 
-start_app() {
-  "${DC[@]}" up -d --no-deps app >/dev/null
-  echo "Waiting for the app to be ready..."
+reset_state() {
+  echo "Resetting state: databases $BENCH_DB and $MOD_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
+  "${DC[@]}" stop app moderation-service >/dev/null
+  # FORCE ends any connection still open (a leftover app); the database names are the constants above, never a
+  # variable from outside.
+  "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS ${BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${BENCH_DB}" \
+    -c "DROP DATABASE IF EXISTS ${MOD_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MOD_BENCH_DB}" >/dev/null
+  "${DC[@]}" exec -T redis redis-cli -n "$BENCH_REDIS_DB" FLUSHDB >/dev/null
+  reset_kafka
+}
+
+wait_ready() {
+  local name="$1" port="$2"
+  echo "Waiting for $name to be ready..."
   local deadline=$((SECONDS + 240))
-  until curl -fs http://localhost:8080/actuator/health/readiness 2>/dev/null | grep -q '"UP"'; do
+  until curl -fs "http://localhost:${port}/actuator/health/readiness" 2>/dev/null | grep -q '"UP"'; do
     if ((SECONDS > deadline)); then
-      echo "The app was not ready after 240 s; last logs:" >&2
-      "${DC[@]}" logs --tail 30 app >&2
+      echo "$name was not ready after 240 s; last logs:" >&2
+      "${DC[@]}" logs --tail 30 "$name" >&2
       exit 1
     fi
     sleep 2
   done
 }
 
-# /actuator/prometheus is for admins only, so Prometheus needs an admin's bearer token. The database is new every
+start_app() {
+  "${DC[@]}" up -d --no-deps app moderation-service >/dev/null
+  wait_ready app 8080
+  wait_ready moderation-service 8081
+}
+
+# /actuator/prometheus of the monolith is for admins only (moderation-service has no security, so its endpoint needs no
+# token), so Prometheus needs an admin's bearer token. The database is new every
 # run: register a user, make it an admin directly in the database, and sign a day-long token with the app's own
 # JWT secret (the dev default; the bench never overrides it). Prometheus reads the file on every scrape.
 prepare_prometheus_auth() {
@@ -228,11 +283,14 @@ query_prometheus() {
 import json, os, urllib.parse, urllib.request
 base, end, w = os.environ["PROM_URL"], os.environ["END"], os.environ["WINDOW"]
 queries = {
-    "max_outbox_unsent_events": f"max_over_time(sum(instaklon_outbox_unsent_events)[{w}s:5s])",
+    "max_outbox_unsent_events": f'max_over_time(sum(instaklon_outbox_unsent_events{{job="instaklon"}})[{w}s:5s])',
+    "max_moderation_outbox_unsent_events": f'max_over_time(sum(instaklon_outbox_unsent_events{{job="moderation-service"}})[{w}s:5s])',
     "max_posts_pending_moderation": f"max_over_time(sum(instaklon_posts_pending_moderation)[{w}s:5s])",
     "max_hikari_pending_connections": f"max_over_time(sum(hikaricp_connections_pending)[{w}s:5s])",
-    "max_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap"}})[{w}s:5s])',
+    "max_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="instaklon"}})[{w}s:5s])',
+    "max_moderation_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="moderation-service"}})[{w}s:5s])',
     "app_target_up": f"max_over_time(max(up{{job=\"instaklon\"}})[{w}s:5s])",
+    "moderation_target_up": f"max_over_time(max(up{{job=\"moderation-service\"}})[{w}s:5s])",
 }
 result = {}
 for name, q in queries.items():

@@ -33,11 +33,17 @@ def k6_metric(summary, name, field):
     return metric.get("values", metric).get(field)
 
 
+# The containers that share the application budget (4 CPUs / 2 GiB in total in every version); v0 had only the first.
+APP_BUDGET = ("instaklon-app", "instaklon-moderation-service")
+
+
 def read_stats(path):
-    """Max CPU % and max memory (MiB) per container, plus the max of the per-sample sum of memory."""
+    """Max CPU % and max memory (MiB) per container, the max of the per-sample sum of memory over all containers,
+    and the same sums (CPU and memory) over the application-budget containers only."""
     max_cpu, max_mem, per_time = {}, {}, {}
+    budget_mem, budget_cpu = {}, {}
     if not path.exists():
-        return max_cpu, max_mem, None
+        return max_cpu, max_mem, None, None, None
     with path.open() as f:
         for row in csv.DictReader(f):
             try:
@@ -49,7 +55,11 @@ def read_stats(path):
             max_cpu[name] = max(max_cpu.get(name, 0.0), cpu)
             max_mem[name] = max(max_mem.get(name, 0.0), mem)
             per_time[row["time"]] = per_time.get(row["time"], 0.0) + mem
-    return max_cpu, max_mem, (max(per_time.values()) if per_time else None)
+            if name in APP_BUDGET:
+                budget_mem[row["time"]] = budget_mem.get(row["time"], 0.0) + mem
+                budget_cpu[row["time"]] = budget_cpu.get(row["time"], 0.0) + cpu
+    pick = lambda d: max(d.values()) if d else None
+    return max_cpu, max_mem, pick(per_time), pick(budget_mem), pick(budget_cpu)
 
 
 def read_run(run_dir):
@@ -74,8 +84,12 @@ def read_run(run_dir):
         "like_to_notification_p99_ms": k6_metric(summary, "like_to_notification", "p(99)"),
         "notification_timeouts": k6_metric(summary, "notification_timeouts", "count") or 0,
     }
-    max_cpu, max_mem, max_total_mem = read_stats(run_dir / "stats.csv")
+    max_cpu, max_mem, max_total_mem, max_budget_mem, max_budget_cpu = read_stats(run_dir / "stats.csv")
     values["max_memory_total_mib"] = max_total_mem
+    # Sum over the application containers, to compare with v0's single container. The CPU sum adds per-container
+    # maxima of the same sample, so it is the busiest moment of the whole application.
+    values["max_memory_app_budget_mib"] = max_budget_mem
+    values["max_cpu_percent_app_budget"] = max_budget_cpu
     for name, v in max_mem.items():
         values[f"max_memory_mib[{name}]"] = v
     for name, v in max_cpu.items():
@@ -83,10 +97,13 @@ def read_run(run_dir):
     prom_path = run_dir / "prometheus.json"
     if prom_path.exists():
         prom = json.loads(prom_path.read_text())
-        for key in ("max_outbox_unsent_events", "max_posts_pending_moderation", "max_hikari_pending_connections"):
+        for key in ("max_outbox_unsent_events", "max_moderation_outbox_unsent_events", "max_posts_pending_moderation",
+                    "max_hikari_pending_connections"):
             values[key] = prom.get(key)
         heap = prom.get("max_jvm_heap_used_bytes")
         values["max_jvm_heap_used_mib"] = heap / 1024**2 if heap is not None else None
+        mod_heap = prom.get("max_moderation_jvm_heap_used_bytes")
+        values["max_moderation_jvm_heap_used_mib"] = mod_heap / 1024**2 if mod_heap is not None else None
     exit_file = run_dir / "k6-exit-code"
     values["k6_exit_code"] = int(exit_file.read_text()) if exit_file.exists() else None
     return values
@@ -106,7 +123,7 @@ def fmt(value, key):
         return f"{value:.0f}"
     if key.endswith("_mib"):
         return f"{value:.0f}"
-    if key.startswith("max_cpu"):
+    if key.startswith("max_cpu") or key.startswith("max_cpu_percent_app_budget"):
         return f"{value:.0f}"
     if isinstance(value, float) and value != int(value):
         return f"{value:.1f}"
@@ -129,10 +146,14 @@ LABELS = [
     ("like_to_notification_p99_ms", "like_to_notification p99 (ms)"),
     ("notification_timeouts", "notification timeouts"),
     ("max_memory_total_mib", "max memory, all containers summed (MiB)"),
-    ("max_outbox_unsent_events", "max outbox unsent events"),
+    ("max_memory_app_budget_mib", "max memory, application containers summed (MiB; budget 2048)"),
+    ("max_cpu_percent_app_budget", "max CPU, application containers summed (% of one core; budget 400)"),
+    ("max_outbox_unsent_events", "max outbox unsent events (monolith)"),
+    ("max_moderation_outbox_unsent_events", "max outbox unsent events (moderation-service)"),
     ("max_posts_pending_moderation", "max posts pending moderation"),
     ("max_hikari_pending_connections", "max Hikari pending connections"),
-    ("max_jvm_heap_used_mib", "max JVM heap used (MiB)"),
+    ("max_jvm_heap_used_mib", "max JVM heap used (MiB, monolith)"),
+    ("max_moderation_jvm_heap_used_mib", "max JVM heap used (MiB, moderation-service)"),
 ]
 
 
