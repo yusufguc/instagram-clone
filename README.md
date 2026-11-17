@@ -179,6 +179,24 @@ their verdict once it is back. moderation-service has its own database `moderati
 (`scripts/setup.sh` creates it) and a read-only Garage key (`scripts/setup-garage.sh`). Its health is at
 `http://localhost:8081/actuator/health`. Messages neither service could process end up in `<topic>.DLT`.
 
+**Access tokens** are RS256 JWTs (15 minutes; claims `sub` = user id, `email`, `role`, `iss` = `instaklon`) and the monolith
+authenticates a request from the token alone ([ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)); the public keys are
+at `http://localhost:8082/.well-known/jwks.json` (not routed through the gateway). Without a configured key the monolith
+generates one in memory at startup and logs a WARN, so tokens stop working when it restarts; the frontend then refreshes
+automatically. For a stable key:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem   # never commit it
+export INSTAKLON_JWT_PRIVATE_KEY_FILE=$PWD/jwt-private.pem   # or INSTAKLON_JWT_PRIVATE_KEY with the PEM content
+# INSTAKLON_JWT_KEY_ID names it (default: a thumbprint of the public key)
+```
+
+To rotate, generate a new key and start with it as `INSTAKLON_JWT_PRIVATE_KEY(_FILE)` while the old key's *public* half is
+listed in `INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS` (or `..._FILE`; one or more PEM blocks): `openssl pkey -in old.pem -pubout`.
+Old tokens keep validating and the JWKS publishes both keys. After 15 minutes, remove the previous public key. `jwt.secret`
+is no longer an access-token key; it only derives the proof of the refresh cookie. A role change, or a user who is deleted
+or demoted, applies at the next token (at most 15 minutes); a refresh reads the database.
+
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
 (OpenAPI JSON at `/v3/api-docs`). All endpoints except `/api/auth/**` and
 the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
@@ -231,10 +249,13 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 
 ### Health and metrics
 
-- `GET /actuator/health/liveness` and `/actuator/health/readiness` are public (for a load balancer or an orchestrator).
+- Actuator is on the monolith's **management port**, `:8083` (`INSTAKLON_MANAGEMENT_PORT`), not on `:8082` and not through the
+  gateway: the public port serves none of it. The management port needs no token, so keep it off the network (compose
+  publishes it on `127.0.0.1` only; [ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)).
+- `GET http://localhost:8083/actuator/health/liveness` and `/actuator/health/readiness` are for a load balancer or an orchestrator.
   Readiness needs the database, not Redis: the API keeps working without Redis, so a Redis outage must not take an
   instance out of rotation. `/actuator/health` also shows Redis, so operators see the problem.
-- `GET /actuator/prometheus` (and `/actuator/metrics`) are for admins: send an admin's `Authorization: Bearer ...`.
+- `GET http://localhost:8083/actuator/prometheus` (and `/actuator/metrics`) need no token on that port.
   Besides the usual JVM and HTTP numbers it exposes the signs of trouble specific to this system:
   `instaklon_outbox_unsent_events` and `instaklon_outbox_oldest_unsent_age_seconds` (events not reaching Kafka),
   `instaklon_posts_pending_moderation` and `instaklon_posts_oldest_pending_age_seconds` (posts waiting for the model),
@@ -309,8 +330,8 @@ or an admin rejected them. `POST .../posts/{id}/restore` publishes one directly 
 "yeniden incelendi ve yayınlandı" notification. Like every decision it is a conditional update (only a still-REJECTED
 post can be restored, once) and is recorded as RESTORED.
 
-There is deliberately no API to make someone an admin. Use the script (it also clears the 60 s user cache so the
-change applies at once):
+There is deliberately no API to make someone an admin. Use the script. The role is a claim of the access token, so the
+change applies to the next token (the frontend gets one within 15 minutes, or at once after signing in again):
 
 ```bash
 ./scripts/set-role.sh you@example.com ADMIN   # or USER to take it back
@@ -330,5 +351,6 @@ change applies at once):
 | Jaeger OTLP/HTTP      | 4318 | running (spans from both services) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address; its actuator is on 8090 (loopback only in compose) |
-| Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway |
+| Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway. Also serves `/.well-known/jwks.json` (not routed) |
+| monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (actuator only, no business API) |

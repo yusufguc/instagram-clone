@@ -20,6 +20,7 @@ if [ "$UPDATED" != "1" ]; then
   exit 1
 fi
 
-# The API caches users for a minute (and reads the role from that copy); drop it so the change applies at once.
-docker compose exec -T redis redis-cli DEL "authUsersByEmail::$EMAIL" >/dev/null
 echo "$EMAIL is now $ROLE"
+# The role is a claim of the access token (ADR-0010): it applies to the next token, so it is live within 15 minutes
+# (right away after the user signs in again or the frontend refreshes), not at once.
+echo "Tokens already issued keep the old role until they expire (at most 15 minutes)."
