@@ -73,12 +73,13 @@ Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/RE
 13. As a user, I get notified when someone follows me, likes my post, or
     comments on it.
 
-## Architecture (v1)
+## Architecture (v2, in progress)
 
 ```mermaid
 flowchart LR
-  U["Browser<br/>React SPA"] -->|REST /api| M
-  subgraph M["monolith :8080"]
+  U["Browser<br/>React SPA"] -->|"REST /api (CORS)"| GW["api-gateway :8080<br/>Spring Cloud Gateway"]
+  GW -->|"/api/**, /swagger-ui/**, /v3/api-docs/**<br/>X-Forwarded-For"| M
+  subgraph M["monolith :8082"]
     direction TB
     M1["user, auth, rate limit"]
     M2["post, media, feed, engagement, notification"]
@@ -102,7 +103,10 @@ flowchart LR
   S1 -->|HTTP| N["NudeNet model"]
 ```
 
-Each service writes only its own database; the only path between them is Kafka, through a transactional outbox on each
+The gateway is the only address the browser knows: it answers CORS and forwards every API request to the monolith, telling
+it who the caller was through `X-Forwarded-For` (the monolith believes that header only from trusted proxies). The next
+steps of v2 put token validation and a request limiter there too ([ADR-0009](docs/adr/0009-api-gateway.md)). Each service
+writes only its own database; the only path between them is Kafka, through a transactional outbox on each
 side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` posts wait in an admin review queue (user
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
 failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html).
@@ -142,7 +146,7 @@ identity (v5) as their own services, each measured against the versions before i
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
 ./scripts/seed-demo.sh        # demo users, follows, posts (real uploads), likes and comments through the API (needs the API, Kafka, Garage and the model service running)
 python3 scripts/nsfw-scores.py <folder>  # model score per image (numbers only) and how many pass each threshold; for choosing the moderation thresholds
-./scripts/setup.sh --with-app  # same, plus the API itself in a container (http://localhost:8080)
+./scripts/setup.sh --with-app  # same, plus gateway, API and moderation-service in containers (http://localhost:8080 is the gateway)
 ```
 
 `seed.sh` wraps the Go CLI in `tools/seeder`, which talks to its own
@@ -153,10 +157,18 @@ collide with the application's Flyway-managed schema in the main
 ### Backend
 
 ```
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/monolith -am spring-boot:run             # start the API on :8080
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/monolith -am spring-boot:run             # start the API on :8082 (behind the gateway)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081 (second terminal)
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/api-gateway spring-boot:run              # start the gateway on :8080 (third terminal; the address the frontend uses)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
+
+**Three processes, one address.** The browser (and every `curl` below) talks to the gateway on `:8080`; it forwards to the
+monolith on `:8082` (`GATEWAY_MONOLITH_URI` changes the target). Browser CORS is configured only in the gateway
+(`INSTAKLON_CORS_ALLOWED_ORIGINS`). The monolith takes the caller's address from `X-Forwarded-For` only when the request
+comes from loopback or a private range (`INSTAKLON_TRUSTED_PROXIES`, [ADR-0009](docs/adr/0009-api-gateway.md)); in local
+development everything is on loopback, so that is not a security boundary there. Without the gateway the
+frontend cannot call the API: the monolith sends no CORS headers.
 
 **The monolith no longer moderates on its own.** An uploaded post stays `PENDING` until moderation-service is running:
 it reads `post-uploaded` from Kafka, scores the photo with the NSFW model and answers with `post-moderated`, which the
@@ -316,5 +328,6 @@ change applies at once):
 | Jaeger UI             | 16686 | running (`setup.sh`) |
 | Jaeger OTLP/HTTP      | 4318 | running (spans from both services) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
-| Spring Boot API       | 8080 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port) |
+| api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address |
+| Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (actuator only, no business API) |
