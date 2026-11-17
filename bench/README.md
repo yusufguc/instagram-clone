@@ -22,6 +22,7 @@ version. `summary.md` reports the sum over the application's containers, so ever
 |---|---:|---:|---|
 | app (monolith) | 3 (v0: 4) | 1.5 GiB (v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
 | moderation-service (from v1) | 1 | 512 MiB | same JVM setting; together with the monolith: 4 CPUs / 2 GiB |
+| api-gateway (from v2) | 0.75 | 384 MiB | **provisional** (ADR-0009). The final v2 split (monolith 2.75 CPUs / 1152 MiB, gateway 0.75 / 384 MiB, moderation-service 0.5 / 512 MiB) is set in the v2 benchmark PR; until then the application's limits add up to more than 4 CPUs / 2 GiB and numbers are not comparable with v1 |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
@@ -83,7 +84,9 @@ bench/run.sh v0 --keep              # leave the stack running afterwards
 Needs Docker, `k6` and `python3`. The script builds the application images from the working tree, starts the
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
-It refuses to run when something else listens on :8080 (for example the dev app started with mvnw).
+All traffic (k6, Prometheus' token setup) goes through the api-gateway on :8080; the monolith listens on :8082 and
+moderation-service on :8081. It refuses to run when something else listens on one of these ports (for example a dev
+service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
 
 ## Results

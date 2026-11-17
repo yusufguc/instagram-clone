@@ -78,12 +78,14 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
   exit 1
 fi
 
-# The harness owns the app container; stop a leftover one first so it is not mistaken for something else on :8080.
-"${DC[@]}" stop app moderation-service >/dev/null 2>&1 || true
-if lsof -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "Something else is listening on :8080 (the dev app started with mvnw?). Stop it first." >&2
-  exit 1
-fi
+# The harness owns the gateway, app and moderation-service containers; stop leftovers first so they are not mistaken for something else on their ports.
+"${DC[@]}" stop api-gateway app moderation-service >/dev/null 2>&1 || true
+for port in 8080 8081 8082; do
+  if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "Something else is listening on :$port (a dev service started with mvnw?). Stop it first." >&2
+    exit 1
+  fi
+done
 
 # Results are untracked files too, so they must not make the tree look dirty for the next run.
 if [[ -n "$(git status --porcelain -- . ':(exclude)bench/results')" ]]; then
@@ -109,7 +111,7 @@ echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$D
 # --- infrastructure ----------------------------------------------------------------------------------------------
 
 echo "Building the app image from the working tree..."
-"${DC[@]}" build app moderation-service
+"${DC[@]}" build api-gateway app moderation-service
 
 # Holds the generated Prometheus token (git-ignored); the directory must exist before the container is created.
 mkdir -p bench/prometheus/secrets
@@ -232,9 +234,10 @@ wait_ready() {
 }
 
 start_app() {
-  "${DC[@]}" up -d --no-deps app moderation-service >/dev/null
-  wait_ready app 8080
+  "${DC[@]}" up -d --no-deps app moderation-service api-gateway >/dev/null
+  wait_ready app 8082
   wait_ready moderation-service 8081
+  wait_ready api-gateway 8080
 }
 
 # /actuator/prometheus of the monolith is for admins only (moderation-service has no security, so its endpoint needs no

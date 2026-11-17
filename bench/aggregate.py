@@ -33,8 +33,9 @@ def k6_metric(summary, name, field):
     return metric.get("values", metric).get(field)
 
 
-# The containers that share the application budget (4 CPUs / 2 GiB in total in every version); v0 had only the first.
-APP_BUDGET = ("instaklon-app", "instaklon-moderation-service")
+# The containers that share the application budget (4 CPUs / 2 GiB in total in every version); v0 had only the first,
+# v1 added moderation-service, v2 adds the api-gateway.
+APP_BUDGET = ("instaklon-app", "instaklon-moderation-service", "instaklon-api-gateway")
 
 
 def read_stats(path):

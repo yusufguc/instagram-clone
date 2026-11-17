@@ -57,6 +57,14 @@ services:
       # The bench registers 50 users from one address; the default allows 10 per hour.
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
 
+  api-gateway:
+    # Provisional (ADR-0009): the gateway's share of the budget is settled in the v2 benchmark PR. Until then the sum of
+    # the application's limits is above 4 CPUs / 2 GiB, so numbers taken with this file are not comparable with v1.
+    cpus: 0.75
+    mem_limit: 384m
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+
   moderation-service:
     # The other part of the application budget (see app above).
     cpus: 1
@@ -82,6 +90,7 @@ services:
       - ./bench/prometheus/secrets:/etc/prometheus/secrets:ro
     depends_on:
       - app
+      - api-gateway
 
   grafana:
     profiles: ["bench"]
