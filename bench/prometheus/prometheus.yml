@@ -1,4 +1,4 @@
-# Scrapes the application under test: the monolith and moderation-service. In later versions add one job per service.
+# Scrapes the application under test: the monolith, moderation-service and the api-gateway. In later versions add one job per service.
 global:
   scrape_interval: 5s
 
@@ -10,7 +10,7 @@ scrape_configs:
     authorization:
       credentials_file: /etc/prometheus/secrets/token
     static_configs:
-      - targets: ["app:8080"]
+      - targets: ["app:8082"]
 
   # moderation-service has no Spring Security (no users, no login), so its actuator endpoint is open. That is safe here:
   # it only listens on the bench's compose network (and on localhost:8081 of this machine), and exposes
@@ -19,3 +19,9 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["moderation-service:8081"]
+
+  # Like moderation-service, the gateway has no Spring Security, so its actuator endpoint is open on the bench network.
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8080"]
