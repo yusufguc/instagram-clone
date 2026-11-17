@@ -122,6 +122,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0007: Extract automatic moderation into moderation-service](docs/adr/0007-extract-moderation-service.md)
 - [ADR-0008: Distributed tracing with OpenTelemetry and Jaeger](docs/adr/0008-distributed-tracing.md)
 - [ADR-0009: API gateway in front of the monolith](docs/adr/0009-api-gateway.md)
+- [ADR-0010: RS256 access tokens and a JWKS endpoint](docs/adr/0010-rs256-access-tokens-and-jwks.md)
 
 ## Tech Stack
 

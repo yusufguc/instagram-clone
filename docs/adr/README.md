@@ -19,3 +19,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0007](0007-extract-moderation-service.md) | Extract automatic moderation into moderation-service |
 | [0008](0008-distributed-tracing.md) | Distributed tracing with OpenTelemetry and Jaeger |
 | [0009](0009-api-gateway.md) | API gateway in front of the monolith |
+| [0010](0010-rs256-access-tokens-and-jwks.md) | RS256 access tokens and a JWKS endpoint |
