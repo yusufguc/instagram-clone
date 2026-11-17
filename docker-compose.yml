@@ -55,6 +55,15 @@ services:
     ports:
       - "8001:8001"
 
+  # Traces (ADR-0008): both services send spans here over OTLP/HTTP. In-memory storage, so traces are gone when the
+  # container restarts; that is enough for development. UI on http://localhost:16686.
+  jaeger:
+    image: jaegertracing/jaeger:2.22.0
+    container_name: instaklon-jaeger
+    ports:
+      - "16686:16686" # UI and query API
+      - "4318:4318" # OTLP over HTTP
+
   # Opt-in so a plain `docker compose up` keeps working next to
   # `./mvnw spring-boot:run` (both want :8080). Start with scripts/setup.sh
   # --with-app: Garage's bucket/key must be bootstrapped before the API boots.
@@ -83,6 +92,7 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
+      INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # Scores uploaded photos (ADR-0007). Needs the 'moderation' database (scripts/setup.sh creates it) and the read-only
   # Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Without it, uploaded posts
@@ -107,6 +117,7 @@ services:
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
+      INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
 volumes:
   instaklon_pg_data:
