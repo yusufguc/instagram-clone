@@ -4,9 +4,10 @@
 #
 # What it fixes (see bench/README.md for why):
 #   * a resource budget that stays identical across versions: the application under test gets 4 CPUs and 2 GiB IN
-#     TOTAL (today one container; when services are split out, this same total is divided among them), and the
+#     TOTAL, divided among its services (v1: monolith 3 CPUs / 1536 MiB + moderation-service 1 CPU / 512 MiB), and the
 #     infrastructure gets fixed limits of its own;
-#   * a separate database (instaklon_bench), Redis database 1 and bucket, so the developer's data is never touched.
+#   * separate databases (instaklon_bench, moderation_bench), Redis database 1 and bucket, so the developer's data is
+#     never touched.
 # Limits are ceilings, not reservations, so the sum of the CPU limits may exceed the Docker VM's CPU count.
 services:
   postgres:
@@ -33,29 +34,40 @@ services:
     mem_limit: 1g
 
   # The benchmark runs without tracing, like the versions before it existed, so the numbers stay comparable
-  # (ADR-0008): no collector here, and the application samples nothing (see INSTAKLON_TRACING_SAMPLING below).
+  # (ADR-0008): no collector here, and the services sample nothing. `run.sh --traced` sets BENCH_TRACING_SAMPLING=1.0
+  # and starts this one, to report what tracing costs.
   jaeger:
     profiles: ["tracing"]
+    cpus: 1
+    mem_limit: 512m
 
   app:
-    # The budget of the application under test. Keep the total at 4 CPUs / 2 GiB in every version.
-    cpus: 4
-    mem_limit: 2g
+    # The budget of the application under test is 4 CPUs / 2 GiB in every version; with moderation-service this
+    # container gets 3 CPUs / 1.5 GiB and moderation-service the rest.
+    cpus: 3
+    mem_limit: 1536m
     environment:
       # Heap = 75% of the container limit; without this the JVM would size itself from the whole VM.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
       INSTAKLON_DB_NAME: instaklon_bench
-      INSTAKLON_TRACING_SAMPLING: "0"
+      INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
       # Not an INSTAKLON_* variable: application.yml has no such setting, Spring Boot's own relaxed binding reads it.
       SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_MEDIA_BUCKET: instaklon-bench
       # The bench registers 50 users from one address; the default allows 10 per hour.
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
 
-  # Not started by run.sh today; sampling stays off for the day it is (the benchmark gives the services' total budget).
   moderation-service:
+    # The other part of the application budget (see app above).
+    cpus: 1
+    mem_limit: 512m
     environment:
-      INSTAKLON_TRACING_SAMPLING: "0"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # Its own database, dropped and recreated every run like instaklon_bench; never the dev `moderation` database.
+      MODERATION_DB_NAME: moderation_bench
+      # The photos the monolith uploads during the benchmark live in the bench bucket (read-only key, see run.sh).
+      INSTAKLON_MEDIA_BUCKET: instaklon-bench
+      INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   prometheus:
     profiles: ["bench"]

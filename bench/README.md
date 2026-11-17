@@ -14,24 +14,45 @@ is only comparable across versions if everything else is the same, so the harnes
 
 ## Resource budget
 
-The application under test gets **4 CPUs and 2 GiB in total**. Today that is one container; in later versions the same
-total is split across the services. Infrastructure limits stay identical in every version.
+The application under test gets **4 CPUs and 2 GiB in total**. In v0 that was one container; from v1 the same total is
+split across the application's services (the split is in the table). Infrastructure limits stay identical in every
+version. `summary.md` reports the sum over the application's containers, so every version compares with v0's one.
 
 | container | CPUs | memory | note |
 |---|---:|---:|---|
-| app (under test) | 4 | 2 GiB | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
+| app (monolith) | 3 (v0: 4) | 1.5 GiB (v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
+| moderation-service (from v1) | 1 | 512 MiB | same JVM setting; together with the monolith: 4 CPUs / 2 GiB |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
 | garage | 1 | 256 MiB | |
 | nsfw-model | 2 | 1 GiB | |
 | prometheus, grafana | 0.5 each | 256 MiB each | outside the app budget |
+| jaeger (only with `--traced`) | 1 | 512 MiB | outside the app budget |
 
 The limits are ceilings. Sum of memory limits is about 5.6 GiB of the ~7.6 GiB Docker VM. Changing a limit
 changes the baseline: do it only together with a new baseline for every version.
 
-Tracing is off in the benchmark (`INSTAKLON_TRACING_SAMPLING=0` in the overlay, no Jaeger), like in v0, so the numbers
-stay comparable ([ADR-0008](../docs/adr/0008-distributed-tracing.md)).
+Tracing is off in the measured runs (`INSTAKLON_TRACING_SAMPLING=0` in the overlay, no Jaeger), like in v0, so the
+numbers stay comparable ([ADR-0008](../docs/adr/0008-distributed-tracing.md)). `--traced` is the one exception: it
+samples every request (1.0), starts Jaeger and writes to a folder with the suffix `-traced`, only to report what tracing
+costs. Never compare a `-traced` folder with the untraced ones as a version's result.
+
+## How moderation-service is run (v1)
+
+`run.sh` builds and starts it next to the monolith, with its own state:
+
+* database `moderation_bench` on the same Postgres, dropped and recreated before every run (the dev database
+  `moderation` is never touched); the monolith keeps `instaklon_bench`;
+* the bench bucket `instaklon-bench` with its read-only Garage key (it may download photos, not write them);
+* Kafka: before every run `run.sh` deletes the topics `post-uploaded`, `post-moderated`, `notifications` (and their
+  `.DLT`) and the consumer groups `instaklon-moderation` and `moderation-service`, then waits until they are gone. The
+  services declare the topics again when they start, and both groups start from `earliest` on an empty log, so a
+  message left over from the previous run cannot reach this one (v0 relied on committed offsets only, which did not
+  cover a backlog left when a run ended);
+* Prometheus scrapes it as the job `moderation-service` **without a token**: the service has no Spring Security (no
+  users), so its actuator endpoint is open and only exposes health, info, metrics and prometheus. It is reachable only
+  inside the compose network and on this machine's localhost:8081, which is acceptable for a local benchmark.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
@@ -55,27 +76,29 @@ preceded by a 30 s warm-up whose output is discarded.
 bench/run.sh v0                     # 3 runs, ~25 minutes, clean git tree required
 bench/run.sh v0 --runs 1 --smoke --allow-dirty
 bench/run.sh v1 --stress --runs 1
+bench/run.sh v1 --traced --runs 1   # tracing at 100% + Jaeger; folder suffix -traced
 bench/run.sh v0 --keep              # leave the stack running afterwards
 ```
 
-Needs Docker, `k6` and `python3`. The script builds the app image from the working tree, starts the infrastructure,
-creates the bench bucket, and for every run resets the database and Redis, starts the app, warms it up, measures.
+Needs Docker, `k6` and `python3`. The script builds the application images from the working tree, starts the
+infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
+warms them up, measures.
 It refuses to run when something else listens on :8080 (for example the dev app started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
 
 ## Results
 
-`bench/results/<version>/<UTC yyyymmdd-HHMM>-<sha7>/`: `meta.json`, `summary.md` (the table to paste into a version
+`bench/results/<version>/<UTC yyyymmdd-HHMM>-<sha7>[-stress][-traced]/`: `meta.json`, `summary.md` (the table to paste into a version
 report), `summary.json`, and per run `run-N/`: `report.html` (k6 dashboard), `summary-k6.json`, `k6.log`,
 `stats.csv`, `prometheus.json`. All of it is meant to be committed.
 
 ## Watching a run
 
 With the stack up (during a run, or after `--keep`): Grafana http://localhost:3000 (anonymous viewer, dashboard
-"InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus`, which needs an admin
-token; `run.sh` creates a `bench_prom` admin user and a token file (git-ignored) for it every run.
+"InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus` of the monolith, which needs an admin
+token (moderation-service's is open, see above); `run.sh` creates a `bench_prom` admin user and a token file (git-ignored) for it every run.
 
 ## Never against the dev database
 
-The bench uses its own database `instaklon_bench` (dropped and recreated before each run), Redis database 1 and the
-bucket `instaklon-bench`; `run.sh` only ever drops or flushes those. Do not point `BASE_URL` at anything else.
+The bench uses its own databases `instaklon_bench` and `moderation_bench` (dropped and recreated before each run),
+Redis database 1 and the bucket `instaklon-bench`; `run.sh` only ever drops or flushes those. Do not point `BASE_URL` at anything else.
