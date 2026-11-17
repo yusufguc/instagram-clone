@@ -17,3 +17,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0005](0005-garage-instead-of-minio.md) | Garage instead of MinIO for object storage |
 | [0006](0006-shared-libraries-hold-contracts.md) | Shared libraries hold contracts, with one infrastructure exception |
 | [0007](0007-extract-moderation-service.md) | Extract automatic moderation into moderation-service |
+| [0008](0008-distributed-tracing.md) | Distributed tracing with OpenTelemetry and Jaeger |

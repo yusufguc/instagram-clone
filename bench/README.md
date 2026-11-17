@@ -30,6 +30,9 @@ total is split across the services. Infrastructure limits stay identical in ever
 The limits are ceilings. Sum of memory limits is about 5.6 GiB of the ~7.6 GiB Docker VM. Changing a limit
 changes the baseline: do it only together with a new baseline for every version.
 
+Tracing is off in the benchmark (`INSTAKLON_TRACING_SAMPLING=0` in the overlay, no Jaeger), like in v0, so the numbers
+stay comparable ([ADR-0008](../docs/adr/0008-distributed-tracing.md)).
+
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
 * `mixed` (the comparable numbers): 12 iterations/s for 2 min, ramp to 150/s over 30 s, hold 60 s, ramp back over
