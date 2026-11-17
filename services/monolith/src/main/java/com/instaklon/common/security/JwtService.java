@@ -1,72 +1,80 @@
 package com.instaklon.common.security;
 
+import com.instaklon.user.Role;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jws;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.SecretKey;
+import java.security.interfaces.RSAPublicKey;
 import java.util.Date;
-import java.util.function.Function;
 
+/**
+ * Signs and verifies access tokens (ADR-0010): RS256, with id, email and role as claims, so a request is authenticated
+ * from the token alone. Anything that is not an RS256 token of ours, unexpired and from our issuer is a JwtException.
+ */
 @Service
 public class JwtService {
 
-	private final SecretKey signingKey;
-	// During a key rotation, tokens signed under the old secret stay valid until they expire.
-	private final SecretKey previousKey;
+	static final String ISSUER = "instaklon";
+
+	private final JwtKeys keys;
 	private final long accessExpirationMs;
 
-	public JwtService(@Value("${jwt.secret}") String secret,
-			@Value("${jwt.previous-secret:}") String previousSecret,
-			@Value("${jwt.access-expiration-ms}") long accessExpirationMs) {
-		this.signingKey = Keys.hmacShaKeyFor(secret.getBytes());
-		this.previousKey = previousSecret.isBlank() ? null : Keys.hmacShaKeyFor(previousSecret.getBytes());
+	public JwtService(JwtKeys keys, @Value("${jwt.access-expiration-ms}") long accessExpirationMs) {
+		this.keys = keys;
 		this.accessExpirationMs = accessExpirationMs;
 	}
 
-	public String generateToken(UserDetails userDetails) {
+	public String generateToken(UserPrincipal user) {
 		Date now = new Date();
-		Date expiry = new Date(now.getTime() + accessExpirationMs);
 
 		return Jwts.builder()
-				.subject(userDetails.getUsername())
+				.header().keyId(keys.kid()).and()
+				.issuer(ISSUER)
+				.subject(String.valueOf(user.getUserId()))
+				.claim("email", user.getUsername())
+				.claim("role", user.getRole().name())
 				.issuedAt(now)
-				.expiration(expiry)
-				.signWith(signingKey)
+				.expiration(new Date(now.getTime() + accessExpirationMs))
+				.signWith(keys.signingKey(), Jwts.SIG.RS256)
 				.compact();
 	}
 
-	public String extractEmail(String token) {
-		return extractClaim(token, Claims::getSubject);
-	}
-
-	public boolean isTokenValid(String token, UserDetails userDetails) {
-		String email = extractEmail(token);
-		return email.equals(userDetails.getUsername()) && !isTokenExpired(token);
-	}
-
-	private boolean isTokenExpired(String token) {
-		return extractClaim(token, Claims::getExpiration).before(new Date());
-	}
-
-	private <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+	public TokenClaims verify(String token) {
+		Jws<Claims> jws = parse(token);
+		if (!Jwts.SIG.RS256.getId().equals(jws.getHeader().getAlgorithm())) {
+			throw new MalformedJwtException("unexpected algorithm " + jws.getHeader().getAlgorithm());
+		}
+		Claims claims = jws.getPayload();
 		try {
-			return claimsResolver.apply(parse(token, signingKey));
-		}
-		catch (SignatureException e) {
-			if (previousKey == null) {
-				throw e;
+			String email = claims.get("email", String.class);
+			if (email == null) {
+				throw new MalformedJwtException("no email claim");
 			}
-			return claimsResolver.apply(parse(token, previousKey));
+			return new TokenClaims(Long.valueOf(claims.getSubject()), email, Role.valueOf(claims.get("role", String.class)));
+		}
+		catch (IllegalArgumentException | NullPointerException e) {
+			throw new MalformedJwtException("the id or role claim is missing or invalid", e);
 		}
 	}
 
-	private static Claims parse(String token, SecretKey key) {
-		return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+	/** The current key first; a token signed by a rotated-out key matches one of the previous public keys. */
+	private Jws<Claims> parse(String token) {
+		SignatureException lastMismatch = null;
+		for (RSAPublicKey key : keys.verificationKeys()) {
+			try {
+				return Jwts.parser().verifyWith(key).requireIssuer(ISSUER).build().parseSignedClaims(token);
+			}
+			catch (SignatureException e) {
+				lastMismatch = e;
+			}
+		}
+		throw lastMismatch != null ? lastMismatch : new JwtException("no verification key");
 	}
 
 }

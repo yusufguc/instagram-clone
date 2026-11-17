@@ -110,10 +110,21 @@ management:
         http.server.requests: 0.5,0.95,0.99
 
 jwt:
+  # Not the access-token key any more (those are RS256, below): it derives the proof of the refresh-token cookie.
   secret: ${INSTAKLON_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
-  # Rotation: set secret to the new value and previous-secret to the old one, wait out refresh-expiration-ms
-  # (sessions that refreshed meanwhile have moved to the new key), then drop previous-secret.
+  # Rotation of that proof: set secret to the new value and previous-secret to the old one, wait out
+  # refresh-expiration-ms (sessions that refreshed meanwhile have moved to the new key), then drop previous-secret.
   previous-secret: ${INSTAKLON_JWT_PREVIOUS_SECRET:}
+  # Access-token signing key (ADR-0010): a PKCS#8 PEM, as content or as a file path. Neither set means an in-memory key
+  # is generated at startup with a WARN (tokens die on restart); never leave it unset in production.
+  private-key: ${INSTAKLON_JWT_PRIVATE_KEY:}
+  private-key-file: ${INSTAKLON_JWT_PRIVATE_KEY_FILE:}
+  # Blank means the thumbprint of the public key.
+  key-id: ${INSTAKLON_JWT_KEY_ID:}
+  # Rotation: the public keys (PEM) of keys that no longer sign but whose tokens are still accepted; they are published
+  # in the JWKS. Drop one once an access-token lifetime has passed after the new key went live.
+  previous-public-keys: ${INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS:}
+  previous-public-keys-file: ${INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS_FILE:}
   access-expiration-ms: 900000
   refresh-expiration-ms: 604800000
   # After a refresh token is rotated, the old one is still answered (with the same new token) for this long, in case

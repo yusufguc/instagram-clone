@@ -64,6 +64,7 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/auth/**", "/error").permitAll()
 						.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+						.requestMatchers("/.well-known/jwks.json").permitAll()
 						// Probes are public so a load balancer can ask; everything else on /actuator (metrics) is for admins.
 						.requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
 						.requestMatchers("/actuator/**").hasRole("ADMIN")

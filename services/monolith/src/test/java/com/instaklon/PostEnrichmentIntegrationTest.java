@@ -248,7 +248,7 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 		publishedPost(authors.get(0), "p1");
 		publishedPost(authors.get(1), "p2");
-		feed(viewer); // warm-up: the first authenticated call fills the user cache
+		feed(viewer); // warm-up: first calls load classes and fill caches
 		quiesceBackgroundWork();
 		long withTwoPosts;
 		long withTwelvePosts;

@@ -131,10 +131,13 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 	void aFlaggedVerdictSendsThePostToTheAdminQueue() throws Exception {
 		AuthResponse author = registerUser("mod_flagged");
 		Post post = pendingPost(author, "flagged by model");
-		var admin = registerUser("mod_flagged_admin");
-		var user = userRepository.findById(admin.userId()).orElseThrow();
+		var registered = registerUser("mod_flagged_admin");
+		var user = userRepository.findById(registered.userId()).orElseThrow();
 		user.setRole(Role.ADMIN);
 		userRepository.save(user);
+		// The role is a claim of the access token: use one issued after the promotion.
+		var admin = restTemplate.postForEntity("/api/auth/login",
+				new com.instaklon.user.dto.LoginRequest("mod_flagged_admin@example.com", "password123"), AuthResponse.class).getBody();
 
 		verdict(post, ModerationVerdict.FLAGGED);
 
