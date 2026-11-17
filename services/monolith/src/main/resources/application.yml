@@ -57,7 +57,17 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
 
 server:
-  port: 8080
+  # 8080 is the api-gateway's (ADR-0009); the monolith is reached through it.
+  port: 8082
+  # Tomcat's RemoteIpValve takes the client address from X-Forwarded-For and the scheme from X-Forwarded-Proto, but only
+  # when the request comes from one of internal-proxies; any other source's forwarded headers are ignored. That makes
+  # request.getRemoteAddr() (the key of the sign-in and registration limits) the real client behind the gateway.
+  # Default: loopback and the private ranges Docker uses. In local development the gateway and curl both come from
+  # loopback, so everything is trusted there; in production list only the gateway's address.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '${INSTAKLON_TRUSTED_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+}'
 
 management:
   endpoints:
@@ -123,9 +133,6 @@ app:
   auth:
     # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
     cookie-secure: ${INSTAKLON_COOKIE_SECURE:false}
-  cors:
-    # Comma-separated browser origins allowed to call the API (the Vite dev server by default).
-    allowed-origins: ${INSTAKLON_CORS_ALLOWED_ORIGINS:http://localhost:5173}
   media:
     # Files in object storage that no post points to (a failed save, a server that died in between) are removed
     # once they are older than orphan-grace, and never when that would remove more than max-orphan-share of all
