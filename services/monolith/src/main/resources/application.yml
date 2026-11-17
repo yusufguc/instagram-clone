@@ -70,6 +70,11 @@ server:
       internal-proxies: '${INSTAKLON_TRUSTED_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+}'
 
 management:
+  server:
+    # Actuator is not on the public port (8082): the gateway is the entrance, and metrics must not be readable through
+    # it. This port is not routed and needs no token, so it must not be reachable from the network (compose publishes
+    # it on 127.0.0.1 only; Prometheus reaches it inside the compose network).
+    port: ${INSTAKLON_MANAGEMENT_PORT:8083}
   endpoints:
     web:
       exposure:

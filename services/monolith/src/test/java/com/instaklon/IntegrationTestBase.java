@@ -28,7 +28,9 @@ import org.testcontainers.utility.DockerImageName;
 		"app.trending.reconcile-initial-delay=PT1H", "app.trending.reconcile-interval=PT1H",
 		"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000",
 		// Spans are created and propagated as in production, but nothing is sent to a collector.
-		"management.tracing.export.otlp.enabled=false" })
+		"management.tracing.export.otlp.enabled=false",
+		// Actuator runs on a management port of its own in production; here a random one, so contexts never collide.
+		"management.server.port=0" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 abstract class IntegrationTestBase {

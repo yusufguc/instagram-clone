@@ -18,6 +18,7 @@ import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -32,8 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * What an operator needs: probes that say whether the app is alive and ready (public, so a load balancer can ask),
- * and metrics that are not (they say how busy the system is), including the numbers that show this system's own
+ * What an operator needs: probes that say whether the app is alive and ready and metrics that say how busy it is, all
+ * on the management port (not routed, so the public port serves none of it), including the numbers that show this system's own
  * trouble spots: events stuck in the outbox and posts stuck waiting for moderation.
  */
 class ObservabilityIntegrationTest extends IntegrationTestBase {
@@ -78,10 +79,15 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 		return restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), String.class).getStatusCode().value();
 	}
 
-	private String scrape(String token) {
-		HttpHeaders headers = new HttpHeaders();
-		headers.setBearerAuth(token);
-		return restTemplate.exchange("/actuator/prometheus", HttpMethod.GET, new HttpEntity<>(headers), String.class).getBody();
+	@LocalManagementPort
+	int managementPort;
+
+	private String management(String path) {
+		return "http://localhost:" + managementPort + path;
+	}
+
+	private String scrape() {
+		return restTemplate.getForObject(management("/actuator/prometheus"), String.class);
 	}
 
 	/** The value of a metric line (the first one with that name), or null when it is not there. */
@@ -96,38 +102,36 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void healthAndTheProbesArePublic() {
-		assertThat(status("/actuator/health", null)).isEqualTo(200);
-		assertThat(status("/actuator/health/liveness", null)).isEqualTo(200);
-		assertThat(status("/actuator/health/readiness", null)).isEqualTo(200);
-		assertThat(restTemplate.getForObject("/actuator/health", String.class)).contains("\"status\":\"UP\"");
+	void healthAndTheProbesAreOnTheManagementPortWithoutAToken() {
+		assertThat(restTemplate.getForEntity(management("/actuator/health"), String.class).getStatusCode().value()).isEqualTo(200);
+		assertThat(restTemplate.getForEntity(management("/actuator/health/liveness"), String.class).getStatusCode().value()).isEqualTo(200);
+		assertThat(restTemplate.getForEntity(management("/actuator/health/readiness"), String.class).getStatusCode().value()).isEqualTo(200);
+		assertThat(restTemplate.getForObject(management("/actuator/health"), String.class)).contains("\"status\":\"UP\"");
 	}
 
 	@Test
-	void metricsAreForAdminsOnly() {
-		AuthResponse plain = register("ob_plain");
+	void metricsAreOnTheManagementPortAndTheyAreNotOnThePublicOne() {
 		String admin = adminToken("ob_admin");
 
-		assertThat(status("/actuator/prometheus", null)).as("not signed in").isEqualTo(401);
-		assertThat(status("/actuator/prometheus", plain.accessToken())).as("a plain user").isEqualTo(403);
-		assertThat(status("/actuator/metrics", plain.accessToken())).as("a plain user, metrics list").isEqualTo(403);
-		assertThat(status("/actuator/prometheus", admin)).as("an admin").isEqualTo(200);
-		assertThat(scrape(admin)).contains("jvm_memory_used_bytes").contains("http_server_requests_seconds");
+		assertThat(scrape()).contains("jvm_memory_used_bytes").contains("http_server_requests_seconds");
+		assertThat(restTemplate.getForEntity(management("/actuator/metrics"), String.class).getStatusCode().value()).isEqualTo(200);
+		assertThat(status("/actuator/prometheus", null)).as("public port, not signed in").isEqualTo(401);
+		assertThat(status("/actuator/prometheus", admin)).as("public port, even an admin").isEqualTo(404);
+		assertThat(status("/actuator/health", null)).as("public port, health").isEqualTo(401);
 	}
 
 	@Test
 	void theOutboxBacklogIsMeasured() {
-		String admin = adminToken("ob_admin2");
-		outboxRelay.stop();
+				outboxRelay.stop();
 		OutboxEvent stuck = null;
 		try {
-			Double before = metric(scrape(admin), "instaklon_outbox_unsent_events");
+			Double before = metric(scrape(), "instaklon_outbox_unsent_events");
 			assertThat(before).as("the metric exists").isNotNull();
 			stuck = outboxRepository.save(OutboxEvent.builder().topic("notifications").eventKey("ob")
 					.payloadType("notification").payload("{}").build());
 			sleep(1100);
 
-			String scraped = scrape(admin);
+			String scraped = scrape();
 
 			assertThat(metric(scraped, "instaklon_outbox_unsent_events")).isEqualTo(before + 1);
 			assertThat(metric(scraped, "instaklon_outbox_oldest_unsent_age_seconds")).as("it has been waiting").isGreaterThanOrEqualTo(1.0);
@@ -142,28 +146,26 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void postsWaitingForModerationAreMeasured() {
-		String admin = adminToken("ob_admin3");
-		AuthResponse author = register("ob_author");
-		Double before = metric(scrape(admin), "instaklon_posts_pending_moderation");
+				AuthResponse author = register("ob_author");
+		Double before = metric(scrape(), "instaklon_posts_pending_moderation");
 		assertThat(before).as("the metric exists").isNotNull();
 
 		postRepository.save(Post.builder().userId(author.userId()).caption("waiting").status(PostStatus.PENDING).build());
 
-		assertThat(metric(scrape(admin), "instaklon_posts_pending_moderation")).isEqualTo(before + 1);
+		assertThat(metric(scrape(), "instaklon_posts_pending_moderation")).isEqualTo(before + 1);
 	}
 
 	@Test
 	void moderationVerdictsAreCounted() throws IOException {
-		String admin = adminToken("ob_admin4");
-		AuthResponse author = register("ob_author2");
-		Double before = metric(scrape(admin), "instaklon_moderation_verdicts_total");
+				AuthResponse author = register("ob_author2");
+		Double before = metric(scrape(), "instaklon_moderation_verdicts_total");
 
 		Post waiting = postRepository.save(Post.builder().userId(author.userId()).caption("counted").status(PostStatus.PENDING).build());
 		kafkaTemplate.send(Topics.POST_MODERATED, waiting.getId().toString(),
 				new PostModeratedEvent(waiting.getId(), ModerationVerdict.SAFE, 0.01));
 
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
-			Double after = metric(scrape(admin), "instaklon_moderation_verdicts_total");
+			Double after = metric(scrape(), "instaklon_moderation_verdicts_total");
 			assertThat(after).isNotNull().isGreaterThan(before == null ? 0.0 : before);
 		});
 	}

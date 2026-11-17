@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -37,12 +38,13 @@ import java.time.Duration;
 import static org.awaitility.Awaitility.await;
 
 /**
- * Redis only speeds things up (the Discover ranking and a short user cache); the data lives in Postgres. So when
+ * Redis only speeds things up (the Discover ranking and a few caches); the data lives in Postgres. So when
  * Redis is gone the API must keep working, with a Discover that may be empty, instead of failing every request.
  * This class has a Redis of its own, because the test stops it for good; Postgres and Kafka are the shared ones.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.moderation.sweep-interval=PT1H", "app.trending.reconcile-initial-delay=PT1H",
-		"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000" })
+		"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000",
+		"management.server.port=0" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 class RedisOutageIntegrationTest {
@@ -61,6 +63,13 @@ class RedisOutageIntegrationTest {
 		registry.add("spring.datasource.username", IntegrationTestBase.postgres::getUsername);
 		registry.add("spring.datasource.password", IntegrationTestBase.postgres::getPassword);
 		registry.add("spring.kafka.bootstrap-servers", IntegrationTestBase.kafka::getBootstrapServers);
+	}
+
+	@LocalManagementPort
+	int managementPort;
+
+	private String management(String path) {
+		return "http://localhost:" + managementPort + path;
 	}
 
 	@Autowired
@@ -121,38 +130,30 @@ class RedisOutageIntegrationTest {
 		AuthResponse author = register("ro_author");
 		AuthResponse fan = register("ro_fan");
 		Long post = publishedPost(author);
-		// with Redis up, the fan's lookup is cached and the post can be liked
+		// with Redis up the post can be liked
 		SoftAssertions healthy = new SoftAssertions();
 		healthy.assertThat(status(HttpMethod.POST, "/api/posts/" + post + "/like", fan).is2xxSuccessful()).as("like while Redis is up").isTrue();
 		healthy.assertThat(status(HttpMethod.DELETE, "/api/posts/" + post + "/like", fan).is2xxSuccessful()).as("unlike while Redis is up").isTrue();
 		healthy.assertAll();
 
-		String adminEmail = "ro_admin@example.com";
-		register("ro_admin");
-		com.instaklon.user.User adminUser = userRepository.findByEmail(adminEmail).orElseThrow();
-		adminUser.setRole(com.instaklon.user.Role.ADMIN);
-		userRepository.save(adminUser);
-		AuthResponse admin = restTemplate.postForEntity("/api/auth/login",
-				new LoginRequest(adminEmail, "password123"), AuthResponse.class).getBody();
-
 		ownRedis.stop();
-		AuthResponse newcomer = register("ro_newcomer"); // never cached; registering does not need Redis
+		AuthResponse newcomer = register("ro_newcomer"); // registering does not need Redis
 
 		SoftAssertions outage = new SoftAssertions();
-		outage.assertThat(status(HttpMethod.GET, "/api/posts/" + post, fan).value()).as("read a post, user cached before the outage").isEqualTo(200);
-		outage.assertThat(status(HttpMethod.GET, "/api/posts/" + post, newcomer).value()).as("read a post, user never cached").isEqualTo(200);
+		outage.assertThat(status(HttpMethod.GET, "/api/posts/" + post, fan).value()).as("read a post, signed in before the outage").isEqualTo(200);
+		outage.assertThat(status(HttpMethod.GET, "/api/posts/" + post, newcomer).value()).as("read a post, signed up during the outage").isEqualTo(200);
 		outage.assertThat(status(HttpMethod.GET, "/api/feed", fan).value()).as("feed").isEqualTo(200);
 		outage.assertThat(status(HttpMethod.GET, "/api/discover", fan).value()).as("discover (may be empty)").isEqualTo(200);
 		outage.assertThat(status(HttpMethod.POST, "/api/posts/" + post + "/like", fan).value()).as("like").isEqualTo(200);
 		outage.assertThat(likeRepository.findByPostIdAndUserId(post, fan.userId())).as("the like is stored in Postgres").isPresent();
 		outage.assertThat(status(HttpMethod.DELETE, "/api/posts/" + post + "/like", fan).value()).as("unlike").isEqualTo(200);
-		outage.assertThat(restTemplate.getForEntity("/actuator/health/readiness", String.class).getStatusCode().value())
+		outage.assertThat(restTemplate.getForEntity(management("/actuator/health/readiness"), String.class).getStatusCode().value())
 				.as("still ready: the API works without Redis, so the instance must stay in rotation").isEqualTo(200);
-		outage.assertThat(restTemplate.getForEntity("/actuator/health/liveness", String.class).getStatusCode().value())
+		outage.assertThat(restTemplate.getForEntity(management("/actuator/health/liveness"), String.class).getStatusCode().value())
 				.as("alive").isEqualTo(200);
-		outage.assertThat(restTemplate.getForEntity("/actuator/health", String.class).getStatusCode().value())
+		outage.assertThat(restTemplate.getForEntity(management("/actuator/health"), String.class).getStatusCode().value())
 				.as("the overall health shows operators that Redis is down").isEqualTo(503);
-		String metrics = restTemplate.exchange("/actuator/prometheus", HttpMethod.GET, as(admin), String.class).getBody();
+		String metrics = restTemplate.getForObject(management("/actuator/prometheus"), String.class);
 		java.util.regex.Matcher failures = java.util.regex.Pattern
 				.compile("^instaklon_redis_failures_total(\\{[^}]*\\})? (\\S+)$", java.util.regex.Pattern.MULTILINE).matcher(metrics);
 		outage.assertThat(failures.find() ? Double.parseDouble(failures.group(2)) : -1).as("failed Redis calls are counted").isGreaterThan(0.0);

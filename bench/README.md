@@ -84,7 +84,7 @@ bench/run.sh v0 --keep              # leave the stack running afterwards
 Needs Docker, `k6` and `python3`. The script builds the application images from the working tree, starts the
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
-All traffic (k6, Prometheus' token setup) goes through the api-gateway on :8080; the monolith listens on :8082 and
+All traffic (k6) goes through the api-gateway on :8080; the monolith listens on :8082 (actuator on :8083) and
 moderation-service on :8081. It refuses to run when something else listens on one of these ports (for example a dev
 service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
@@ -98,8 +98,8 @@ report), `summary.json`, and per run `run-N/`: `report.html` (k6 dashboard), `su
 ## Watching a run
 
 With the stack up (during a run, or after `--keep`): Grafana http://localhost:3000 (anonymous viewer, dashboard
-"InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus` of the monolith, which needs an admin
-token (moderation-service's is open, see above); `run.sh` creates a `bench_prom` admin user and a token file (git-ignored) for it every run.
+"InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus` of the monolith on its management port
+(`app:8083`, no token: that port is not routed and is published on 127.0.0.1 only), like the other services.
 
 ## Never against the dev database
 

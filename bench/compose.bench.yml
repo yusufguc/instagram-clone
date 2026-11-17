@@ -87,7 +87,6 @@ services:
       - "9090:9090"
     volumes:
       - ./bench/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./bench/prometheus/secrets:/etc/prometheus/secrets:ro
     depends_on:
       - app
       - api-gateway

@@ -5,12 +5,10 @@ global:
 scrape_configs:
   - job_name: instaklon
     metrics_path: /actuator/prometheus
-    # /actuator/** needs an admin's bearer token. run.sh mints one per run (the database is new every run, so the
-    # admin user is too) and writes it here; Prometheus re-reads the file on every scrape.
-    authorization:
-      credentials_file: /etc/prometheus/secrets/token
+    # The monolith's actuator is on its management port (8083, ADR-0010): not routed, no token, and published on the
+    # host's loopback only.
     static_configs:
-      - targets: ["app:8082"]
+      - targets: ["app:8083"]
 
   # moderation-service has no Spring Security (no users, no login), so its actuator endpoint is open. That is safe here:
   # it only listens on the bench's compose network (and on localhost:8081 of this machine), and exposes

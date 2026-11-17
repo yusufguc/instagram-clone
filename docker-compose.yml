@@ -84,9 +84,11 @@ services:
       - garage
     # The monolith is only meant to be reached through api-gateway (ADR-0009: it trusts the gateway's forwarded
     # headers). It is published on the host's loopback only, for health checks, the benchmark and Swagger while developing;
-    # never on the network.
+    # never on the network. Actuator (health, metrics, prometheus) is on :8083, which is not routed and needs no token
+    # (ADR-0010); also loopback only, and Prometheus reaches it inside the compose network.
     ports:
       - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
     environment:
       INSTAKLON_DB_HOST: postgres
       INSTAKLON_DB_PORT: 5432
