@@ -57,6 +57,17 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-opentelemetry</artifactId>
+			<exclusions>
+				<!-- okhttp 5 and minio's okhttp 4 contain the same packages and clash on okio; the JDK sender below has no such dependency. -->
+				<exclusion>
+					<groupId>io.opentelemetry</groupId>
+					<artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-exporter-sender-jdk</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>io.minio</groupId>
