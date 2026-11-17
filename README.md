@@ -1,30 +1,39 @@
 # InstaKlon
 
-A learning-focused full-stack social photo-sharing app. Backend is a Spring Boot monolith (to be split into microservices in Phase 4), built around an async NSFW/nude-content moderation pipeline. Frontend (React + TypeScript) is added last, after the backend and DevOps layers are done.
+A social photo-sharing app (Spring Boot + React) built as a step-by-step learning series: first a monolith (v0), then
+split into microservices one service at a time. Every version goes through the same steps, so the history shows what
+each one changed and what it cost:
+
+1. an [ADR](docs/adr/) that says why,
+2. small pull requests, each one building and passing CI on its own,
+3. a prediction written down before measuring,
+4. the same load test with the same resource budget ([`bench/`](bench/README.md)),
+5. a report and an interactive step-by-step explainer ([`docs/versions/`](docs/versions/README.md)),
+6. a git tag and a GitHub release with the raw results.
 
 ## Versions
 
-The project is built as a monolith first (v0) and then split into microservices one service at a time. Every version is
-load-tested the same way ([`bench/`](bench/README.md)); the scorecard is in [`docs/versions/`](docs/versions/README.md).
+| Version | What changed | Report | Explainer | Release |
+|---|---|---|---|---|
+| v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
+| v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
+| v2 | API gateway, RS256 + JWKS | planned | | |
+| v3 | notification-service | planned | | |
+| v4 | media-service, gRPC, circuit breaker | planned | | |
+| v5 | identity + core services | planned | | |
 
-| Version | What changed | Status |
-|---|---|---|
-| [v0](docs/versions/v0-monolith.md) | Monolith baseline | measured |
-| v1 | moderation-service + tracing | planned |
-| v2 | API gateway, RS256 + JWKS | planned |
-| v3 | notification-service | planned |
-| v4 | media-service, gRPC, circuit breaker | planned |
-| v5 | identity + core services | planned |
+The scorecard that compares the versions side by side is [`docs/versions/README.md`](docs/versions/README.md). The
+explainer is a single HTML file: open it from a clone (or download it) in a browser.
 
 ## Overview
 
 - User: sign-up/login, JWT + refresh token, profile, follow/follower relation
-- Post: photo/caption sharing, feed, hashtags
-- Moderation: automatic NSFW/nude content check before publishing (async)
+- Post: photo/caption sharing, feed
+- Moderation: automatic NSFW/nude content check before publishing, in its own service since v1 (async, over Kafka)
 - Media: Garage (S3-compatible) — original + thumbnail, pre-signed URL
 - Engagement: likes, comments, trending/discover via Redis sorted set
 - Notification: async notifications via Kafka (follow, like, comment, post rejected)
-- Infra: PostgreSQL, Redis, Flyway, OpenAPI, Testcontainers
+- Infra: PostgreSQL, Redis, Kafka, Flyway, OpenAPI, Testcontainers, OpenTelemetry + Jaeger
 
 Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/README.md](bench/README.md) for how to measure, and [docs/load-test-baseline.md](docs/load-test-baseline.md) for the first (historical) baseline.
 
@@ -64,17 +73,39 @@ Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/RE
 13. As a user, I get notified when someone follows me, likes my post, or
     comments on it.
 
-## Architecture
+## Architecture (v1)
 
-![Architecture](docs/architecture.png)
+```mermaid
+flowchart LR
+  U["Browser<br/>React SPA"] -->|REST /api| M
+  subgraph M["monolith :8080"]
+    direction TB
+    M1["user, auth, rate limit"]
+    M2["post, media, feed, engagement, notification"]
+    M3["applies moderation verdicts, admin review queue"]
+    M4["outbox relay"]
+  end
+  subgraph S["moderation-service :8081"]
+    direction TB
+    S1["post-uploaded consumer"]
+    S2["outbox relay"]
+  end
+  M4 -.->|post-uploaded| K{{"Kafka"}}
+  K -.-> S1
+  S2 -.->|post-moderated| K
+  K -.-> M3
+  M --> PG[("PostgreSQL<br/>instaklon")]
+  S --> PG2[("PostgreSQL<br/>moderation")]
+  M --> R[("Redis")]
+  M --> G[("Garage S3")]
+  S -->|read-only key| G
+  S1 -->|HTTP| N["NudeNet model"]
+```
 
-`User`, `Post`, `Moderation` and `Engagement` also read/write PostgreSQL
-directly via JPA for their own data (not drawn above, to keep the diagram
-focused on the async moderation flow).
-
-Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED`
-posts wait in an admin review queue (see user stories 10-11); an admin
-decision moves them to `PUBLISHED` or `REJECTED`.
+Each service writes only its own database; the only path between them is Kafka, through a transactional outbox on each
+side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` posts wait in an admin review queue (user
+stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
+failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html).
 
 ## ADRs
 
@@ -91,13 +122,13 @@ decision moves them to `PUBLISHED` or `REJECTED`.
 
 - Backend: Spring Boot, PostgreSQL, Redis, Kafka, Garage (S3-compatible), Flyway, OpenAPI
 - Test: Testcontainers, k6 (load testing)
-- Frontend: React, TypeScript, Vite (added last)
-- DevOps: Docker, Kubernetes, Terraform, Ansible, CI/CD, Monitoring
+- Frontend: React, TypeScript, Vite, Tailwind
+- Operations: Docker Compose, GitHub Actions CI, Prometheus + Grafana, OpenTelemetry + Jaeger
 
 ## Roadmap
 
-The detailed sprint/day roadmap is kept in `plan.md` (not part of this repo,
-local tracking only).
+The next steps are the planned versions in the table above: an API gateway (v2), then notification (v3), media (v4) and
+identity (v5) as their own services, each measured against the versions before it.
 
 ## Local Development
 

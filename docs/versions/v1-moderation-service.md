@@ -15,6 +15,17 @@ It has its own database, consumes `post-uploaded` from Kafka, asks the NSFW mode
 [v0](v0-monolith.md); the application budget (4 CPUs, 2 GiB in total) is split into monolith 3 CPUs / 1.5 GiB and
 moderation-service 1 CPU / 512 MiB.
 
+## Pull requests
+
+| PR | What it did |
+|---|---|
+| [#56](https://github.com/yusufguc/instagram-clone/pull/56) | Multi-module Maven build; the application moves to `services/monolith` with no code change |
+| [#57](https://github.com/yusufguc/instagram-clone/pull/57) | `libs/events`: event contracts and logical type names on the wire ([ADR-0006](../adr/0006-shared-libraries-hold-contracts.md)) |
+| [#58](https://github.com/yusufguc/instagram-clone/pull/58) | `libs/outbox`: the transactional outbox as a shared library, one table per service |
+| [#59](https://github.com/yusufguc/instagram-clone/pull/59) | moderation-service with its own database; the monolith only applies verdicts ([ADR-0007](../adr/0007-extract-moderation-service.md)) |
+| [#60](https://github.com/yusufguc/instagram-clone/pull/60) | Distributed tracing with OpenTelemetry and Jaeger, trace context carried through the outbox ([ADR-0008](../adr/0008-distributed-tracing.md)) |
+| [#61](https://github.com/yusufguc/instagram-clone/pull/61) | Benchmark with the split budget, this report, the explainer |
+
 ## Step-by-step explainer
 
 [`v1-moderation-service.explainer.html`](v1-moderation-service.explainer.html) walks through v1 in 18 animated steps on
