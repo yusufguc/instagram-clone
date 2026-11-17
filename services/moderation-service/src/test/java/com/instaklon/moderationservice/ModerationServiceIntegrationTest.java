@@ -152,6 +152,31 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 	}
 
 	@Test
+	void theTraceOfAnUploadContinuesThroughTheConsumerAndTheOutboxIntoTheVerdictMessage() throws Exception {
+		PostUploadedEvent event = uploaded(10);
+		String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+		// A plain producer: the application's own template would start a trace of its own and overwrite this header.
+		Properties props = new Properties();
+		props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+		props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+		props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+		try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+			ProducerRecord<String, String> record = new ProducerRecord<>(Topics.POST_UPLOADED, String.valueOf(event.postId()),
+					"{\"postId\":" + event.postId() + ",\"authorId\":7,\"mediaKey\":\"" + event.mediaKey() + "\"}");
+			record.headers().add("__TypeId__", "post-uploaded".getBytes(StandardCharsets.UTF_8));
+			record.headers().add("traceparent", ("00-" + traceId + "-00f067aa0ba902b7-01").getBytes(StandardCharsets.UTF_8));
+			producer.send(record).get();
+		}
+		awaitResult(event.postId());
+
+		List<ConsumerRecord<String, String>> messages = recordsWithKey(Topics.POST_MODERATED, event.postId(), 1);
+		assertThat(messages).hasSize(1);
+		var header = messages.get(0).headers().lastHeader("traceparent");
+		assertThat(header).as("traceparent header on post-moderated").isNotNull();
+		assertThat(new String(header.value(), StandardCharsets.UTF_8).split("-")[1]).isEqualTo(traceId);
+	}
+
+	@Test
 	void aSecondPostUploadedForTheSamePostCallsTheModelOnceAndRepeatsTheVerdict() throws Exception {
 		PostUploadedEvent event = uploaded(55);
 
