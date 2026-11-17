@@ -37,6 +37,10 @@ server:
   port: 8080
 
 management:
+  server:
+    # Actuator is not on the public port: the gateway is the entrance, and metrics must not be readable through it.
+    # This port is not routed and is not published to the network (compose publishes it on 127.0.0.1 at most).
+    port: ${GATEWAY_MANAGEMENT_PORT:8090}
   endpoints:
     web:
       exposure:

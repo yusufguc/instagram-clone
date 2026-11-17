@@ -237,7 +237,7 @@ start_app() {
   "${DC[@]}" up -d --no-deps app moderation-service api-gateway >/dev/null
   wait_ready app 8082
   wait_ready moderation-service 8081
-  wait_ready api-gateway 8080
+  wait_ready api-gateway 8090
 }
 
 # /actuator/prometheus of the monolith is for admins only (moderation-service has no security, so its endpoint needs no

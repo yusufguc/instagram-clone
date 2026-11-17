@@ -62,4 +62,6 @@ We want one entry point where these are handled once, without changing what the 
 - A second Spring Boot version (4.0.9) in the repository until Spring Cloud supports 4.1.
 - The monolith is only safe to expose through the gateway: its forwarded-header trust and its (later) token trust assume
   that. Compose does not publish it on the network; a real deployment must not either.
+- The gateway's actuator is on a separate management port (8090, `GATEWAY_MANAGEMENT_PORT`) that is not routed, so the
+  public port serves no metrics. Compose publishes it on the host's loopback only.
 - Rate limits keyed by address are only as honest as the trusted-proxy list.
