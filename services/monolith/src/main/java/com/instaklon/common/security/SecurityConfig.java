@@ -1,6 +1,6 @@
 package com.instaklon.common.security;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -65,9 +65,10 @@ public class SecurityConfig {
 						.requestMatchers("/api/auth/**", "/error").permitAll()
 						.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
 						.requestMatchers("/.well-known/jwks.json").permitAll()
-						// Probes are public so a load balancer can ask; everything else on /actuator (metrics) is for admins.
-						.requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
-						.requestMatchers("/actuator/**").hasRole("ADMIN")
+						// Actuator lives on the management port, which is not routed and not reachable from the network:
+						// there it needs no token. The matcher is the actuator's own, so on the public port it matches
+						// nothing and a request for /actuator/** falls through to "authenticated".
+						.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.anyRequest().authenticated()
 				)

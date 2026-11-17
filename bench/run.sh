@@ -80,7 +80,7 @@ fi
 
 # The harness owns the gateway, app and moderation-service containers; stop leftovers first so they are not mistaken for something else on their ports.
 "${DC[@]}" stop api-gateway app moderation-service >/dev/null 2>&1 || true
-for port in 8080 8081 8082; do
+for port in 8080 8081 8082 8083 8090; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Something else is listening on :$port (a dev service started with mvnw?). Stop it first." >&2
     exit 1
@@ -112,9 +112,6 @@ echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$D
 
 echo "Building the app image from the working tree..."
 "${DC[@]}" build api-gateway app moderation-service
-
-# Holds the generated Prometheus token (git-ignored); the directory must exist before the container is created.
-mkdir -p bench/prometheus/secrets
 
 echo "Starting infrastructure..."
 "${DC[@]}" up -d postgres kafka redis garage nsfw-model
@@ -235,35 +232,9 @@ wait_ready() {
 
 start_app() {
   "${DC[@]}" up -d --no-deps app moderation-service api-gateway >/dev/null
-  wait_ready app 8082
+  wait_ready app 8083
   wait_ready moderation-service 8081
   wait_ready api-gateway 8090
-}
-
-# /actuator/prometheus of the monolith is for admins only (moderation-service has no security, so its endpoint needs no
-# token), so Prometheus needs an admin's bearer token. The database is new every
-# run: register a user, make it an admin directly in the database, and sign a day-long token with the app's own
-# JWT secret (the dev default; the bench never overrides it). Prometheus reads the file on every scrape.
-prepare_prometheus_auth() {
-  local body='{"username":"bench_prom","email":"bench_prom@example.com","password":"password123"}'
-  curl -fs -X POST -H 'Content-Type: application/json' -d "$body" http://localhost:8080/api/auth/register >/dev/null
-  "${DC[@]}" exec -T postgres psql -U instaklon -d "$BENCH_DB" -v ON_ERROR_STOP=1 \
-    -c "UPDATE users SET role = 'ADMIN' WHERE username = 'bench_prom'" >/dev/null
-  JWT_SECRET="${INSTAKLON_JWT_SECRET:-dev-only-secret-change-before-any-real-deployment-0123456789}" \
-  TOKEN_FILE="bench/prometheus/secrets/token" python3 - <<'PY'
-import base64, hashlib, hmac, json, os, time
-secret = os.environ["JWT_SECRET"].encode()
-# jjwt picks the HMAC strength from the key length.
-alg, digest = ("HS512", hashlib.sha512) if len(secret) >= 64 else ("HS384", hashlib.sha384) if len(secret) >= 48 else ("HS256", hashlib.sha256)
-b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=")
-now = int(time.time())
-signing_input = b64(json.dumps({"alg": alg}).encode()) + b"." + b64(json.dumps(
-    {"sub": "bench_prom@example.com", "iat": now, "exp": now + 86400}).encode())
-token = signing_input + b"." + b64(hmac.new(secret, signing_input, digest).digest())
-with open(os.environ["TOKEN_FILE"], "wb") as f:
-    f.write(token)
-PY
-  chmod 644 bench/prometheus/secrets/token
 }
 
 # CPU and memory of every container, every ~5 s (docker stats itself takes about 2 s per call).
@@ -331,8 +302,6 @@ with open(path, "w") as f:
     json.dump(meta, f, indent=2)
 EOF
   fi
-  prepare_prometheus_auth
-
   echo "Warm-up (output discarded)..."
   if ! k6 run -e MODE=warmup bench/load-test.js > "$RUN_DIR/warmup.log" 2>&1; then
     echo "Warm-up failed:" >&2
