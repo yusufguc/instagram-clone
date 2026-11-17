@@ -8,12 +8,28 @@
 | Services | 2 applications: monolith + moderation-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
 | Results | [`bench/results/v1/`](../../bench/results/v1/) |
 
-v1 moves content moderation out of the monolith into `services/moderation-service` ([ADR-0007](../adr/0007-moderation-service.md)).
+v1 moves content moderation out of the monolith into `services/moderation-service` ([ADR-0007](../adr/0007-extract-moderation-service.md)).
 It has its own database, consumes `post-uploaded` from Kafka, asks the NSFW model, and publishes the verdict as
 `post-moderated`; the monolith only applies the verdict. Distributed tracing came with it
 ([ADR-0008](../adr/0008-distributed-tracing.md)). The measurement uses the same harness and traffic as
 [v0](v0-monolith.md); the application budget (4 CPUs, 2 GiB in total) is split into monolith 3 CPUs / 1.5 GiB and
 moderation-service 1 CPU / 512 MiB.
+
+## Step-by-step explainer
+
+[`v1-moderation-service.explainer.html`](v1-moderation-service.explainer.html) walks through v1 in 18 animated steps on
+one diagram: the journey of one upload, what happens when something breaks, and what the benchmark measured. It is a
+single self-contained file (English and Turkish); download it or open it from a clone in any browser. `#en-8` or `#tr-8`
+at the end of the address opens a given step in a given language. Selected steps:
+
+| | |
+|---|---|
+| ![Step 3: the monolith's outbox relay polls every 500 ms](img/v1-step-3.png) | ![Step 6: moderation-service's own relay, a second wait](img/v1-step-6.png) |
+| **Step 3.** The row waits until the monolith's outbox relay polls (every 500 ms). | **Step 6.** moderation-service has its own relay: a second wait that v0 did not have. |
+| ![Step 8: one upload as one trace](img/v1-step-8.png) | ![Step 10: a duplicate message changes nothing](img/v1-step-10.png) |
+| **Step 8.** One real upload as one trace across both services (Jaeger). | **Step 10.** A duplicate delivery: no second model call, `status='PENDING'` makes it a no-op. |
+| ![Step 15: expected load](img/v1-step-15.png) | ![Step 16: upload to published](img/v1-step-16.png) |
+| **Step 15.** Expected load: the monolith uses about 1.1 of its 3 cores; latency unchanged. | **Step 16.** Upload to published: +225 ms at the median, +398 ms at p95. |
 
 ## Prediction (written before measuring)
 
@@ -195,6 +211,9 @@ Worse:
 ## Limits of these numbers
 
 - One laptop, no network between client and server; load generator and system under test share the machine.
+- Power: v1 ran on battery with Low Power Mode off (recorded in `meta.json`). v0's power source was not recorded (the
+  harness started recording it after the v0 runs), so this is an uncontrolled difference. On Apple silicon, battery
+  power alone does not lower CPU performance; Low Power Mode does, and the harness refuses to run with it on.
 - Stress, and the traced run, are single runs. The 3-run median is only for the expected-load table.
 - The small data set (100 posts, 50 users) and one partition per topic, as in v0.
 - Discarded: no measured run was thrown away. The first attempt at the traced run failed to start three times because

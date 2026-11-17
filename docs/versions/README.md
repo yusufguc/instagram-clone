@@ -7,7 +7,11 @@ is measured with the same harness ([`bench/`](../../bench/README.md)):
 - same seeded data and traffic,
 - median of three runs.
 
-| | [v0](v0-monolith.md) monolith | [v1](v1-moderation-service.md) moderation | v2 gateway | v3 notification | v4 media | v5 identity + core |
+Each version is documented the same way: a report (`vN-*.md`: prediction written before measuring, results, what got
+better and worse), an interactive step-by-step explainer (`vN-*.explainer.html`, a single file to open in a browser)
+with screenshots in the report, and the raw results under `bench/results/vN/`.
+
+| | [v0](v0-monolith.md) monolith | [v1](v1-moderation-service.md) moderation ([explainer](v1-moderation-service.explainer.html)) | v2 gateway | v3 notification | v4 media | v5 identity + core |
 |---|---:|---:|---:|---:|---:|---:|
 | application services | 1 | 2 | | | | |
 | p95 latency at 150 it/s | 10 ms | 9 ms | | | | |
