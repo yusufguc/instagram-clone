@@ -2,6 +2,7 @@ package com.instaklon.outbox;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -48,8 +49,8 @@ public class OutboxAutoConfiguration {
 
 	@Bean
 	@ConditionalOnMissingBean
-	public OutboxPublisher outboxPublisher(OutboxRepository outboxRepository) {
-		return new OutboxPublisher(outboxRepository);
+	public OutboxPublisher outboxPublisher(OutboxRepository outboxRepository, ObjectProvider<OutboxTracing> tracing) {
+		return new OutboxPublisher(outboxRepository, tracing.getIfAvailable(() -> OutboxTracing.NONE));
 	}
 
 	@Bean
@@ -61,9 +62,25 @@ public class OutboxAutoConfiguration {
 			@Value("${app.outbox.keep-sent:P1D}") Duration keepSent,
 			@Value("${app.outbox.poll-interval-ms:500}") long pollIntervalMs,
 			@Value("${app.outbox.cleanup-interval:PT1H}") Duration cleanupInterval,
-			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait) {
+			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait,
+			ObjectProvider<OutboxTracing> tracing) {
 		return new OutboxRelay(outboxRepository, kafkaTemplate, transactionManager, batchSize, sendTimeout, keepSent,
-				pollIntervalMs, cleanupInterval, stopWait);
+				pollIntervalMs, cleanupInterval, stopWait, tracing.getIfAvailable(() -> OutboxTracing.NONE));
+	}
+
+	/** Only when Micrometer Tracing is present; the nested class keeps the Micrometer Tracing types out of the way when it does not. */
+	@Configuration(proxyBeanMethods = false)
+	@ConditionalOnClass(Tracer.class)
+	static class OutboxTracingConfiguration {
+
+		@Bean
+		@ConditionalOnMissingBean(OutboxTracing.class)
+		OutboxTracing outboxTracing(ObjectProvider<Tracer> tracer) {
+			// Looked up lazily, so this does not depend on the order of the tracing auto-configurations.
+			Tracer found = tracer.getIfAvailable();
+			return found == null ? OutboxTracing.NONE : new MicrometerOutboxTracing(found);
+		}
+
 	}
 
 	/**

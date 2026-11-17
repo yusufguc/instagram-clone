@@ -44,6 +44,7 @@ public class OutboxRelay implements SmartLifecycle {
 	private final long pollIntervalMs;
 	private final Duration cleanupInterval;
 	private final Duration stopWait;
+	private final OutboxTracing tracing;
 	private ScheduledExecutorService executor;
 	private volatile boolean stopping;
 
@@ -55,6 +56,20 @@ public class OutboxRelay implements SmartLifecycle {
 			long pollIntervalMs,
 			Duration cleanupInterval,
 			Duration stopWait) {
+		this(outboxRepository, kafkaTemplate, transactionManager, batchSize, sendTimeout, keepSent, pollIntervalMs,
+				cleanupInterval, stopWait, OutboxTracing.NONE);
+	}
+
+	public OutboxRelay(OutboxRepository outboxRepository, KafkaTemplate<String, Object> kafkaTemplate,
+			PlatformTransactionManager transactionManager,
+			int batchSize,
+			Duration sendTimeout,
+			Duration keepSent,
+			long pollIntervalMs,
+			Duration cleanupInterval,
+			Duration stopWait,
+			OutboxTracing tracing) {
+		this.tracing = tracing;
 		this.outboxRepository = outboxRepository;
 		this.kafkaTemplate = kafkaTemplate;
 		this.transaction = new TransactionTemplate(transactionManager);
@@ -141,7 +156,8 @@ public class OutboxRelay implements SmartLifecycle {
 					log.error("outbox event {} for {} can never be sent and was set aside: {}", event.getId(), event.getTopic(), e.toString());
 					continue;
 				}
-				try {
+				// Rows without a stored context (older rows, the sweeper's) simply start a new trace.
+				try (OutboxTracing.Scope ignored = tracing.restore(event.getTraceParent())) {
 					CompletableFuture<SendResult<String, Object>> sending = kafkaTemplate.send(event.getTopic(), event.getEventKey(), payload);
 					inFlight.add(new InFlight(event, sending));
 					if (sending.isCompletedExceptionally()) {
