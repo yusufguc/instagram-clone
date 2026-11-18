@@ -64,6 +64,9 @@ services:
     mem_limit: 384m
     environment:
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # The limiter's buckets live in the bench Redis database, which run.sh flushes before every run, like the monolith's.
+      SPRING_DATA_REDIS_DATABASE: "1"
+      INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   moderation-service:
     # The other part of the application budget (see app above).

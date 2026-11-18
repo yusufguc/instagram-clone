@@ -1,0 +1,57 @@
+package com.instaklon.gateway;
+
+import com.sun.net.httpserver.HttpServer;
+import org.springframework.http.HttpHeaders;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/** Stands in for the monolith and records what reached it, so a test can tell "rejected" from "forwarded". */
+final class UpstreamStub {
+
+	record Seen(String method, String uri, HttpHeaders headers) {
+	}
+
+	private final List<Seen> seen = new CopyOnWriteArrayList<>();
+	private final HttpServer server;
+
+	UpstreamStub() {
+		try {
+			server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/", exchange -> {
+				HttpHeaders headers = new HttpHeaders();
+				exchange.getRequestHeaders().forEach(headers::addAll);
+				seen.add(new Seen(exchange.getRequestMethod(), exchange.getRequestURI().toString(), headers));
+				byte[] body = ("upstream:" + exchange.getRequestURI()).getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Set-Cookie", "refresh_token=abc; Path=/api/auth; HttpOnly");
+				exchange.sendResponseHeaders(200, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
+			server.start();
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	String uri() {
+		return "http://127.0.0.1:" + server.getAddress().getPort();
+	}
+
+	List<Seen> seen() {
+		return seen;
+	}
+
+	void forget() {
+		seen.clear();
+	}
+
+	void stop() {
+		server.stop(0);
+	}
+
+}
