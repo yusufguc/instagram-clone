@@ -34,6 +34,11 @@ version. `summary.md` reports the sum over the application's containers, so ever
 The limits are ceilings. Sum of memory limits is about 5.6 GiB of the ~7.6 GiB Docker VM. Changing a limit
 changes the baseline: do it only together with a new baseline for every version.
 
+The gateway limits requests per user with counters in Redis database 1 (flushed before every run with the rest of the
+bench state). Its default limits (100 requests per second per user, burst 200; 50 per second per address, burst 100) sit
+above the busiest user of the stress run, so the benchmark never receives a 429 ([ADR-0011](../docs/adr/0011-edge-authentication-and-rate-limit.md)
+has the arithmetic); `RateLimitDefaultsTest` fails if someone lowers them below that.
+
 Tracing is off in the measured runs (`INSTAKLON_TRACING_SAMPLING=0` in the overlay, no Jaeger), like in v0, so the
 numbers stay comparable ([ADR-0008](../docs/adr/0008-distributed-tracing.md)). `--traced` is the one exception: it
 samples every request (1.0), starts Jaeger and writes to a folder with the suffix `-traced`, only to report what tracing

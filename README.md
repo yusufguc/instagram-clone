@@ -17,7 +17,7 @@ each one changed and what it cost:
 |---|---|---|---|---|
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
-| v2 | API gateway, RS256 + JWKS | planned | | |
+| v2 | API gateway, RS256 + JWKS, edge validation, rate limit | planned | | |
 | v3 | notification-service | planned | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
@@ -98,14 +98,18 @@ flowchart LR
   M --> PG[("PostgreSQL<br/>instaklon")]
   S --> PG2[("PostgreSQL<br/>moderation")]
   M --> R[("Redis")]
+  GW --> R
+  GW -.->|"GET /.well-known/jwks.json"| M
   M --> G[("Garage S3")]
   S -->|read-only key| G
   S1 -->|HTTP| N["NudeNet model"]
 ```
 
-The gateway is the only address the browser knows: it answers CORS and forwards every API request to the monolith, telling
-it who the caller was through `X-Forwarded-For` (the monolith believes that header only from trusted proxies). The next
-steps of v2 put token validation and a request limiter there too ([ADR-0009](docs/adr/0009-api-gateway.md)). Each service
+The gateway is the only address the browser knows: it answers CORS, checks the access token against the monolith's public
+keys, limits requests per user (or per address) with counters in Redis, and forwards the request to the monolith, telling
+it who the caller was through `X-Forwarded-For` (the monolith believes that header only from trusted proxies) and
+continuing the trace ([ADR-0009](docs/adr/0009-api-gateway.md), [ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)).
+Each service
 writes only its own database; the only path between them is Kafka, through a transactional outbox on each
 side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` posts wait in an admin review queue (user
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
@@ -123,6 +127,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0008: Distributed tracing with OpenTelemetry and Jaeger](docs/adr/0008-distributed-tracing.md)
 - [ADR-0009: API gateway in front of the monolith](docs/adr/0009-api-gateway.md)
 - [ADR-0010: RS256 access tokens and a JWKS endpoint](docs/adr/0010-rs256-access-tokens-and-jwks.md)
+- [ADR-0011: Token validation and request limits at the gateway](docs/adr/0011-edge-authentication-and-rate-limit.md)
 
 ## Tech Stack
 
@@ -196,6 +201,14 @@ listed in `INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS` (or `..._FILE`; one or more PEM b
 Old tokens keep validating and the JWKS publishes both keys. After 15 minutes, remove the previous public key. `jwt.secret`
 is no longer an access-token key; it only derives the proof of the refresh cookie. A role change, or a user who is deleted
 or demoted, applies at the next token (at most 15 minutes); a refresh reads the database.
+
+**The gateway checks the token first** ([ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)). It fetches the
+monolith's keys from `GATEWAY_JWKS_URI` (default `http://localhost:8082/.well-known/jwks.json`) and answers `401` itself,
+without forwarding, to a missing, expired, tampered, non-RS256 or wrong-issuer token on anything under `/api` except
+`/api/auth/**` (the Swagger paths are open too, as in the monolith). The monolith validates the same token again. After a
+monolith restart with a generated key, the first token with the new key id makes the gateway fetch the keys again, at most
+every `GATEWAY_JWKS_MIN_REFETCH_INTERVAL` (5 s); no gateway restart is needed. If the keys cannot be fetched at all the
+answer is `503`, not `401`, so the frontend does not end a session over it.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
 (OpenAPI JSON at `/v3/api-docs`). All endpoints except `/api/auth/**` and
@@ -276,6 +289,14 @@ refusing everybody would be a worse outage than the abuse). Answered with `429` 
 Settings (`app.ratelimit.*`): `login-failures`, `login-failure-window`, `login-failures-per-ip`, `register-per-ip`,
 `register-window`. The address is the one the connection comes from; behind a reverse proxy that is the proxy's, so
 set `server.forward-headers-strategy` for the real client address to be used.
+
+The gateway has a general limit of its own in front of these, with counters in Redis (database `INSTAKLON_REDIS_HOST` /
+`INSTAKLON_REDIS_PORT`, default `localhost:6380`): a token bucket per signed-in user (the token's user id), and per client
+address for everyone else, where the address is the one the gateway's connection came from (a client-sent
+`X-Forwarded-For` is ignored unless the sender is in `GATEWAY_TRUSTED_PROXIES`). Over the limit: `429` with `Retry-After`
+and `{"error": ...}`. Redis down: requests pass. Defaults are generous (a runaway client, not a traffic shape); set
+`GATEWAY_RATE_LIMIT_USER_REPLENISH_RATE` / `_USER_BURST_CAPACITY` (default 100 per second, burst 200) and
+`GATEWAY_RATE_LIMIT_IP_REPLENISH_RATE` / `_IP_BURST_CAPACITY` (default 50 per second, burst 100).
 
 ### Frontend
 
