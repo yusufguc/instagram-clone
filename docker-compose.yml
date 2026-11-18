@@ -99,7 +99,8 @@ services:
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
-  # The single entry point for the browser (ADR-0009): CORS and routing, in front of the monolith.
+  # The single entry point for the browser (ADR-0009): CORS, routing, token validation and the request limiter
+  # (ADR-0011), in front of the monolith.
   api-gateway:
     profiles: ["app"]
     build:
@@ -109,6 +110,7 @@ services:
     restart: "no"
     depends_on:
       - app
+      - redis
     # Actuator (health, metrics, prometheus) is on :8090, which is not routed; published on loopback only for readiness
     # checks. Prometheus reaches it inside the compose network.
     ports:
@@ -116,6 +118,11 @@ services:
       - "127.0.0.1:8090:8090"
     environment:
       GATEWAY_MONOLITH_URI: http://app:8082
+      # The keys that verify access tokens, fetched from the monolith's container (never through a route).
+      GATEWAY_JWKS_URI: http://app:8082/.well-known/jwks.json
+      INSTAKLON_REDIS_HOST: redis
+      INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
+      INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # Scores uploaded photos (ADR-0007). Needs the 'moderation' database (scripts/setup.sh creates it) and the read-only
   # Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Without it, uploaded posts

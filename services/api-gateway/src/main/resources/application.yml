@@ -1,6 +1,13 @@
 spring:
   application:
     name: api-gateway
+  data:
+    redis:
+      host: ${INSTAKLON_REDIS_HOST:localhost}
+      port: ${INSTAKLON_REDIS_PORT:6380}
+      # Short on purpose: the limiter fails open when Redis does not answer, so a slow Redis must cost little.
+      connect-timeout: 500ms
+      timeout: 250ms
   cloud:
     gateway:
       server:
@@ -33,6 +40,26 @@ spring:
                 allow-credentials: true
                 max-age: 3600
 
+gateway:
+  auth:
+    # Where the monolith publishes its public keys (ADR-0010). Fetched straight from the monolith, not through a route.
+    jwks-uri: ${GATEWAY_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+    # A token with a key id the gateway does not know makes it fetch the key set again, at most this often (ADR-0011).
+    jwks-min-refetch-interval: ${GATEWAY_JWKS_MIN_REFETCH_INTERVAL:PT5S}
+    # How long a fetched key set is trusted before the next token triggers a refresh.
+    jwks-cache-ttl: ${GATEWAY_JWKS_CACHE_TTL:PT5M}
+
+  rate-limit:
+    # Token buckets in Redis (ADR-0011): a bucket refills at replenish-rate tokens per second up to burst-capacity, and a
+    # request takes one. Signed-in users are counted by user id, everyone else by client address. The defaults sit far above
+    # what the benchmark sends (see the ADR for the arithmetic) and exist to stop a runaway client, not to shape traffic.
+    user:
+      replenish-rate: ${GATEWAY_RATE_LIMIT_USER_REPLENISH_RATE:100}
+      burst-capacity: ${GATEWAY_RATE_LIMIT_USER_BURST_CAPACITY:200}
+    ip:
+      replenish-rate: ${GATEWAY_RATE_LIMIT_IP_REPLENISH_RATE:50}
+      burst-capacity: ${GATEWAY_RATE_LIMIT_IP_BURST_CAPACITY:100}
+
 server:
   port: 8080
 
@@ -49,3 +76,21 @@ management:
     health:
       probes:
         enabled: true
+  tracing:
+    sampling:
+      # 100% for development; the benchmark sets INSTAKLON_TRACING_SAMPLING=0 (ADR-0008).
+      probability: ${INSTAKLON_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${INSTAKLON_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  # The starter also brings OTLP metrics and log exporters; metrics go to Prometheus and Jaeger takes traces only.
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
