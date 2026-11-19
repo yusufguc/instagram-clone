@@ -17,7 +17,7 @@ each one changed and what it cost:
 |---|---|---|---|---|
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
-| v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) (measured, not tagged yet) | [explainer](docs/versions/v2-api-gateway.explainer.html) | not tagged yet |
+| v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
 | v3 | notification-service | planned | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
@@ -120,7 +120,7 @@ side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` 
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
 failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html) (moderation) and the
 [v2 explainer](docs/versions/v2-api-gateway.explainer.html) (the gateway and the admin path). v2 is measured
-([report](docs/versions/v2-api-gateway.md)) and not tagged yet.
+([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2).
 
 ## ADRs
 
