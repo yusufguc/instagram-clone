@@ -206,7 +206,9 @@ reset_kafka() {
 
 reset_state() {
   echo "Resetting state: databases $BENCH_DB and $MOD_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
-  "${DC[@]}" stop app moderation-service >/dev/null
+  # The gateway too: it keeps the address it resolved for the monolith and its cached token keys, so a gateway left
+  # over from the previous run answered 503 (connection refused) in the second run of the first v2 attempt.
+  "${DC[@]}" stop api-gateway app moderation-service >/dev/null
   # FORCE ends any connection still open (a leftover app); the database names are the constants above, never a
   # variable from outside.
   "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 \
