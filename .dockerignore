@@ -9,6 +9,7 @@ docs
 services/*
 !services/monolith
 !services/moderation-service
+!services/notification-service
 !services/api-gateway
 frontend
 tools

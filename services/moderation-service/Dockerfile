@@ -12,6 +12,7 @@ COPY libs/outbox/src libs/outbox/src
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
+COPY services/notification-service/pom.xml services/notification-service/pom.xml
 COPY services/moderation-service/src services/moderation-service/src
 # maven.test.skip leaves the tests uncompiled, so none of the test dependencies are downloaded for an image that does
 # not contain them. The cache mount keeps ~/.m2 between builds.

@@ -159,6 +159,29 @@ services:
       INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
+  # Stores a copy of every notification in its own database (ADR-0013, step 1: shadow mode, nothing reads it yet). Needs the
+  # 'notification' database (scripts/setup.sh creates it). Start with scripts/setup.sh --with-app.
+  notification-service:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: instaklon-notification-service
+    restart: "no"
+    depends_on:
+      - postgres
+      - kafka
+    # :8084 will serve the notifications API behind the gateway (step 3); nothing is routed to it yet. Actuator is on :8094,
+    # which is not routed. Both are published on the loopback only; Prometheus reaches the actuator inside the network.
+    ports:
+      - "127.0.0.1:8084:8084"
+      - "127.0.0.1:8094:8094"
+    environment:
+      NOTIFICATION_DB_HOST: postgres
+      NOTIFICATION_DB_PORT: 5432
+      INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+
 volumes:
   instaklon_pg_data:
   instaklon_garage_meta:

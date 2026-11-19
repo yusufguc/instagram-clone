@@ -10,6 +10,7 @@ COPY libs/outbox/pom.xml libs/outbox/pom.xml
 COPY libs/outbox/src libs/outbox/src
 # Maven reads every module the root pom lists, so the other service's pom must be present (its sources need not be).
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
+COPY services/notification-service/pom.xml services/notification-service/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/monolith/src services/monolith/src
