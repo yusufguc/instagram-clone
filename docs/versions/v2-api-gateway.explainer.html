@@ -57,10 +57,10 @@ button:focus-visible { outline: 2px solid var(--orange-ink); outline-offset: 2px
 .dots button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .keys { color: var(--muted); font-size: 11.5px; }
 .bars { display: flex; flex-direction: column; gap: 4px; }
-.bars .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 64px; gap: 8px; align-items: center; font-size: 12px; }
+.bars .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(64px, auto); gap: 8px; align-items: center; font-size: 12px; }
 .bars .track { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 3px; position: relative; overflow: hidden; }
 .bars .fill { position: absolute; top: 0; height: 100%; border-radius: 2px; }
-.bars .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bars .num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
 .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
 footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
@@ -97,8 +97,14 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
 <body>
 <div class="wrap">
   <header style="display:flex;flex-direction:column;gap:8px">
-    <h1>InstaKlon v2: one entry point in front of the services</h1>
-    <p class="sub">Follow one request through the API gateway step by step, then the admin path to moderation-service, what happens when something is down, and what the benchmark measured. Each step animates the diagram; the text says what you are looking at.</p>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+      <h1 id="h1"></h1>
+      <div class="chapters" role="group" aria-label="Language / Dil">
+        <button id="langTr" type="button">Türkçe</button>
+        <button id="langEn" type="button">English</button>
+      </div>
+    </div>
+    <p class="sub" id="sub"></p>
   </header>
 
   <nav class="chapters" id="chapters"></nav>
@@ -106,7 +112,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
   <div class="stage">
     <div class="diagram" id="diagram">
       <svg id="svg" viewBox="0 0 1000 580" role="img" aria-labelledby="svgTitle">
-        <title id="svgTitle">Flow between the browser, the api-gateway, the monolith, moderation-service, Redis and Kafka</title>
+        <title id="svgTitle"></title>
         <g id="layerGroups"></g>
         <g id="layerEdges"></g>
         <g id="layerNodes"></g>
@@ -121,18 +127,18 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
       <h2 id="stitle"></h2>
       <div class="text" id="stext"></div>
       <div class="ctrl">
-        <button id="prev" type="button">&#9664; Back</button>
-        <button id="next" type="button" class="primary">Next &#9654;</button>
-        <button id="replay" type="button">&#8635; Replay</button>
-        <button id="pause" type="button">&#10074;&#10074; Pause</button>
+        <button id="prev" type="button"></button>
+        <button id="next" type="button" class="primary"></button>
+        <button id="replay" type="button"></button>
+        <button id="pause" type="button"></button>
       </div>
       <div class="dots" id="dots"></div>
-      <span class="keys">Keys: &larr; &rarr; step &middot; R replay &middot; Space pause</span>
+      <span class="keys" id="keys"></span>
       <div class="legend" id="legend"></div>
     </aside>
   </div>
 
-  <footer>Numbers: <code>bench/results/v2/20261119-1112-2709765</code> (median of 3 runs), the stress and traced runs are single runs (<code>20261119-1130-2709765-stress</code>, <code>20261119-1136-2709765-traced</code>). v1 baseline: <code>bench/results/v1/20261117-1057-c0971ec</code>. All measurements are from one laptop (see the report's limits). Animation timings are illustrative; only the numbers in the benchmark steps are measured.</footer>
+  <footer id="footer"></footer>
 </div>
 <script>
 (function () {
@@ -141,11 +147,28 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
   function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
   function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 
+  /* ---------- language ---------- */
+  var lang = 'en';
+  try { lang = localStorage.getItem('v2-lang') || 'en'; } catch (e) {}
   var hashStep = null;
-  (function () { var m = /^#(?:en-)?(\d+)$/.exec(location.hash); if (m) hashStep = parseInt(m[1], 10) - 1; })();
+  (function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; if (m[2]) hashStep = parseInt(m[2], 10) - 1; } })();
+  function L(o) { return typeof o === 'string' ? o : (o[lang] || o.tr); }
 
-  var CHAPTERS = ['1 · One request', '2 · Admin path and failures', '3 · The benchmark'];
-  var LEGEND = [['--ink', 'HTTP request'], ['--orange-ink', 'rate limit (Redis)'], ['--green-ink', 'Kafka event'], ['--blue-ink', 'trace context / keys'], ['--red-ink', 'failure']];
+  var UI = {
+    h1: { tr: 'InstaKlon v2: servislerin önünde tek giriş noktası', en: 'InstaKlon v2: one entry point in front of the services' },
+    sub: { tr: 'Bir isteği API gateway üzerinden adım adım izle; sonra admin yolunu moderation-service\'e kadar, bir şey kapanınca olanları ve ölçümün ne gösterdiğini gör. Her adımda diyagram canlanır, yazı neye baktığını anlatır.',
+           en: 'Follow one request through the API gateway step by step, then the admin path to moderation-service, what happens when something is down, and what the benchmark measured. Each step animates the diagram; the text says what you are looking at.' },
+    svg: { tr: 'Tarayıcı, api-gateway, monolith, moderation-service, Redis ve Kafka arasındaki akış', en: 'Flow between the browser, the api-gateway, the monolith, moderation-service, Redis and Kafka' },
+    chapters: [{ tr: '1 · Bir istek', en: '1 · One request' }, { tr: '2 · Admin yolu ve kesintiler', en: '2 · Admin path and failures' }, { tr: '3 · Ölçüm', en: '3 · The benchmark' }],
+    step: { tr: 'adım', en: 'step' },
+    prev: { tr: '◀ Önceki', en: '◀ Back' }, next: { tr: 'Sonraki ▶', en: 'Next ▶' },
+    replay: { tr: '↻ Tekrar', en: '↻ Replay' }, pause: { tr: '❚❚ Durdur', en: '❚❚ Pause' }, resume: { tr: '▶ Devam', en: '▶ Resume' },
+    keys: { tr: 'Klavye: ← → adım · R tekrar · Boşluk durdur', en: 'Keys: ← → step · R replay · Space pause' },
+    legend: [['--ink', { tr: 'HTTP isteği', en: 'HTTP request' }], ['--orange-ink', { tr: 'hız sınırı (Redis)', en: 'rate limit (Redis)' }],
+             ['--green-ink', { tr: 'Kafka olayı', en: 'Kafka event' }], ['--blue-ink', { tr: 'takip numarası / anahtarlar', en: 'trace context / keys' }], ['--red-ink', { tr: 'sorun', en: 'failure' }]],
+    footer: { tr: 'Rakamlar: <code>bench/results/v2/20261119-1112-2709765</code> (3 koşunun ortancası); aşırı yük ve izleme koşuları tek koşu (<code>20261119-1130-2709765-stress</code>, <code>20261119-1136-2709765-traced</code>). v1 karşılaştırması: <code>bench/results/v1/20261117-1057-c0971ec</code>. Tüm ölçümler tek bir dizüstü bilgisayardan (raporun sınırlar bölümüne bak). Animasyon süreleri temsilidir; yalnız ölçüm adımlarındaki rakamlar gerçek ölçümdür.',
+              en: 'Numbers: <code>bench/results/v2/20261119-1112-2709765</code> (median of 3 runs), the stress and traced runs are single runs (<code>20261119-1130-2709765-stress</code>, <code>20261119-1136-2709765-traced</code>). v1 baseline: <code>bench/results/v1/20261117-1057-c0971ec</code>. All measurements are from one laptop (see the report\'s limits). Animation timings are illustrative; only the numbers in the benchmark steps are measured.' }
+  };
 
   /* ---------- diagram ---------- */
   var groups = [
@@ -154,23 +177,23 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
     { x: 724, y: 30, w: 264, h: 440, label: 'moderation-service  :8081' }
   ];
   var N = {
-    client:  { x: 8,   y: 240, w: 104, h: 60, t: 'Browser', s: 'React' },
-    g_trace: { x: 142, y: 72,  w: 204, h: 48, t: 'trace starts', s: 'traceparent header' },
-    g_cors:  { x: 142, y: 138, w: 204, h: 48, t: 'CORS', s: 'preflight, headers' },
-    g_auth:  { x: 142, y: 204, w: 204, h: 48, t: 'token check', s: 'RS256 vs cached keys' },
-    g_rate:  { x: 142, y: 270, w: 204, h: 48, t: 'rate limit', s: 'bucket per user' },
-    g_route: { x: 142, y: 336, w: 204, h: 48, t: 'route', s: '/api/** or admin' },
-    m_auth:  { x: 386, y: 72,  w: 196, h: 48, t: 'token check again', s: 'defence in depth' },
-    m_api:   { x: 386, y: 138, w: 196, h: 48, t: 'feed, like, post', s: 'the application' },
-    m_out:   { x: 386, y: 204, w: 196, h: 48, t: 'outbox table', s: 'notifications, uploads' },
-    m_cons:  { x: 386, y: 270, w: 196, h: 48, t: 'review consumer', s: 'PostReviewedConsumer' },
-    m_jwks:  { x: 386, y: 336, w: 196, h: 48, t: 'JWKS endpoint', s: 'public keys' },
+    client:  { x: 8,   y: 240, w: 104, h: 60, t: { tr: 'Tarayıcı', en: 'Browser' }, s: 'React' },
+    g_trace: { x: 142, y: 72,  w: 204, h: 48, t: { tr: 'iz başlıyor', en: 'trace starts' }, s: { tr: 'traceparent başlığı', en: 'traceparent header' } },
+    g_cors:  { x: 142, y: 138, w: 204, h: 48, t: 'CORS', s: { tr: 'preflight, başlıklar', en: 'preflight, headers' } },
+    g_auth:  { x: 142, y: 204, w: 204, h: 48, t: { tr: 'token kontrolü', en: 'token check' }, s: { tr: 'RS256, önbellekteki anahtarlar', en: 'RS256 vs cached keys' } },
+    g_rate:  { x: 142, y: 270, w: 204, h: 48, t: { tr: 'hız sınırı', en: 'rate limit' }, s: { tr: 'kullanıcı başına kova', en: 'bucket per user' } },
+    g_route: { x: 142, y: 336, w: 204, h: 48, t: { tr: 'yönlendirme', en: 'route' }, s: { tr: '/api/** ya da admin', en: '/api/** or admin' } },
+    m_auth:  { x: 386, y: 72,  w: 196, h: 48, t: { tr: 'token tekrar kontrol', en: 'token check again' }, s: { tr: 'derinlemesine savunma', en: 'defence in depth' } },
+    m_api:   { x: 386, y: 138, w: 196, h: 48, t: { tr: 'akış, beğeni, gönderi', en: 'feed, like, post' }, s: { tr: 'uygulamanın kendisi', en: 'the application' } },
+    m_out:   { x: 386, y: 204, w: 196, h: 48, t: { tr: 'outbox tablosu', en: 'outbox table' }, s: { tr: 'bildirimler, yüklemeler', en: 'notifications, uploads' } },
+    m_cons:  { x: 386, y: 270, w: 196, h: 48, t: { tr: 'inceleme tüketicisi', en: 'review consumer' }, s: 'PostReviewedConsumer' },
+    m_jwks:  { x: 386, y: 336, w: 196, h: 48, t: { tr: 'JWKS ucu', en: 'JWKS endpoint' }, s: { tr: 'açık anahtarlar', en: 'public keys' } },
     kafka:   { x: 612, y: 140, w: 96,  h: 250, t: 'Kafka', s: '' },
-    d_admin: { x: 740, y: 72,  w: 232, h: 48, t: 'admin review queue', s: '/api/admin/moderation/**' },
-    d_cons:  { x: 740, y: 138, w: 232, h: 48, t: 'upload consumer', s: 'model verdict (v1)' },
-    d_out:   { x: 740, y: 204, w: 232, h: 48, t: 'outbox table', s: 'verdicts, decisions' },
-    redis:   { x: 142, y: 500, w: 100, h: 56, t: 'Redis', s: 'db 1: buckets' },
-    jaeger:  { x: 256, y: 500, w: 100, h: 56, t: 'Jaeger', s: 'traces :16686' },
+    d_admin: { x: 740, y: 72,  w: 232, h: 48, t: { tr: 'admin inceleme kuyruğu', en: 'admin review queue' }, s: '/api/admin/moderation/**' },
+    d_cons:  { x: 740, y: 138, w: 232, h: 48, t: { tr: 'yükleme tüketicisi', en: 'upload consumer' }, s: { tr: 'model kararı (v1)', en: 'model verdict (v1)' } },
+    d_out:   { x: 740, y: 204, w: 232, h: 48, t: { tr: 'outbox tablosu', en: 'outbox table' }, s: { tr: 'model ve admin kararları', en: 'verdicts, decisions' } },
+    redis:   { x: 142, y: 500, w: 100, h: 56, t: 'Redis', s: { tr: 'db 1: kovalar', en: 'db 1: buckets' } },
+    jaeger:  { x: 256, y: 500, w: 100, h: 56, t: 'Jaeger', s: { tr: 'izler :16686', en: 'traces :16686' } },
     pg_main: { x: 386, y: 500, w: 150, h: 56, t: 'Postgres', s: 'instaklon' },
     pg_mod:  { x: 740, y: 500, w: 150, h: 56, t: 'Postgres', s: 'moderation' }
   };
@@ -209,12 +232,12 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
     if (k === 'trace') return;
     el('polyline', { points: E[k].map(function (p) { return p.join(','); }).join(' '), class: 'edge' }, gE);
   });
-  var nodeEls = {};
+  var nodeEls = {}, nodeTexts = [];
   Object.keys(N).forEach(function (k) {
     var n = N[k], g = el('g', { class: 'node', id: 'n-' + k }, gN);
     el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 7, class: 'box' }, g);
-    el('text', { x: n.x + 10, y: n.y + 20, class: 'nlabel' }, g).textContent = n.t;
-    if (n.s) el('text', { x: n.x + 10, y: n.y + 36, class: 'nsub' }, g).textContent = n.s;
+    nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 20, class: 'nlabel' }, g), n.t]);
+    if (n.s) nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 36, class: 'nsub' }, g), n.s]);
     nodeEls[k] = g;
   });
   [['post-uploaded', 186], ['post-moderated', 250], ['post-reviewed', 330], ['.DLT', 372]].forEach(function (p) {
@@ -248,103 +271,144 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
 
   /* ---------- steps ---------- */
   var S = [
-    { ch: 0, title: 'The browser calls the same address', on: ['client', 'g_trace', 'g_cors'], tint: { g_cors: 'orange' },
+    { ch: 0, title: { tr: 'Tarayıcı hep aynı adrese istek atıyor', en: 'The browser calls the same address' }, on: ['client', 'g_trace', 'g_cors'], tint: { g_cors: 'orange' },
       pk: [['toCors', 0, 900, 'req']],
       tags: [[8, 212, 'GET /api/feed', 'k'], [8, 306, 'Bearer token', 'k']],
-      text: `<p>The frontend still talks to <code>http://localhost:8080</code>. Before v2 that was the monolith; now it is the <b>api-gateway</b>, and the monolith moved to :8082. The frontend did not change.</p><p>The gateway is the only service the browser can reach. Everything below happens before any application code runs.</p>` },
-    { ch: 0, title: 'The trace starts, CORS is answered here', on: ['g_trace', 'g_cors', 'jaeger'], trace: true, tint: { g_trace: 'blue' },
+      text: { tr: `<p>Frontend hâlâ <code>http://localhost:8080</code> adresine gidiyor. v2'den önce orada monolith vardı; şimdi <b>api-gateway</b> var, monolith :8082'ye taşındı. Frontend değişmedi.</p><p>Tarayıcının ulaşabildiği tek servis gateway. Aşağıdaki her şey, uygulama kodu çalışmadan önce olur.</p>`,
+              en: `<p>The frontend still talks to <code>http://localhost:8080</code>. Before v2 that was the monolith; now it is the <b>api-gateway</b>, and the monolith moved to :8082. The frontend did not change.</p><p>The gateway is the only service the browser can reach. Everything below happens before any application code runs.</p>` } },
+    { ch: 0, title: { tr: 'İz burada başlıyor, CORS burada cevaplanıyor', en: 'The trace starts, CORS is answered here' }, on: ['g_trace', 'g_cors', 'jaeger'], trace: true, tint: { g_trace: 'blue' },
       pk: [['traceCors', 0, 700, 'trace']],
       tags: [[142, 392, 'traceparent: 00-...', 'b']],
-      text: `<p>The gateway starts a trace (or continues the caller's) and will send <code>traceparent</code> to the services, so one request is one trace across <code>api-gateway</code> and <code>instaklon</code> in Jaeger.</p><p><b>CORS</b> now lives only here. A preflight from an allowed origin is answered by the gateway and never reaches the monolith; a request from an unlisted origin is refused with 403.</p>` },
-    { ch: 0, title: 'The token is checked at the edge', on: ['g_auth', 'm_jwks'], tint: { g_auth: 'blue' },
+      text: { tr: `<p>Gateway bir iz başlatıyor (ya da çağıranın izini sürdürüyor) ve servislere <code>traceparent</code> başlığını yolluyor. Böylece tek bir istek, Jaeger'da <code>api-gateway</code> ve <code>instaklon</code> boyunca tek iz olarak görünüyor.</p><p><b>CORS</b> artık yalnız burada. İzinli bir origin'den gelen preflight isteğini gateway cevaplıyor, monolith'e hiç ulaşmıyor. Listede olmayan bir origin'den gelen istek 403 ile reddediliyor.</p>`,
+              en: `<p>The gateway starts a trace (or continues the caller's) and will send <code>traceparent</code> to the services, so one request is one trace across <code>api-gateway</code> and <code>instaklon</code> in Jaeger.</p><p><b>CORS</b> now lives only here. A preflight from an allowed origin is answered by the gateway and never reaches the monolith; a request from an unlisted origin is refused with 403.</p>` } },
+    { ch: 0, title: { tr: 'Token kenarda kontrol ediliyor', en: 'The token is checked at the edge' }, on: ['g_auth', 'm_jwks'], tint: { g_auth: 'blue' },
       pk: [['corsAuth', 0, 600, 'req'], ['jwks', 700, 1200, 'trace']],
       tags: [[142, 392, 'RS256 · iss=instaklon · exp', 'b'], [386, 392, 'GET /.well-known/jwks.json', 'b']],
-      text: `<p>Access tokens are signed with RS256 by the monolith, which publishes its <b>public</b> keys. The gateway checks the signature against its cached copy; it never holds a private key. A missing, expired, tampered or wrong-algorithm token gets an empty 401 and is <b>not forwarded</b>.</p><p>The keys are fetched when first needed, cached for 5 minutes, and an unknown key id triggers a refetch at most every 5 seconds.</p>` },
-    { ch: 0, title: 'One bucket per user, kept in Redis', on: ['g_rate', 'redis'], tint: { g_rate: 'orange' },
+      text: { tr: `<p>Erişim token'larını monolith RS256 ile imzalıyor ve <b>açık</b> anahtarlarını yayınlıyor. Gateway imzayı önbelleğindeki kopyayla kontrol ediyor; elinde özel anahtar yok. Eksik, süresi dolmuş, kurcalanmış ya da yanlış algoritmalı bir token boş bir 401 alıyor ve <b>iletilmiyor</b>.</p><p>Anahtarlar ilk ihtiyaçta çekiliyor ve 5 dakika önbellekte kalıyor. Bilinmeyen bir anahtar kimliği (key id) en fazla 5 saniyede bir yeniden çekmeyi tetikliyor.</p>`,
+              en: `<p>Access tokens are signed with RS256 by the monolith, which publishes its <b>public</b> keys. The gateway checks the signature against its cached copy; it never holds a private key. A missing, expired, tampered or wrong-algorithm token gets an empty 401 and is <b>not forwarded</b>.</p><p>The keys are fetched when first needed, cached for 5 minutes, and an unknown key id triggers a refetch at most every 5 seconds.</p>` } },
+    { ch: 0, title: { tr: 'Kullanıcı başına bir kova, Redis\'te', en: 'One bucket per user, kept in Redis' }, on: ['g_rate', 'redis'], tint: { g_rate: 'orange' },
       pk: [['authRate', 0, 500, 'req'], ['rateRedis', 600, 1000, 'lim']],
-      tags: [[142, 392, 'user:7 → 100 /s, burst 200', 'o'], [8, 470, '429 + Retry-After if empty', 'r']],
-      text: `<p>A token bucket per signed-in user (per address for everyone else), checked with one call to Redis. When a bucket is empty the gateway answers <code>429</code> with <code>Retry-After</code> and a JSON body, and does not forward the request.</p><p>The limits are set above the busiest simulated user, so the benchmark must never see one: <b>0 responses with status 429</b> in all five measured runs.</p>` },
-    { ch: 0, title: 'The request is routed to the monolith', on: ['g_route', 'm_auth'], tint: { g_route: 'green' },
+      tags: [[142, 392, { tr: 'user:7 → 100/sn, ani artış 200', en: 'user:7 → 100 /s, burst 200' }, 'o'], [8, 470, { tr: 'kova boşsa 429 + Retry-After', en: '429 + Retry-After if empty' }, 'r']],
+      text: { tr: `<p>Giriş yapmış her kullanıcı için (diğerleri için adres başına) bir token bucket tutuluyor; tek bir Redis çağrısıyla kontrol ediliyor. Kova boşsa gateway <code>Retry-After</code> başlığı ve JSON gövdesiyle <code>429</code> dönüyor, isteği iletmiyor.</p><p>Limitler, simüle edilen en yoğun kullanıcının üstünde. Yani ölçümde hiç 429 görülmemeli: beş ölçüm koşusunun hepsinde <b>429 durumlu 0 cevap</b> var.</p>`,
+              en: `<p>A token bucket per signed-in user (per address for everyone else), checked with one call to Redis. When a bucket is empty the gateway answers <code>429</code> with <code>Retry-After</code> and a JSON body, and does not forward the request.</p><p>The limits are set above the busiest simulated user, so the benchmark must never see one: <b>0 responses with status 429</b> in all five measured runs.</p>` } },
+    { ch: 0, title: { tr: 'İstek monolith\'e yönlendiriliyor', en: 'The request is routed to the monolith' }, on: ['g_route', 'm_auth'], tint: { g_route: 'green' },
       pk: [['rateRoute', 0, 500, 'req'], ['toMono', 600, 1200, 'req']],
-      tags: [[142, 392, 'path unchanged', 'k'], [386, 392, 'X-Forwarded-For: caller', 'k']],
-      text: `<p>Paths under <code>/api/**</code> go to the monolith with the path and query unchanged. The gateway replaces any <code>X-Forwarded-For</code> a client sent with the address it really saw, because it is the edge; the monolith believes that header only from the gateway.</p><p>The <code>Authorization</code> header is forwarded as it came.</p>` },
-    { ch: 0, title: 'The monolith checks the token again and answers', on: ['m_auth', 'm_api', 'pg_main'], tint: { m_api: 'green' },
+      tags: [[142, 392, { tr: 'yol değişmez', en: 'path unchanged' }, 'k'], [386, 392, { tr: 'X-Forwarded-For: çağıran', en: 'X-Forwarded-For: caller' }, 'k']],
+      text: { tr: `<p><code>/api/**</code> altındaki yollar, yol ve sorgu değişmeden monolith'e gidiyor. İstemcinin yolladığı <code>X-Forwarded-For</code> değerini gateway, kendi gördüğü gerçek adresle değiştiriyor, çünkü kenarda o duruyor. Monolith bu başlığa yalnız gateway'den geldiğinde güveniyor.</p><p><code>Authorization</code> başlığı geldiği gibi iletiliyor.</p>`,
+              en: `<p>Paths under <code>/api/**</code> go to the monolith with the path and query unchanged. The gateway replaces any <code>X-Forwarded-For</code> a client sent with the address it really saw, because it is the edge; the monolith believes that header only from the gateway.</p><p>The <code>Authorization</code> header is forwarded as it came.</p>` } },
+    { ch: 0, title: { tr: 'Monolith token\'ı yine kontrol ediyor ve cevaplıyor', en: 'The monolith checks the token again and answers' }, on: ['m_auth', 'm_api', 'pg_main'], tint: { m_api: 'green' },
       pk: [['monoAuth', 0, 400, 'req'], ['monoDb', 500, 1100, 'req']],
-      tags: [[386, 392, 'defence in depth', 'g']],
-      text: `<p>The monolith validates the same token itself. A token the gateway still trusts from its cache but the monolith no longer accepts (after a key change, say) is refused there with 401. A service must not assume nothing else can reach it.</p><p>Roles (<code>/api/admin/**</code>) are the services' business: the gateway only learns <i>who</i> is calling. The answer travels back the same way: one more process on every request.</p>` },
-    { ch: 1, title: 'The admin queue goes to moderation-service', on: ['g_route', 'd_admin', 'pg_mod'], tint: { d_admin: 'orange' },
+      tags: [[386, 392, { tr: 'derinlemesine savunma', en: 'defence in depth' }, 'g']],
+      text: { tr: `<p>Monolith aynı token'ı kendisi de doğruluyor. Gateway'in önbelleğinden hâlâ güvendiği ama monolith'in artık kabul etmediği bir token (örneğin anahtar değişince) orada 401 ile reddediliyor. Bir servis, kendisine başka kimsenin ulaşamayacağını varsaymamalı.</p><p>Roller (<code>/api/admin/**</code>) servislerin işi: gateway yalnız <i>kimin</i> çağırdığını öğreniyor. Cevap aynı yoldan geri dönüyor: her istekte araya bir ağ adımı daha giriyor.</p>`,
+              en: `<p>The monolith validates the same token itself. A token the gateway still trusts from its cache but the monolith no longer accepts (after a key change, say) is refused there with 401. A service must not assume nothing else can reach it.</p><p>Roles (<code>/api/admin/**</code>) are the services' business: the gateway only learns <i>who</i> is calling. The answer travels back the same way: one more process on every request.</p>` } },
+    { ch: 1, title: { tr: 'Admin kuyruğu moderation-service\'e gidiyor', en: 'The admin queue goes to moderation-service' }, on: ['g_route', 'd_admin', 'pg_mod'], tint: { d_admin: 'orange' },
       pk: [['toAdmin', 0, 2000, 'req'], ['adminDb', 2100, 900, 'req']],
       tags: [[724, 392, '/api/admin/moderation/**', 'o']],
-      text: `<p>The browser keeps the same URLs. A route placed before the monolith's catch-all sends <code>/api/admin/moderation/**</code> to <b>moderation-service</b>, which now owns the review queue: flagged and rejected posts, in its own database.</p><p>The service checks the token and the admin role <b>itself</b>, against the same keys; it does not trust whoever reaches its port.</p>` },
-    { ch: 1, title: 'A decision is one transaction', on: ['d_admin', 'd_out', 'pg_mod'], tint: { d_out: 'green' },
+      text: { tr: `<p>Tarayıcı aynı URL'leri kullanmaya devam ediyor. Monolith'in her şeyi yakalayan rotasından önce konan bir rota, <code>/api/admin/moderation/**</code> isteklerini <b>moderation-service</b>'e yolluyor. İnceleme kuyruğunun (işaretlenen ve reddedilen gönderiler) sahibi artık o, kendi veritabanında.</p><p>Servis token'ı ve admin rolünü aynı anahtarlarla <b>kendisi</b> kontrol ediyor; portuna kim ulaşırsa ona güvenmiyor.</p>`,
+              en: `<p>The browser keeps the same URLs. A route placed before the monolith's catch-all sends <code>/api/admin/moderation/**</code> to <b>moderation-service</b>, which now owns the review queue: flagged and rejected posts, in its own database.</p><p>The service checks the token and the admin role <b>itself</b>, against the same keys; it does not trust whoever reaches its port.</p>` } },
+    { ch: 1, title: { tr: 'Bir karar tek bir işlem', en: 'A decision is one transaction' }, on: ['d_admin', 'd_out', 'pg_mod'], tint: { d_out: 'green' },
       pk: [['adminOut', 0, 600, 'ev'], ['adminDb', 700, 900, 'ev']],
-      tags: [[740, 40, 'approve / reject / restore', 'g'], [740, 392, 'row: post-reviewed', 'g']],
-      text: `<p>An admin decision moves the review item with a conditional <code>UPDATE ... WHERE status = ...</code>, appends to the decision log and writes a <code>post-reviewed</code> outbox row, all in <b>one transaction</b>. Two admins deciding at once cannot both win.</p><p>The answer is 204 straight away; the post's own status changes a moment later.</p>` },
-    { ch: 1, title: 'The monolith applies it from Kafka', on: ['d_out', 'kafka', 'm_cons', 'pg_main'], tint: { m_cons: 'green' },
+      tags: [[740, 40, { tr: 'onayla / reddet / geri al', en: 'approve / reject / restore' }, 'g'], [740, 392, { tr: 'satır: post-reviewed', en: 'row: post-reviewed' }, 'g']],
+      text: { tr: `<p>Admin kararı, inceleme kaydını koşullu bir <code>UPDATE ... WHERE status = ...</code> ile değiştiriyor, karar günlüğüne ekleme yapıyor ve outbox'a bir <code>post-reviewed</code> satırı yazıyor. Hepsi <b>tek işlemde</b>. İki admin aynı anda karar verirse ikisi birden kazanamaz.</p><p>Cevap hemen 204 dönüyor; gönderinin kendi durumu biraz sonra değişiyor.</p>`,
+              en: `<p>An admin decision moves the review item with a conditional <code>UPDATE ... WHERE status = ...</code>, appends to the decision log and writes a <code>post-reviewed</code> outbox row, all in <b>one transaction</b>. Two admins deciding at once cannot both win.</p><p>The answer is 204 straight away; the post's own status changes a moment later.</p>` } },
+    { ch: 1, title: { tr: 'Monolith kararı Kafka\'dan uyguluyor', en: 'The monolith applies it from Kafka' }, on: ['d_out', 'kafka', 'm_cons', 'pg_main'], tint: { m_cons: 'green' },
       pk: [['dOutK', 0, 800, 'ev'], ['kCons', 900, 600, 'ev'], ['consDb', 1600, 1000, 'ev']],
       tags: [[386, 392, 'PENDING|FLAGGED → PUBLISHED', 'g']],
-      text: `<p>The monolith's <code>PostReviewedConsumer</code> is the only writer of <code>posts.status</code> and of the author's notification. It runs a conditional update, so a duplicate message or a decision that no longer fits changes nothing and notifies nobody.</p><p>The decision is authoritative: it applies even if the model's verdict has not arrived yet. About a second in development, between the click and the post's new status.</p>` },
-    { ch: 1, title: 'The monolith is down: 503, not 500', on: ['g_route', 'm_api'], tint: { m_api: 'red' },
+      text: { tr: `<p>Monolith'teki <code>PostReviewedConsumer</code>, <code>posts.status</code> ve yazara giden bildirimin tek yazıcısı. Koşullu bir güncelleme çalıştırıyor; yani tekrar gelen bir mesaj ya da artık uymayan bir karar hiçbir şeyi değiştirmiyor, kimseye bildirim de gitmiyor.</p><p>Karar bağlayıcı: modelin kararı henüz gelmemiş olsa bile uygulanıyor. Geliştirme ortamında tıklamayla gönderinin yeni durumu arasında yaklaşık bir saniye geçiyor.</p>`,
+              en: `<p>The monolith's <code>PostReviewedConsumer</code> is the only writer of <code>posts.status</code> and of the author's notification. It runs a conditional update, so a duplicate message or a decision that no longer fits changes nothing and notifies nobody.</p><p>The decision is authoritative: it applies even if the model's verdict has not arrived yet. About a second in development, between the click and the post's new status.</p>` } },
+    { ch: 1, title: { tr: 'Monolith kapalı: 500 değil, 503', en: 'The monolith is down: 503, not 500' }, on: ['g_route', 'm_api'], tint: { m_api: 'red' },
       pk: [['toMono', 0, 1200, 'bad', 1500]],
-      tags: [[142, 392, '503 {"error": "service unavailable..."}', 'r'], [142, 420, 'CORS headers kept', 'g']],
-      text: `<p>With the monolith (or moderation-service) down, a refused connection used to come back as a bare <b>500</b>, which looks like a bug in the gateway. It is now a <b>503</b> with the same JSON shape as a 429, and with CORS headers so the browser can read the status. A response timeout is a 503 too.</p><p>An upstream that answers with something that is not HTTP, or hangs up mid-answer, is a <b>502</b>.</p>` },
-    { ch: 1, title: 'The key endpoint is down', on: ['g_auth', 'm_jwks'], tint: { m_jwks: 'red' },
+      tags: [[142, 392, '503 {"error": "service unavailable..."}', 'r'], [142, 420, { tr: 'CORS başlıkları korunur', en: 'CORS headers kept' }, 'g']],
+      text: { tr: `<p>Monolith (ya da moderation-service) kapalıyken reddedilen bağlantı eskiden çıplak bir <b>500</b> olarak dönüyordu; bu, hata gateway'deymiş gibi görünüyordu. Artık 429 ile aynı JSON biçiminde bir <b>503</b> dönüyor, üstüne tarayıcı durumu okuyabilsin diye CORS başlıkları var. Cevap zaman aşımı da 503.</p><p>Upstream HTTP olmayan bir şey cevaplarsa ya da cevabın ortasında bağlantıyı keserse sonuç <b>502</b>.</p>`,
+              en: `<p>With the monolith (or moderation-service) down, a refused connection used to come back as a bare <b>500</b>, which looks like a bug in the gateway. It is now a <b>503</b> with the same JSON shape as a 429, and with CORS headers so the browser can read the status. A response timeout is a 503 too.</p><p>An upstream that answers with something that is not HTTP, or hangs up mid-answer, is a <b>502</b>.</p>` } },
+    { ch: 1, title: { tr: 'Anahtar ucu kapalı', en: 'The key endpoint is down' }, on: ['g_auth', 'm_jwks'], tint: { m_jwks: 'red' },
       pk: [['jwks', 0, 1200, 'bad', 1500]],
-      tags: [[386, 392, 'JWKS unreachable', 'r'], [142, 392, 'cached keys keep working', 'g']],
-      text: `<p>Keys already fetched keep working, even past their expiry, while the monolith is unreachable. With no usable keys at all the gateway answers <b>503</b>, not 401: the frontend treats only a 401 as "signed out", so an outage must not end anyone's session.</p><p>A flood of tokens with made-up key ids causes one refetch per 5 seconds, not one per token.</p>` },
-    { ch: 1, title: 'Redis is down: requests pass', on: ['g_rate', 'redis'], tint: { redis: 'red' },
+      tags: [[386, 392, { tr: 'JWKS\'e ulaşılamıyor', en: 'JWKS unreachable' }, 'r'], [142, 392, { tr: 'önbellekteki anahtarlar çalışır', en: 'cached keys keep working' }, 'g']],
+      text: { tr: `<p>Önceden çekilmiş anahtarlar, süreleri dolsa bile, monolith'e ulaşılamadığı sürece çalışmaya devam ediyor. Hiç kullanılabilir anahtar yoksa gateway 401 değil <b>503</b> dönüyor: frontend yalnız 401'i "oturum kapandı" sayıyor, yani bir kesinti kimsenin oturumunu bitirmemeli.</p><p>Uydurma anahtar kimlikleriyle gelen bir token seli, token başına değil 5 saniyede bir yeniden çekmeye yol açıyor.</p>`,
+              en: `<p>Keys already fetched keep working, even past their expiry, while the monolith is unreachable. With no usable keys at all the gateway answers <b>503</b>, not 401: the frontend treats only a 401 as "signed out", so an outage must not end anyone's session.</p><p>A flood of tokens with made-up key ids causes one refetch per 5 seconds, not one per token.</p>` } },
+    { ch: 1, title: { tr: 'Redis kapalı: istekler geçiyor', en: 'Redis is down: requests pass' }, on: ['g_rate', 'redis'], tint: { redis: 'red' },
       pk: [['rateRedis', 0, 900, 'bad', 1400]],
-      tags: [[142, 392, 'fail open', 'g'], [8, 470, 'timeouts: 500 ms connect, 250 ms command', 'k']],
-      text: `<p>The limiter protects the services from a runaway client; it must not take them down. When Redis does not answer, the request is let through. The timeouts are short so an outage costs little.</p><p>The price: while Redis is down nobody is limited.</p>` },
-    { ch: 2, title: 'Expected load: one more hop, one more millisecond', on: ['client', 'g_route', 'm_api'],
+      tags: [[142, 392, { tr: 'açık geçer (fail open)', en: 'fail open' }, 'g'], [8, 470, { tr: 'zaman aşımı: 500 ms bağlantı, 250 ms komut', en: 'timeouts: 500 ms connect, 250 ms command' }, 'k']],
+      text: { tr: `<p>Limitleyici, başıboş bir istemciden servisleri korumak için var; servisleri düşürmemeli. Redis cevap vermezse istek geçiriliyor. Zaman aşımları kısa tutulmuş, böylece kesintinin maliyeti küçük kalıyor.</p><p>Bedeli: Redis kapalıyken kimse sınırlanmıyor.</p>`,
+              en: `<p>The limiter protects the services from a runaway client; it must not take them down. When Redis does not answer, the request is let through. The timeouts are short so an outage costs little.</p><p>The price: while Redis is down nobody is limited.</p>` } },
+    { ch: 2, title: { tr: 'Beklenen yük: bir ağ adımı daha, bir milisaniye daha', en: 'Expected load: one more hop, one more millisecond' }, on: ['client', 'g_route', 'm_api'],
       pk: [['toMono', 0, 900, 'req', 1000]],
       text: function () {
         var r = bars([['v0 p95', 0, 50, '--muted', '10 ms'], ['v1 p95', 0, 45, '--muted', '9 ms'], ['v2 p95', 0, 50, '--orange-ink', '10 ms'],
                       ['v0 p99', 0, 75, '--muted', '15 ms'], ['v1 p99', 0, 70, '--muted', '14 ms'], ['v2 p99', 0, 90, '--orange-ink', '18 ms']]);
-        return '<p>150 iterations per second at the peak, every request through the gateway: p95 <b>10 ms</b> (runs 10, 10, 11), p99 18 ms, 0% errors, <b>0</b> responses with status 429. The prediction was 10 to 12 ms for p95.</p>' + r + '<p class="note">Median of 3 runs. The hop and the 0.25 CPU the monolith gave up cannot be separated here.</p>';
+        return lang === 'tr'
+          ? '<p>Zirvede saniyede 150 iterasyon, tüm istekler gateway üzerinden: p95 <b>10 ms</b> (koşular 10, 10, 11), p99 18 ms, %0 hata, 429 durumlu <b>0</b> cevap. Tahmin p95 için 10–12 ms\'ydi.</p>' + r + '<p class="note">3 koşunun ortancası. Fazladan ağ adımı ile monolith\'in bıraktığı 0,25 CPU burada birbirinden ayrılamıyor.</p>'
+          : '<p>150 iterations per second at the peak, every request through the gateway: p95 <b>10 ms</b> (runs 10, 10, 11), p99 18 ms, 0% errors, <b>0</b> responses with status 429. The prediction was 10 to 12 ms for p95.</p>' + r + '<p class="note">Median of 3 runs. The hop and the 0.25 CPU the monolith gave up cannot be separated here.</p>';
       } },
-    { ch: 2, title: 'The pipelines did not move', on: ['m_out', 'kafka', 'd_cons', 'd_out'],
+    { ch: 2, title: { tr: 'Akışlar değişmedi', en: 'The pipelines did not move' }, on: ['m_out', 'kafka', 'd_cons', 'd_out'],
       pk: [['outK', 0, 700, 'ev'], ['kToD', 800, 500, 'ev'], ['dOutK', 1500, 700, 'ev']],
       text: function () {
-        var r = bars([['v0 p50', 0, 40, '--muted', '440 ms'], ['v1 p50', 0, 60, '--muted', '665 ms'], ['v2 p50', 0, 61, '--orange-ink', '673 ms'],
-                      ['v1 p95', 0, 96, '--muted', '1060 ms'], ['v2 p95', 0, 97, '--orange-ink', '1062 ms']]);
-        return '<p>Upload to published is dominated by the two outbox relays (500 ms polls) and the model, not by the HTTP request: p50 673 ms against 665 in v1. Like to notification: p50 412 ms, p95 637 ms, as in v1.</p>' + r + '<p class="note">Predicted: about the same. It was.</p>';
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'v0 orta' : 'v0 p50', 0, 40, '--muted', '440 ms'], [tr ? 'v1 orta' : 'v1 p50', 0, 60, '--muted', '665 ms'], [tr ? 'v2 orta' : 'v2 p50', 0, 61, '--orange-ink', '673 ms'],
+                      ['v1 p95', 0, 96, '--muted', tr ? '1.060 ms' : '1060 ms'], ['v2 p95', 0, 97, '--orange-ink', tr ? '1.062 ms' : '1062 ms']]);
+        return tr
+          ? '<p>Yüklemeden yayına süreyi HTTP isteği değil, iki outbox relay\'i (500 ms\'lik polling) ve model belirliyor: p50 673 ms, v1\'de 665. Beğeniden bildirime: p50 412 ms, p95 637 ms, v1 ile aynı.</p>' + r + '<p class="note">Tahmin: yaklaşık aynı. Öyle de oldu.</p>'
+          : '<p>Upload to published is dominated by the two outbox relays (500 ms polls) and the model, not by the HTTP request: p50 673 ms against 665 in v1. Like to notification: p50 412 ms, p95 637 ms, as in v1.</p>' + r + '<p class="note">Predicted: about the same. It was.</p>';
       } },
-    { ch: 2, title: 'Stress: two caps at once', on: ['client', 'g_route', 'm_api', 'd_cons'], tint: { g_route: 'red', m_api: 'red' },
+    { ch: 2, title: { tr: 'Aşırı yük: iki tavan birden', en: 'Stress: two caps at once' }, on: ['client', 'g_route', 'm_api', 'd_cons'], tint: { g_route: 'red', m_api: 'red' },
       pk: [['toMono', 0, 500, 'bad', 120]],
-      tags: [[142, 392, 'gateway 0.80 / 0.75 cores', 'r'], [386, 392, 'monolith 2.78 / 2.75 cores', 'r'], [740, 392, 'moderation 0.16 / 0.5', 'g']],
+      tags: [[142, 392, { tr: 'gateway 0,80 / 0,75 çekirdek', en: 'gateway 0.80 / 0.75 cores' }, 'r'], [386, 392, { tr: 'monolith 2,78 / 2,75 çekirdek', en: 'monolith 2.78 / 2.75 cores' }, 'r'], [740, 392, { tr: 'moderation 0,16 / 0,5', en: 'moderation 0.16 / 0.5' }, 'g']],
       text: function () {
         var r = bars([['p95 v0', 0, 2, '--muted', '19 ms'], ['p95 v1', 0, 82, '--muted', '717 ms'], ['p95 v2', 0, 100, '--red-ink', '878 ms']]);
-        return '<p>At 1,500 iterations per second the gateway (0.75 CPU) and the monolith (2.75 CPU) both sit at their caps, while moderation-service uses a third of its half core. p95 878 ms; k6 dropped <b>35%</b> of the iterations (v1: 24%). No errors, no 429.</p>' + r + '<p class="note">One run, to find the limit, not for comparison. I predicted "worse than 717 ms".</p>';
+        return lang === 'tr'
+          ? '<p>Saniyede 1.500 iterasyonda gateway (0,75 CPU) ve monolith (2,75 CPU) ikisi de tavanda; moderation-service yarım çekirdeğinin üçte birini kullanıyor. p95 878 ms; k6 iterasyonların <b>%35</b>\'ini düşürdü (v1\'de %24). Hata ve 429 yok.</p>' + r + '<p class="note">Tek koşu; sınırı bulmak için, karşılaştırma için değil. Tahmin: "717 ms\'den kötü".</p>'
+          : '<p>At 1,500 iterations per second the gateway (0.75 CPU) and the monolith (2.75 CPU) both sit at their caps, while moderation-service uses a third of its half core. p95 878 ms; k6 dropped <b>35%</b> of the iterations (v1: 24%). No errors, no 429.</p>' + r + '<p class="note">One run, to find the limit, not for comparison. I predicted "worse than 717 ms".</p>';
       } },
-    { ch: 2, title: 'Memory: the prediction missed', on: ['g_route', 'm_api', 'd_cons', 'jaeger'], trace: true,
+    { ch: 2, title: { tr: 'Bellek: tahmin tutmadı', en: 'Memory: the prediction missed' }, on: ['g_route', 'm_api', 'd_cons', 'jaeger'], trace: true,
       text: function () {
-        var r = bars([['v0 app', 0, 70, '--muted', '1115 MiB'], ['v1 apps', 0, 68, '--muted', '1085 MiB'], ['v2 apps', 0, 94, '--orange-ink', '1,504 MiB'],
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'v0 uyg.' : 'v0 app', 0, 70, '--muted', tr ? '1.115 MiB' : '1115 MiB'], [tr ? 'v1 uyg.' : 'v1 apps', 0, 68, '--muted', tr ? '1.085 MiB' : '1085 MiB'], [tr ? 'v2 uyg.' : 'v2 apps', 0, 94, '--orange-ink', tr ? '1.504 MiB' : '1,504 MiB'],
                       ['gateway', 0, 88, '--red-ink', '337/384'], ['moderation', 0, 100, '--red-ink', '510/512']]);
-        return '<p>I predicted +50 to +150 MiB; the three application containers use <b>+419 MiB</b> over v1. The gateway is a whole JVM (337 of its 384 MiB), and moderation-service grew by about 58 MiB and is 2 MiB from its limit.</p>' + r + '<p class="note">Tracing at 100% on top: +32 MiB across the three services, no visible latency cost, and Jaeger used its whole 512 MiB.</p>';
+        return tr
+          ? '<p>Tahmin +50 ile +150 MiB\'ydi; üç uygulama konteyneri v1\'e göre <b>+419 MiB</b> fazla kullanıyor. Gateway başlı başına bir JVM (384 MiB\'nin 337\'si), moderation-service yaklaşık 58 MiB büyümüş ve limitine 2 MiB kalmış.</p>' + r + '<p class="note">Üstüne %100 izleme: üç serviste toplam +32 MiB, görünür bir gecikme maliyeti yok; Jaeger 512 MiB\'nin hepsini kullandı.</p>'
+          : '<p>I predicted +50 to +150 MiB; the three application containers use <b>+419 MiB</b> over v1. The gateway is a whole JVM (337 of its 384 MiB), and moderation-service grew by about 58 MiB and is 2 MiB from its limit.</p>' + r + '<p class="note">Tracing at 100% on top: +32 MiB across the three services, no visible latency cost, and Jaeger used its whole 512 MiB.</p>';
       } },
-    { ch: 2, title: 'Summary: what we gained, what we paid', on: ['g_cors', 'g_auth', 'g_rate', 'g_route', 'd_admin', 'redis', 'jaeger'], trace: true,
-      text: `<p><b>Gained:</b> one place for CORS, token checks and limits; services that still verify tokens themselves; the admin queue next to the verdicts it is about; readable 503/502 instead of 500; a rate limit that never fired in the benchmark.</p><p><b>Paid:</b> +419 MiB of memory, two more tight limits, a lower stress capacity (p95 717 to 878 ms), and one more service to run.</p><p><b>Prediction:</b> 6 of 7 hit; memory missed by a factor of three.</p>` }
+    { ch: 2, title: { tr: 'Özet: ne kazandık, neye mal oldu', en: 'Summary: what we gained, what we paid' }, on: ['g_cors', 'g_auth', 'g_rate', 'g_route', 'd_admin', 'redis', 'jaeger'], trace: true,
+      text: { tr: `<p><b>Kazandık:</b> CORS, token kontrolü ve limitler tek yerde; token'ları yine kendileri doğrulayan servisler; admin kuyruğu, ilgili olduğu kararların yanında; 500 yerine okunabilir 503/502; ölçümde hiç tetiklenmeyen bir hız sınırı.</p><p><b>Ödedik:</b> +419 MiB bellek, iki sıkı limit daha, düşen aşırı yük kapasitesi (p95 717'den 878 ms'ye) ve işletilecek bir servis daha.</p><p><b>Tahmin:</b> 7'de 6'sı tuttu; bellek üç kat farkla kaçtı.</p>`,
+              en: `<p><b>Gained:</b> one place for CORS, token checks and limits; services that still verify tokens themselves; the admin queue next to the verdicts it is about; readable 503/502 instead of 500; a rate limit that never fired in the benchmark.</p><p><b>Paid:</b> +419 MiB of memory, two more tight limits, a lower stress capacity (p95 717 to 878 ms), and one more service to run.</p><p><b>Prediction:</b> 6 of 7 hit; memory missed by a factor of three.</p>` } }
 
   ];
 
   /* ---------- player ---------- */
   var cur = 0, raf = null, t0 = 0, paused = false, pausedAt = 0;
   var chEl = document.getElementById('chapters'), dotsEl = document.getElementById('dots');
-  CHAPTERS.forEach(function (c, i) {
-    var b = document.createElement('button'); b.type = 'button'; b.textContent = c;
+  UI.chapters.forEach(function (c, i) {
+    var b = document.createElement('button'); b.type = 'button';
     b.addEventListener('click', function () { go(S.findIndex(function (s) { return s.ch === i; })); });
     chEl.appendChild(b);
   });
   S.forEach(function (s, i) {
     var b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1;
-    b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.title);
     b.addEventListener('click', function () { go(i); });
     dotsEl.appendChild(b);
   });
-  document.getElementById('legend').innerHTML = LEGEND.map(function (x) { return '<span style="--c: var(' + x[0] + ')">' + x[1] + '</span>'; }).join('');
   function clearLayer(g) { while (g.firstChild) g.removeChild(g.firstChild); }
   function stepLength(s) { var end = 0; (s.pk || []).forEach(function (p) { end = Math.max(end, p[1] + p[2]); }); return Math.max(end, 1200) + 900; }
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.getElementById('h1').textContent = L(UI.h1);
+    document.getElementById('sub').textContent = L(UI.sub);
+    document.getElementById('svgTitle').textContent = L(UI.svg);
+    document.getElementById('prev').textContent = L(UI.prev);
+    document.getElementById('next').textContent = L(UI.next);
+    document.getElementById('replay').textContent = L(UI.replay);
+    document.getElementById('pause').textContent = paused ? L(UI.resume) : L(UI.pause);
+    document.getElementById('keys').textContent = L(UI.keys);
+    document.getElementById('footer').innerHTML = L(UI.footer);
+    document.getElementById('legend').innerHTML = UI.legend.map(function (x) { return '<span style="--c: var(' + x[0] + ')">' + L(x[1]) + '</span>'; }).join('');
+    Array.prototype.forEach.call(chEl.children, function (b, i) { b.textContent = L(UI.chapters[i]); });
+    Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-label', L(UI.step) + ' ' + (i + 1) + ': ' + L(S[i].title)); });
+    nodeTexts.forEach(function (p) { p[0].textContent = L(p[1]); });
+    document.getElementById('langTr').setAttribute('aria-current', String(lang === 'tr'));
+    document.getElementById('langEn').setAttribute('aria-current', String(lang === 'en'));
+    render(S[cur]);
+  }
 
   function render(s) {
     Object.keys(nodeEls).forEach(function (k) {
@@ -352,12 +416,12 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
       g.classList.add(s.on.indexOf(k) >= 0 ? 'on' : 'dim');
       if (s.tint && s.tint[k]) g.classList.add('tint-' + s.tint[k]);
     });
-    clearLayer(gT); (s.tags || []).forEach(function (t) { tag(t[0], t[1], t[2], t[3]); });
+    clearLayer(gT); (s.tags || []).forEach(function (t) { tag(t[0], t[1], L(t[2]), t[3]); });
     clearLayer(gTr);
     if (s.trace) el('polyline', { points: E.trace.map(function (p) { return p.join(','); }).join(' '), class: 'trace' }, gTr);
-    document.getElementById('count').textContent = 'Step ' + (cur + 1) + ' / ' + S.length + ' · ' + CHAPTERS[s.ch];
-    document.getElementById('stitle').textContent = s.title;
-    document.getElementById('stext').innerHTML = typeof s.text === 'function' ? s.text() : s.text;
+    document.getElementById('count').textContent = L(UI.step) + ' ' + (cur + 1) + ' / ' + S.length + ' · ' + L(UI.chapters[s.ch]);
+    document.getElementById('stitle').textContent = L(s.title);
+    document.getElementById('stext').innerHTML = typeof s.text === 'function' ? s.text() : L(s.text);
     Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-current', String(i === cur)); });
     Array.prototype.forEach.call(chEl.children, function (b, i) { b.setAttribute('aria-current', String(i === s.ch)); });
     document.getElementById('prev').disabled = cur === 0;
@@ -383,22 +447,29 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
   function start() {
     if (raf) cancelAnimationFrame(raf);
     clearLayer(gP);
-    paused = false; document.getElementById('pause').innerHTML = '&#10074;&#10074; Pause';
+    paused = false; document.getElementById('pause').textContent = L(UI.pause);
     if (reduce) { drawPackets(S[cur], stepLength(S[cur]) * 0.5); return; }
     t0 = performance.now(); raf = requestAnimationFrame(loop);
   }
   function togglePause() {
     if (reduce) return;
     var b = document.getElementById('pause');
-    if (!paused) { paused = true; pausedAt = performance.now(); cancelAnimationFrame(raf); raf = null; b.innerHTML = '&#9654; Resume'; }
-    else { paused = false; t0 += performance.now() - pausedAt; raf = requestAnimationFrame(loop); b.innerHTML = '&#10074;&#10074; Pause'; }
+    if (!paused) { paused = true; pausedAt = performance.now(); cancelAnimationFrame(raf); raf = null; b.textContent = L(UI.resume); }
+    else { paused = false; t0 += performance.now() - pausedAt; raf = requestAnimationFrame(loop); b.textContent = L(UI.pause); }
   }
   function go(i) {
     if (i < 0 || i >= S.length) return;
     cur = i; render(S[cur]); start();
     try { localStorage.setItem('v2-step', String(cur)); } catch (e) {}
   }
-  window.addEventListener('hashchange', function () { var m = /^#(?:en-)?(\d+)$/.exec(location.hash); if (m) go(parseInt(m[1], 10) - 1); });
+  function setLang(l) {
+    lang = l; try { localStorage.setItem('v2-lang', l); } catch (e) {}
+    if (location.hash !== '#' + l) history.replaceState(null, '', '#' + l);
+    applyLang();
+  }
+  document.getElementById('langTr').addEventListener('click', function () { setLang('tr'); });
+  document.getElementById('langEn').addEventListener('click', function () { setLang('en'); });
+  window.addEventListener('hashchange', function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; applyLang(); if (m[2]) go(parseInt(m[2], 10) - 1); } });
   document.getElementById('prev').addEventListener('click', function () { go(cur - 1); });
   document.getElementById('next').addEventListener('click', function () { go(cur + 1); });
   document.getElementById('replay').addEventListener('click', start);
@@ -413,7 +484,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
   var saved = 0; try { saved = parseInt(localStorage.getItem('v2-step') || '0', 10) || 0; } catch (e) {}
   if (hashStep !== null) saved = hashStep;
   cur = Math.min(Math.max(saved, 0), S.length - 1);
-  go(cur);
+  applyLang(); start();
 })();
 </script>
 
