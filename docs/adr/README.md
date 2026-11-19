@@ -21,3 +21,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0009](0009-api-gateway.md) | API gateway in front of the monolith |
 | [0010](0010-rs256-access-tokens-and-jwks.md) | RS256 access tokens and a JWKS endpoint |
 | [0011](0011-edge-authentication-and-rate-limit.md) | Token validation and request limits at the gateway |
+| [0012](0012-admin-review-in-moderation-service.md) | The admin review queue moves to moderation-service |
