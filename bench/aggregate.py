@@ -76,6 +76,9 @@ def read_run(run_dir):
         else k6_metric(summary, "http_req_failed{scenario:mixed}", "rate"),
         "mixed_requests": k6_metric(summary, "http_reqs{scenario:mixed}", "count"),
         "total_requests": k6_metric(summary, "http_reqs", "count"),
+        # Answers with status 429 in any scenario (setup included): the gateway's rate limit; 0 means it never fired.
+        # The sub-metric exists in the summary only because load-test.js has a threshold on it; None if it is missing.
+        "responses_429": k6_metric(summary, "http_reqs{status:429}", "count"),
         "upload_to_published_p50_ms": k6_metric(summary, "upload_to_published", "med"),
         "upload_to_published_p95_ms": k6_metric(summary, "upload_to_published", "p(95)"),
         "upload_to_published_p99_ms": k6_metric(summary, "upload_to_published", "p(99)"),
@@ -138,6 +141,7 @@ LABELS = [
     ("mixed_error_rate", "mixed error rate"),
     ("mixed_requests", "mixed requests"),
     ("total_requests", "total requests (all scenarios)"),
+    ("responses_429", "429 responses (rate limit; all scenarios)"),
     ("upload_to_published_p50_ms", "upload_to_published p50 (ms)"),
     ("upload_to_published_p95_ms", "upload_to_published p95 (ms)"),
     ("upload_to_published_p99_ms", "upload_to_published p99 (ms)"),
