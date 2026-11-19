@@ -17,7 +17,7 @@ each one changed and what it cost:
 |---|---|---|---|---|
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
-| v2 | API gateway, RS256 + JWKS, edge validation, rate limit | planned | | |
+| v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) (measured, not tagged yet) | [explainer](docs/versions/v2-api-gateway.explainer.html) | not tagged yet |
 | v3 | notification-service | planned | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
@@ -112,11 +112,15 @@ The gateway is the only address the browser knows: it answers CORS, checks the a
 keys, limits requests per user (or per address) with counters in Redis, and forwards the request to the monolith, telling
 it who the caller was through `X-Forwarded-For` (the monolith believes that header only from trusted proxies) and
 continuing the trace ([ADR-0009](docs/adr/0009-api-gateway.md), [ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)).
+When a service behind it is down or too slow the gateway answers `503` (`502` when the answer is unusable) with a JSON
+`{"error": ...}` body and CORS headers, never a bare `500`.
 Each service
 writes only its own database; the only path between them is Kafka, through a transactional outbox on each
 side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` posts wait in an admin review queue (user
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
-failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html).
+failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html) (moderation) and the
+[v2 explainer](docs/versions/v2-api-gateway.explainer.html) (the gateway and the admin path). v2 is measured
+([report](docs/versions/v2-api-gateway.md)) and not tagged yet.
 
 ## ADRs
 
