@@ -16,13 +16,14 @@ is only comparable across versions if everything else is the same, so the harnes
 
 The application under test gets **4 CPUs and 2 GiB in total**. In v0 that was one container; from v1 the same total is
 split across the application's services (the split is in the table). Infrastructure limits stay identical in every
-version. `summary.md` reports the sum over the application's containers, so every version compares with v0's one.
+version. `summary.md` reports the sum over the application's containers (`instaklon-app`, `instaklon-moderation-service`,
+`instaklon-api-gateway`), so every version compares with v0's one.
 
 | container | CPUs | memory | note |
 |---|---:|---:|---|
-| app (monolith) | 3 (v0: 4) | 1.5 GiB (v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
-| moderation-service (from v1) | 1 | 512 MiB | same JVM setting; together with the monolith: 4 CPUs / 2 GiB |
-| api-gateway (from v2) | 0.75 | 384 MiB | **provisional** (ADR-0009). The final v2 split (monolith 2.75 CPUs / 1152 MiB, gateway 0.75 / 384 MiB, moderation-service 0.5 / 512 MiB) is set in the v2 benchmark PR; until then the application's limits add up to more than 4 CPUs / 2 GiB and numbers are not comparable with v1 |
+| app (monolith) | 2.75 (v1: 3, v0: 4) | 1152 MiB (v1: 1.5 GiB, v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
+| moderation-service (from v1) | 0.5 (v1: 1) | 512 MiB | same JVM setting |
+| api-gateway (from v2) | 0.75 | 384 MiB | same JVM setting; the three application containers add up to exactly 4 CPUs / 2 GiB (2.75 + 0.75 + 0.5, 1152 + 384 + 512 MiB), as in v0 and v1 |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
@@ -37,7 +38,9 @@ changes the baseline: do it only together with a new baseline for every version.
 The gateway limits requests per user with counters in Redis database 1 (flushed before every run with the rest of the
 bench state). Its default limits (100 requests per second per user, burst 200; 50 per second per address, burst 100) sit
 above the busiest user of the stress run, so the benchmark never receives a 429 ([ADR-0011](../docs/adr/0011-edge-authentication-and-rate-limit.md)
-has the arithmetic); `RateLimitDefaultsTest` fails if someone lowers them below that.
+has the arithmetic); `RateLimitDefaultsTest` fails if someone lowers them below that. `summary.md` has a line "429 responses" (k6's
+`http_reqs` with status 429, all scenarios, setup included) so a report can state that the limiter never fired; a
+nonzero count invalidates the run as a latency measurement.
 
 Tracing is off in the measured runs (`INSTAKLON_TRACING_SAMPLING=0` in the overlay, no Jaeger), like in v0, so the
 numbers stay comparable ([ADR-0008](../docs/adr/0008-distributed-tracing.md)). `--traced` is the one exception: it

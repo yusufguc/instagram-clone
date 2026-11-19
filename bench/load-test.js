@@ -118,6 +118,9 @@ export const options = {
     'http_req_duration{scenario:mixed}': ['p(95)<500'],
     'http_req_failed{scenario:mixed}': ['rate<0.01'],
     'http_reqs{scenario:mixed}': ['count>=0'], // only so that the request count of mixed shows in the summary
+    // Only so that the number of 429 answers (all scenarios, setup included) shows in the summary: the gateway's rate
+    // limit must never fire in a measured run (ADR-0011). Not a pass/fail condition; the report states the count.
+    'http_reqs{status:429}': ['count>=0'],
     'upload_to_published': ['p(95)<30000'],
     'like_to_notification': ['p(95)<30000'],
   },
