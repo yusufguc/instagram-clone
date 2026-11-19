@@ -258,6 +258,12 @@ Worse:
 - **Jaeger hit its 512 MiB limit** with three services sending spans; a longer traced run would need a larger limit or
   sampling below 1.0.
 - **CI time for this version** has not been measured.
+- **The gateway after a monolith restart.** In the first v2 attempt the gateway, left running while the monolith
+  container was replaced, answered 503 (connection refused) to the next run's warm-up. The harness now restarts the
+  gateway too, which hides the question rather than answering it: whether the gateway kept a stale address or pooled
+  connection, or simply sent traffic before the new monolith was ready, was not investigated. Outside the benchmark a
+  monolith restart behind a running gateway is normal, so this needs a test (restart the monolith, keep the gateway,
+  expect 200 once the monolith is healthy).
 - The gateway still has no HTTP-level timeouts beyond the connect (2 s) and response (30 s) timeouts, and answers 503 for
   a response timeout even though 504 would be the textbook status; it was chosen so that the frontend and monitoring see
   one status for "the service cannot answer right now".
