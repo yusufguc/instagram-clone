@@ -1,0 +1,72 @@
+spring:
+  application:
+    name: notification-service
+
+  datasource:
+    # Same Postgres server as the other services, a database of its own (and its own Flyway history).
+    url: jdbc:postgresql://${NOTIFICATION_DB_HOST:localhost}:${NOTIFICATION_DB_PORT:5433}/${NOTIFICATION_DB_NAME:notification}
+    username: ${NOTIFICATION_DB_USER:instaklon}
+    password: ${NOTIFICATION_DB_PASSWORD:instaklon}
+    hikari:
+      maximum-pool-size: ${NOTIFICATION_DB_POOL_SIZE:10}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    template:
+      # Used only to dead-letter a record; the trace context travels in the Kafka headers.
+      observation-enabled: true
+    listener:
+      # The consumer continues the trace of the message it reads (traceparent header).
+      observation-enabled: true
+    consumer:
+      group-id: notification-service
+      # The first start of this service reads every notification ever sent, so its table catches up with the monolith's (ADR-0013).
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+
+server:
+  port: ${NOTIFICATION_SERVER_PORT:8084}
+
+management:
+  server:
+    # Actuator is not on the port the gateway will route to (step 3 of ADR-0013); this one is not routed.
+    port: ${NOTIFICATION_MANAGEMENT_PORT:8094}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${INSTAKLON_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${INSTAKLON_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  metrics:
+    tags:
+      application: notification-service
