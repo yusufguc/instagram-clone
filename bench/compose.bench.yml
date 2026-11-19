@@ -4,7 +4,8 @@
 #
 # What it fixes (see bench/README.md for why):
 #   * a resource budget that stays identical across versions: the application under test gets 4 CPUs and 2 GiB IN
-#     TOTAL, divided among its services (v1: monolith 3 CPUs / 1536 MiB + moderation-service 1 CPU / 512 MiB), and the
+#     TOTAL, divided among its services (v2: monolith 2.75 CPUs / 1152 MiB + api-gateway 0.75 / 384 MiB +
+#     moderation-service 0.5 / 512 MiB; v1: monolith 3 / 1536 MiB + moderation-service 1 / 512 MiB), and the
 #     infrastructure gets fixed limits of its own;
 #   * separate databases (instaklon_bench, moderation_bench), Redis database 1 and bucket, so the developer's data is
 #     never touched.
@@ -42,10 +43,10 @@ services:
     mem_limit: 512m
 
   app:
-    # The budget of the application under test is 4 CPUs / 2 GiB in every version; with moderation-service this
-    # container gets 3 CPUs / 1.5 GiB and moderation-service the rest.
-    cpus: 3
-    mem_limit: 1536m
+    # The budget of the application under test is 4 CPUs / 2 GiB in every version; with the gateway and
+    # moderation-service this container gets 2.75 CPUs / 1152 MiB (v2 final split; v1 was 3 / 1536 MiB, v0 4 / 2048 MiB).
+    cpus: 2.75
+    mem_limit: 1152m
     environment:
       # Heap = 75% of the container limit; without this the JVM would size itself from the whole VM.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
@@ -58,8 +59,7 @@ services:
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
 
   api-gateway:
-    # Provisional (ADR-0009): the gateway's share of the budget is settled in the v2 benchmark PR. Until then the sum of
-    # the application's limits is above 4 CPUs / 2 GiB, so numbers taken with this file are not comparable with v1.
+    # Part of the application budget (see app above): 0.75 CPUs / 384 MiB.
     cpus: 0.75
     mem_limit: 384m
     environment:
@@ -69,8 +69,9 @@ services:
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   moderation-service:
-    # The other part of the application budget (see app above).
-    cpus: 1
+    # The other part of the application budget (see app above). It only consumes and produces Kafka messages and, in
+    # v2, serves the admin review queue, so it needs less CPU than in v1 (1 CPU).
+    cpus: 0.5
     mem_limit: 512m
     environment:
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
