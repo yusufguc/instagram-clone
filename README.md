@@ -79,22 +79,25 @@ Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/RE
 flowchart LR
   U["Browser<br/>React SPA"] -->|"REST /api (CORS)"| GW["api-gateway :8080<br/>Spring Cloud Gateway"]
   GW -->|"/api/**, /swagger-ui/**, /v3/api-docs/**<br/>X-Forwarded-For"| M
+  GW -->|"/api/admin/moderation/**"| S3
   subgraph M["monolith :8082"]
     direction TB
     M1["user, auth, rate limit"]
     M2["post, media, feed, engagement, notification"]
-    M3["applies moderation verdicts, admin review queue"]
+    M3["applies verdicts and admin decisions"]
     M4["outbox relay"]
   end
   subgraph S["moderation-service :8081"]
     direction TB
     S1["post-uploaded consumer"]
+    S3["admin review queue API"]
     S2["outbox relay"]
   end
   M4 -.->|post-uploaded| K{{"Kafka"}}
   K -.-> S1
   S2 -.->|post-moderated| K
   K -.-> M3
+  S3 -.->|post-reviewed| K
   M --> PG[("PostgreSQL<br/>instaklon")]
   S --> PG2[("PostgreSQL<br/>moderation")]
   M --> R[("Redis")]
@@ -128,6 +131,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0009: API gateway in front of the monolith](docs/adr/0009-api-gateway.md)
 - [ADR-0010: RS256 access tokens and a JWKS endpoint](docs/adr/0010-rs256-access-tokens-and-jwks.md)
 - [ADR-0011: Token validation and request limits at the gateway](docs/adr/0011-edge-authentication-and-rate-limit.md)
+- [ADR-0012: The admin review queue moves to moderation-service](docs/adr/0012-admin-review-in-moderation-service.md)
 
 ## Tech Stack
 
@@ -182,7 +186,7 @@ monolith applies (see [ADR-0007](docs/adr/0007-extract-moderation-service.md)). 
 `PUBLISHED` flow; if moderation-service is down, posts simply wait (and are asked about again by the sweeper) and get
 their verdict once it is back. moderation-service has its own database `moderation` on the same Postgres server
 (`scripts/setup.sh` creates it) and a read-only Garage key (`scripts/setup-garage.sh`). Its health is at
-`http://localhost:8081/actuator/health`. Messages neither service could process end up in `<topic>.DLT`.
+`http://localhost:8091/actuator/health` (the management port; :8081 serves the admin review API, see below). Messages neither service could process end up in `<topic>.DLT`.
 
 **Access tokens** are RS256 JWTs (15 minutes; claims `sub` = user id, `email`, `role`, `iss` = `instaklon`) and the monolith
 authenticates a request from the token alone ([ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)); the public keys are
@@ -343,7 +347,13 @@ benchmark ([`bench/`](bench/README.md)) runs with sampling 0.
 Posts the NSFW check cannot decide on (score between the FLAGGED and REJECTED thresholds) wait in a review queue.
 Admins see it under **Yönetim** in the UI (`/yonetim`) or through `GET /api/admin/moderation/flagged`; they publish
 (`POST .../posts/{id}/approve`, silent) or reject (`.../reject`, the author is notified) each post once. Every decision
-is recorded in `moderation_decisions`. Everything under `/api/admin/**` answers 403 to non-admins.
+is recorded by moderation-service (table `review_decisions`; the monolith's `moderation_decisions` is history and no longer
+written). Everything under `/api/admin/**` answers 403 to non-admins.
+
+The queue lives in **moderation-service** ([ADR-0012](docs/adr/0012-admin-review-in-moderation-service.md)): the gateway
+routes `/api/admin/moderation/**` there (`GATEWAY_MODERATION_URI`), and the service checks the monolith's access tokens
+itself (`MODERATION_JWKS_URI`, role claim `ADMIN`). A decision is recorded there and sent as `post-reviewed`; the monolith
+alone changes `posts.status` and notifies the author, so a decision shows up on the post about a second later.
 
 Rejections can be undone: **Reddedilenler** (`/yonetim/reddedilenler`, `GET /api/admin/moderation/rejected`) lists the
 rejected posts, newest first, whether the model (score at or above the REJECTED threshold, which never reach the queue)
@@ -374,4 +384,4 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address; its actuator is on 8090 (loopback only in compose) |
 | Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway. Also serves `/.well-known/jwks.json` (not routed) |
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
-| moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (actuator only, no business API) |
+| moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
