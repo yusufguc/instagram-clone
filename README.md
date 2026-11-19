@@ -18,7 +18,7 @@ each one changed and what it cost:
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
-| v3 | notification-service | planned | | |
+| v3 | notification-service | in progress (PR 1 of 5: shadow mode, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
 
@@ -136,6 +136,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0010: RS256 access tokens and a JWKS endpoint](docs/adr/0010-rs256-access-tokens-and-jwks.md)
 - [ADR-0011: Token validation and request limits at the gateway](docs/adr/0011-edge-authentication-and-rate-limit.md)
 - [ADR-0012: The admin review queue moves to moderation-service](docs/adr/0012-admin-review-in-moderation-service.md)
+- [ADR-0013: Notifications move into notification-service](docs/adr/0013-notification-service.md)
 
 ## Tech Stack
 
@@ -160,7 +161,7 @@ identity (v5) as their own services, each measured against the versions before i
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
 ./scripts/seed-demo.sh        # demo users, follows, posts (real uploads), likes and comments through the API (needs the API, Kafka, Garage and the model service running)
 python3 scripts/nsfw-scores.py <folder>  # model score per image (numbers only) and how many pass each threshold; for choosing the moderation thresholds
-./scripts/setup.sh --with-app  # same, plus gateway, API and moderation-service in containers (http://localhost:8080 is the gateway)
+./scripts/setup.sh --with-app  # same, plus gateway, API, moderation-service and notification-service in containers (http://localhost:8080 is the gateway)
 ```
 
 `seed.sh` wraps the Go CLI in `tools/seeder`, which talks to its own
@@ -389,3 +390,4 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway. Also serves `/.well-known/jwks.json` (not routed) |
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
+| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Shadow mode (ADR-0013): copies every notification into its own database `notification`, nothing reads it yet and no API; actuator on :8094 |

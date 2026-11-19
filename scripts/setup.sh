@@ -17,14 +17,20 @@ if ! docker compose exec -T postgres psql -U instaklon -d instaklon -tAc "SELECT
   docker compose exec -T postgres psql -U instaklon -d instaklon -c "CREATE DATABASE moderation"
 fi
 
+# notification-service likewise (ADR-0013).
+echo "Ensuring database 'notification' exists..."
+if ! docker compose exec -T postgres psql -U instaklon -d instaklon -tAc "SELECT 1 FROM pg_database WHERE datname = 'notification'" | grep -q 1; then
+  docker compose exec -T postgres psql -U instaklon -d instaklon -c "CREATE DATABASE notification"
+fi
+
 ./scripts/setup-garage.sh
 
 if [[ "${1:-}" == "--with-app" ]]; then
-  echo "Starting the gateway, API and moderation-service containers (built from services/*/Dockerfile; first build is slow)..."
-  docker compose --profile app up -d --build app moderation-service api-gateway
-  echo "API through the gateway on http://localhost:8080 (docs: /swagger-ui.html), monolith itself on 127.0.0.1:8082 (actuator on 127.0.0.1:8083), moderation-service health on http://localhost:8091/actuator/health"
+  echo "Starting the gateway, API, moderation-service and notification-service containers (built from services/*/Dockerfile; first build is slow)..."
+  docker compose --profile app up -d --build app moderation-service notification-service api-gateway
+  echo "API through the gateway on http://localhost:8080 (docs: /swagger-ui.html), monolith itself on 127.0.0.1:8082 (actuator on 127.0.0.1:8083), moderation-service health on http://localhost:8091/actuator/health, notification-service health on http://localhost:8094/actuator/health"
 fi
 
 echo "Postgres on localhost:5433, Kafka on localhost:9092, Redis on localhost:6380, Garage (S3) on localhost:3900, NSFW model on localhost:8001, Jaeger UI on http://localhost:16686 (OTLP on 4318)"
 echo "Next: ./mvnw -pl services/monolith -am spring-boot:run (API, :8082), ./mvnw -pl services/api-gateway spring-boot:run (gateway, :8080)"
-echo "and ./mvnw -pl services/moderation-service -am spring-boot:run for moderation (without it uploaded posts stay PENDING), or ./scripts/seed.sh for fake data"
+echo "and ./mvnw -pl services/moderation-service -am spring-boot:run for moderation (without it uploaded posts stay PENDING), ./mvnw -pl services/notification-service -am spring-boot:run for notification-service (shadow copy of the notifications, nothing reads it yet), or ./scripts/seed.sh for fake data"
