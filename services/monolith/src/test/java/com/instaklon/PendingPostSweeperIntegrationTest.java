@@ -147,6 +147,26 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
+	void everyQuestionAboutAPostCarriesWhatTheAdminQueueShows() throws Exception {
+		Long id = publishedPost("sw_display");
+		leaveAs(id, PostStatus.PENDING, longAgo(), 0);
+		sweeper.sweep();
+		Post post = postRepository.findById(id).orElseThrow();
+
+		var questions = outboxRepository.findAll().stream()
+				.filter(e -> e.getTopic().equals(Topics.POST_UPLOADED) && e.getEventKey().equals(id.toString())).toList();
+
+		assertThat(questions).as("the upload's own question and the sweeper's").hasSize(2).allSatisfy(question -> {
+			var event = new com.fasterxml.jackson.databind.ObjectMapper().readValue(question.getPayload(),
+					com.instaklon.events.post.PostUploadedEvent.class);
+			assertThat(event.authorUsername()).isEqualTo("sw_display");
+			assertThat(event.caption()).isEqualTo("sweeper test");
+			assertThat(event.createdAtMillis()).isEqualTo(post.getCreatedAt().toEpochMilli());
+			assertThat(event.mediaKey()).isEqualTo(post.getMediaKey());
+		});
+	}
+
+	@Test
 	void aPostThatHasOnlyJustBeenAskedAboutIsLeftAlone() throws IOException {
 		Long id = publishedPost("sw_fresh");
 		leaveAs(id, PostStatus.PENDING, Duration.ofSeconds(30), 0);

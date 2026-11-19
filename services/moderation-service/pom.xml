@@ -23,11 +23,14 @@
 			<artifactId>instaklon-outbox</artifactId>
 			<version>${project.version}</version>
 		</dependency>
-		<!-- The web starter is here for the actuator endpoints (health, prometheus) and RestClient; the service has no
-		     business HTTP API. -->
+		<!-- The web starter serves the admin review API (ADR-0012) and the actuator endpoints, and brings RestClient. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

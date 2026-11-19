@@ -98,7 +98,7 @@ class TokenAuthenticationIntegrationTest extends IntegrationTestBase {
 		userRepository.save(row);
 
 		assertThat(status("/api/admin/moderation/flagged", userToken)).as("the old token still says USER").isEqualTo(403);
-		assertThat(status("/api/admin/moderation/flagged", login("ta_role"))).as("the next token says ADMIN").isEqualTo(200);
+		assertThat(status("/api/admin/moderation/flagged", login("ta_role"))).as("the next token says ADMIN: authorized, but the monolith no longer serves the endpoint (ADR-0012)").isEqualTo(404);
 	}
 
 	@Test

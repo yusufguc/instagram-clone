@@ -22,7 +22,7 @@ fi
 if [[ "${1:-}" == "--with-app" ]]; then
   echo "Starting the gateway, API and moderation-service containers (built from services/*/Dockerfile; first build is slow)..."
   docker compose --profile app up -d --build app moderation-service api-gateway
-  echo "API through the gateway on http://localhost:8080 (docs: /swagger-ui.html), monolith itself on 127.0.0.1:8082 (actuator on 127.0.0.1:8083), moderation-service health on http://localhost:8081/actuator/health"
+  echo "API through the gateway on http://localhost:8080 (docs: /swagger-ui.html), monolith itself on 127.0.0.1:8082 (actuator on 127.0.0.1:8083), moderation-service health on http://localhost:8091/actuator/health"
 fi
 
 echo "Postgres on localhost:5433, Kafka on localhost:9092, Redis on localhost:6380, Garage (S3) on localhost:3900, NSFW model on localhost:8001, Jaeger UI on http://localhost:16686 (OTLP on 4318)"

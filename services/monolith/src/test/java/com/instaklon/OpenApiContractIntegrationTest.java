@@ -25,7 +25,6 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 	private static final Map<String, List<String>> REQUIRED_FIELDS = Map.ofEntries(
 			Map.entry("AuthResponse", List.of("accessToken", "userId", "username")),
 			Map.entry("UserResponse", List.of("id", "username", "email", "privateAccount", "role", "createdAt")),
-			Map.entry("FlaggedCountResponse", List.of("count")),
 			Map.entry("FollowListEntryResponse", List.of("id", "username", "privateAccount", "createdAt", "followId")),
 			Map.entry("LikeResponse", List.of("liked", "likeCount")),
 			Map.entry("UserSummaryResponse", List.of("id", "username", "privateAccount", "createdAt")),

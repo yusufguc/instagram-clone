@@ -24,11 +24,13 @@ abstract class GatewayTestBase {
 
 	static final RSAKey KEY = Tokens.newKey();
 	static final UpstreamStub UPSTREAM = new UpstreamStub();
+	static final UpstreamStub MODERATION = new UpstreamStub("moderation");
 	static final JwksStub JWKS = new JwksStub(KEY);
 
 	@DynamicPropertySource
 	static void stubs(DynamicPropertyRegistry registry) {
 		registry.add("GATEWAY_MONOLITH_URI", UPSTREAM::uri);
+		registry.add("GATEWAY_MODERATION_URI", MODERATION::uri);
 	}
 
 	// Not in stubs(): a property a subclass registers does not override one registered here.
@@ -47,6 +49,7 @@ abstract class GatewayTestBase {
 	@BeforeEach
 	void forgetRequests() {
 		UPSTREAM.forget();
+		MODERATION.forget();
 	}
 
 	static String bearer(String token) {
