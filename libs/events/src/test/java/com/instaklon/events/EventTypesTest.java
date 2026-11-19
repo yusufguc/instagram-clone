@@ -3,6 +3,9 @@ package com.instaklon.events;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
+import com.instaklon.events.moderation.PostReviewedEvent;
+import com.instaklon.events.moderation.ReviewDecision;
+import com.instaklon.events.moderation.ReviewItemSeededEvent;
 import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.events.notification.NotificationType;
 import com.instaklon.events.post.PostUploadedEvent;
@@ -20,9 +23,11 @@ class EventTypesTest {
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private static final List<Object> SAMPLES = List.of(
-			new PostUploadedEvent(7L, 3L, "posts/abc.png"),
+			new PostUploadedEvent(7L, 3L, "posts/abc.png", "ayse", "sunset", 1_700_000_000_123L),
 			new NotificationEvent(NotificationType.LIKE, 1L, 2L, 3L, UUID.randomUUID()),
-			new PostModeratedEvent(7L, ModerationVerdict.FLAGGED, 0.55));
+			new PostModeratedEvent(7L, ModerationVerdict.FLAGGED, 0.55),
+			new PostReviewedEvent(7L, ReviewDecision.REJECTED, 9L, 1_700_000_000_456L),
+			new ReviewItemSeededEvent(7L, 3L, "ayse", "sunset", "posts/abc.png", 1_700_000_000_123L, ModerationVerdict.FLAGGED));
 
 	@Test
 	void everyRegisteredTypeHasASampleHere() {
@@ -91,7 +96,32 @@ class EventTypesTest {
 	void aMessageFromBeforeTheNewFieldsStillDeserialises() throws Exception {
 		PostUploadedEvent old = JSON.readValue("{\"postId\":5}", PostUploadedEvent.class);
 
-		assertThat(old).isEqualTo(new PostUploadedEvent(5L, null, null));
+		assertThat(old).isEqualTo(new PostUploadedEvent(5L, null, null, null, null, null));
+	}
+
+	@Test
+	void aMessageFromBeforeTheDisplayFieldsStillDeserialises() throws Exception {
+		// What the monolith sent in v1: author and media key, but no username, caption or time.
+		PostUploadedEvent v1 = JSON.readValue("{\"postId\":5,\"authorId\":3,\"mediaKey\":\"posts/a.png\"}", PostUploadedEvent.class);
+
+		assertThat(v1).isEqualTo(new PostUploadedEvent(5L, 3L, "posts/a.png", null, null, null));
+	}
+
+	@Test
+	void aFieldAddedByALaterVersionDoesNotBreakAnOlderReader() throws Exception {
+		PostUploadedEvent read = JSON.readerFor(PostUploadedEvent.class)
+				.without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+				.readValue("{\"postId\":5,\"somethingNew\":true}");
+
+		assertThat(read.postId()).isEqualTo(5L);
+	}
+
+	@Test
+	void reviewTopicsAndNamesAreTheDocumentedOnes() {
+		assertThat(EventTypes.nameOf(PostReviewedEvent.class)).isEqualTo("post-reviewed");
+		assertThat(EventTypes.nameOf(ReviewItemSeededEvent.class)).isEqualTo("review-item-seeded");
+		assertThat(Topics.POST_REVIEWED).isEqualTo("post-reviewed");
+		assertThat(Topics.REVIEW_ITEM_SEEDED).isEqualTo("review-item-seeded");
 	}
 
 }

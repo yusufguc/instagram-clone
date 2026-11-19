@@ -1,6 +1,8 @@
 package com.instaklon.events;
 
 import com.instaklon.events.moderation.PostModeratedEvent;
+import com.instaklon.events.moderation.PostReviewedEvent;
+import com.instaklon.events.moderation.ReviewItemSeededEvent;
 import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.events.post.PostUploadedEvent;
 
@@ -19,6 +21,8 @@ import java.util.Map;
  * <li>{@value #POST_UPLOADED} -> {@link PostUploadedEvent}, on {@link Topics#POST_UPLOADED}</li>
  * <li>{@value #NOTIFICATION} -> {@link NotificationEvent}, on {@link Topics#NOTIFICATIONS}</li>
  * <li>{@value #POST_MODERATED} -> {@link PostModeratedEvent}, on {@link Topics#POST_MODERATED}</li>
+ * <li>{@value #POST_REVIEWED} -> {@link PostReviewedEvent}, on {@link Topics#POST_REVIEWED}</li>
+ * <li>{@value #REVIEW_ITEM_SEEDED} -> {@link ReviewItemSeededEvent}, on {@link Topics#REVIEW_ITEM_SEEDED}</li>
  * </ul>
  *
  * Each entry also remembers the class name the type had before the registry existed ({@code legacyClassName}).
@@ -30,6 +34,8 @@ public final class EventTypes {
 	public static final String POST_UPLOADED = "post-uploaded";
 	public static final String NOTIFICATION = "notification";
 	public static final String POST_MODERATED = "post-moderated";
+	public static final String POST_REVIEWED = "post-reviewed";
+	public static final String REVIEW_ITEM_SEEDED = "review-item-seeded";
 
 	/** One registered type. {@code legacyClassName} is null for types that never travelled under a class name. */
 	public record Entry(String name, Class<?> type, String legacyClassName) {
@@ -39,7 +45,9 @@ public final class EventTypes {
 			new Entry(POST_UPLOADED, PostUploadedEvent.class, "com.instaklon.post.event.PostUploadedEvent"),
 			new Entry(NOTIFICATION, NotificationEvent.class, "com.instaklon.notification.event.NotificationEvent"),
 			// Born with the registry, so no legacy class name.
-			new Entry(POST_MODERATED, PostModeratedEvent.class, null));
+			new Entry(POST_MODERATED, PostModeratedEvent.class, null),
+			new Entry(POST_REVIEWED, PostReviewedEvent.class, null),
+			new Entry(REVIEW_ITEM_SEEDED, ReviewItemSeededEvent.class, null));
 
 	private EventTypes() {
 	}

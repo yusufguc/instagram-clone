@@ -24,6 +24,12 @@ spring:
             connect-timeout: 2000
             response-timeout: 30s
           routes:
+            # The admin review queue lives in moderation-service (ADR-0012). Routes are tried in order, so this one comes
+            # before the monolith's catch-all /api/** and only these paths leave it.
+            - id: moderation-service
+              uri: ${GATEWAY_MODERATION_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/admin/moderation/**
             - id: monolith
               uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
               predicates:

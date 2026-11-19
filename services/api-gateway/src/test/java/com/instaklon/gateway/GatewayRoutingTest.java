@@ -40,6 +40,28 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
+	void theAdminReviewPathsGoToModerationServiceAndNothingElseDoes() {
+		String[] admin = { "/api/admin/moderation/flagged?limit=5", "/api/admin/moderation/flagged/count",
+				"/api/admin/moderation/rejected?before=9", "/api/admin/moderation/posts/3/approve" };
+		for (String path : admin) {
+			client.method(path.contains("/posts/") ? HttpMethod.POST : HttpMethod.GET).uri(path).header(HttpHeaders.AUTHORIZATION, AUTH)
+					.exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("moderation:" + path);
+		}
+		client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk();
+		client.get().uri("/api/admin/other").header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk();
+
+		assertThat(MODERATION.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(admin);
+		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/api/feed", "/api/admin/other");
+	}
+
+	@Test
+	void theAdminReviewPathsStillNeedATokenAtTheEdge() {
+		client.get().uri("/api/admin/moderation/flagged").exchange().expectStatus().isUnauthorized();
+
+		assertThat(MODERATION.seen()).isEmpty();
+	}
+
+	@Test
 	void theApiDocumentationIsRoutedToo() {
 		client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
 		client.get().uri("/v3/api-docs").exchange().expectStatus().isOk();

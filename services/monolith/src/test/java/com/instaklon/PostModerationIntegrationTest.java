@@ -7,7 +7,6 @@ import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.Role;
 import com.instaklon.user.UserRepository;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
@@ -128,25 +127,14 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void aFlaggedVerdictSendsThePostToTheAdminQueue() throws Exception {
+	void aFlaggedVerdictHoldsThePostForReviewWithoutNotifyingTheAuthor() throws Exception {
 		AuthResponse author = registerUser("mod_flagged");
 		Post post = pendingPost(author, "flagged by model");
-		var registered = registerUser("mod_flagged_admin");
-		var user = userRepository.findById(registered.userId()).orElseThrow();
-		user.setRole(Role.ADMIN);
-		userRepository.save(user);
-		// The role is a claim of the access token: use one issued after the promotion.
-		var admin = restTemplate.postForEntity("/api/auth/login",
-				new com.instaklon.user.dto.LoginRequest("mod_flagged_admin@example.com", "password123"), AuthResponse.class).getBody();
 
 		verdict(post, ModerationVerdict.FLAGGED);
 
+		// The queue itself lives in moderation-service (ADR-0012); here the post only waits in FLAGGED.
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(statusOf(post)).isEqualTo(PostStatus.FLAGGED));
-		HttpHeaders headers = new HttpHeaders();
-		headers.setBearerAuth(admin.accessToken());
-		PostResponse[] queue = restTemplate.exchange("/api/admin/moderation/flagged?limit=100", HttpMethod.GET,
-				new HttpEntity<>(headers), PostResponse[].class).getBody();
-		assertThat(java.util.Arrays.stream(queue).map(PostResponse::id)).contains(post.getId());
 		assertThat(rejectionNotificationsQueuedFor(post)).isZero();
 	}
 

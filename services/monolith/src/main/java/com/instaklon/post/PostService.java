@@ -65,7 +65,12 @@ public class PostService {
 						.mediaKey(media.mediaKey())
 						.thumbnailKey(media.thumbnailKey())
 						.build());
-				outbox.publish(Topics.POST_UPLOADED, created.getId().toString(), new PostUploadedEvent(created.getId(), created.getUserId(), created.getMediaKey()));
+				// The username and caption travel with the question so the admin queue (moderation-service) can show the
+				// post without asking back (ADR-0012).
+				String username = userRepository.findById(userId).map(User::getUsername).orElse(null);
+				outbox.publish(Topics.POST_UPLOADED, created.getId().toString(), new PostUploadedEvent(created.getId(),
+						created.getUserId(), created.getMediaKey(), username, created.getCaption(),
+						created.getCreatedAt().toEpochMilli()));
 				return created;
 			});
 		}

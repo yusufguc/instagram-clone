@@ -36,6 +36,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 	@Query("update Post p set p.status = :to where p.id = :id and p.status = :from")
 	int transition(@Param("id") Long id, @Param("from") PostStatus from, @Param("to") PostStatus to);
 
+	// Like transition, from any of several states: an admin's decision made while the verdict is still on its way (PENDING).
+	@Modifying
+	@Query("update Post p set p.status = :to where p.id = :id and p.status in :from")
+	int transitionFromAny(@Param("id") Long id, @Param("from") java.util.Collection<PostStatus> from, @Param("to") PostStatus to);
+
 	List<Post> findByIdInAndStatus(List<Long> ids, PostStatus status);
 
 	// Which of these stored files does some post still point to? (The media cleanup keeps those.)

@@ -46,6 +46,10 @@ server:
   port: ${MODERATION_SERVER_PORT:8081}
 
 management:
+  server:
+    # Actuator is not on the port the gateway routes to: that port serves the admin API, and metrics must not be readable
+    # through it. This one is not routed (compose publishes it on the loopback only, Prometheus reaches it inside the network).
+    port: ${MODERATION_MANAGEMENT_PORT:8091}
   endpoints:
     web:
       exposure:
@@ -80,11 +84,20 @@ management:
 # The photo is downloaded from the monolith's bucket with a READ-ONLY key (accepted debt until media-service, ADR-0007).
 media:
   endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}
+  # The address the browser loads the admin queue's images from (links are signed for it), as in the monolith.
+  public-endpoint: ${INSTAKLON_MEDIA_PUBLIC_ENDPOINT:${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}}
   bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
   access-key: ${MODERATION_MEDIA_ACCESS_KEY:GK2f1b0a7c9d3e5a6b8c4d7e1f}
   secret-key: ${MODERATION_MEDIA_SECRET_KEY:5d7a2c91e4b83f60a1c9d2e7b4f8036a5c1e9d7b3a2f4c6e8d0b1a3c5e7f9d2b}
 
 moderation:
+  auth:
+    # Where the monolith publishes its public keys (ADR-0010); the admin API accepts the access tokens it signed (ADR-0012).
+    jwks-uri: ${MODERATION_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+    # A token with a key id this service does not know makes it fetch the key set again, at most this often.
+    jwks-min-refetch-interval: ${MODERATION_JWKS_MIN_REFETCH_INTERVAL:PT5S}
+    # How long a fetched key set is trusted before the next token triggers a refresh.
+    jwks-cache-ttl: ${MODERATION_JWKS_CACHE_TTL:PT5M}
   nsfw:
     url: ${INSTAKLON_NSFW_MODEL_URL:http://localhost:8001}
     # unsafe_score >= flagged -> FLAGGED (admin review), >= rejected -> REJECTED.

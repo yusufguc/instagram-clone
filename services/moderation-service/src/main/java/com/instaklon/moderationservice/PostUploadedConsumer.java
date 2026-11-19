@@ -51,7 +51,7 @@ public class PostUploadedConsumer {
 		}
 
 		if (results.existsById(event.postId())) {
-			announceAgain(event.postId());
+			announceAgain(event);
 			return;
 		}
 
@@ -63,15 +63,24 @@ public class PostUploadedConsumer {
 			return;
 		}
 
+		// The review queue shows these; a question without them predates ADR-0012. If the post is still PENDING the
+		// sweeper asks again with every field, so it is skipped like one without a media key and not dead-lettered.
+		if (event.authorUsername() == null || event.caption() == null || event.createdAtMillis() == null) {
+			log.warn("post-uploaded for post {} lacks the display fields (old message), skipped", event.postId());
+			metrics.counter("instaklon.moderation.skipped", "reason", "no_display_data").increment();
+			return;
+		}
+
 		byte[] image = storage.download(event.mediaKey());
 		NsfwAssessment assessment = timedCheck(image);
 
-		ModerationResult stored = recorder.record(event.postId(), event.authorId(), event.mediaKey(), assessment);
+		ModerationResult stored = recorder.record(event, assessment);
 		metrics.counter("instaklon.moderation.scored", "verdict", stored.getVerdict().name()).increment();
 	}
 
-	private void announceAgain(Long postId) {
-		recorder.announceStored(postId);
+	private void announceAgain(PostUploadedEvent event) {
+		Long postId = event.postId();
+		recorder.announceStored(event);
 		metrics.counter("instaklon.moderation.repeated").increment();
 		log.debug("post {} already has a result, announced again without a model call", postId);
 	}
