@@ -200,12 +200,12 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
 		tx.executeWithoutResult(status -> {
-			outboxPublisher.publish("outbox-atomic", "rolled-back", new PostUploadedEvent(1L, null, null));
+			outboxPublisher.publish("outbox-atomic", "rolled-back", new PostUploadedEvent(1L, null, null, null, null, null));
 			status.setRollbackOnly();
 		});
 		assertThat(eventsFor("outbox-atomic")).isEmpty();
 
-		tx.executeWithoutResult(status -> outboxPublisher.publish("outbox-atomic", "committed", new PostUploadedEvent(2L, null, null)));
+		tx.executeWithoutResult(status -> outboxPublisher.publish("outbox-atomic", "committed", new PostUploadedEvent(2L, null, null, null, null, null)));
 		assertThat(eventsFor("outbox-atomic")).hasSize(1);
 		assertThat(eventsFor("outbox-atomic").get(0).getEventKey()).isEqualTo("committed");
 	}
@@ -214,7 +214,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	void eachEventIsDeliveredExactlyOnceEvenWithSeveralRelaysRunningAtTheSameTime() throws Exception {
 		String topic = "outbox-once";
 		for (int i = 0; i < 60; i++) {
-			outboxPublisher.publish(topic, "k" + i, new PostUploadedEvent((long) i, null, null));
+			outboxPublisher.publish(topic, "k" + i, new PostUploadedEvent((long) i, null, null, null, null, null));
 		}
 
 		ExecutorService pool = Executors.newFixedThreadPool(3);
@@ -271,7 +271,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("f").status(PostStatus.FLAGGED).mediaKey("m/f").build());
 		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("p").status(PostStatus.PUBLISHED).mediaKey("m/p").build());
 		for (Post post : List.of(rejected, flagged, published)) {
-			outboxPublisher.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(), null, null));
+			outboxPublisher.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(), null, null, null, null, null));
 		}
 
 		Set<Long> ids = new HashSet<>(List.of(rejected.getId(), flagged.getId(), published.getId()));

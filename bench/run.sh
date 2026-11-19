@@ -80,7 +80,7 @@ fi
 
 # The harness owns the gateway, app and moderation-service containers; stop leftovers first so they are not mistaken for something else on their ports.
 "${DC[@]}" stop api-gateway app moderation-service >/dev/null 2>&1 || true
-for port in 8080 8081 8082 8083 8090; do
+for port in 8080 8081 8082 8083 8090 8091; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Something else is listening on :$port (a dev service started with mvnw?). Stop it first." >&2
     exit 1
@@ -233,7 +233,7 @@ wait_ready() {
 start_app() {
   "${DC[@]}" up -d --no-deps app moderation-service api-gateway >/dev/null
   wait_ready app 8083
-  wait_ready moderation-service 8081
+  wait_ready moderation-service 8091
   wait_ready api-gateway 8090
 }
 

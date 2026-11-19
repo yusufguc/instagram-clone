@@ -10,13 +10,13 @@ scrape_configs:
     static_configs:
       - targets: ["app:8083"]
 
-  # moderation-service has no Spring Security (no users, no login), so its actuator endpoint is open. That is safe here:
-  # it only listens on the bench's compose network (and on localhost:8081 of this machine), and exposes
+  # moderation-service's actuator is on a management port (8091) that nothing routes, so it needs no token. That is safe
+  # here: it only listens on the bench's compose network (and on localhost:8091 of this machine), and exposes
   # health, info, metrics and prometheus only.
   - job_name: moderation-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["moderation-service:8081"]
+      - targets: ["moderation-service:8091"]
 
   # Like moderation-service, the gateway has no Spring Security, so its actuator endpoint is open on the bench network. It is on a management port (8090) that the gateway does not route.
   - job_name: api-gateway

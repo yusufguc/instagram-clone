@@ -13,7 +13,7 @@ import static org.mockito.Mockito.mock;
 
 class PendingPostSweeperLifecycleTest {
 
-	private final PendingPostSweeper sweeper = new PendingPostSweeper(mock(PostRepository.class), mock(OutboxPublisher.class),
+	private final PendingPostSweeper sweeper = new PendingPostSweeper(mock(PostRepository.class), mock(com.instaklon.user.UserRepository.class), mock(OutboxPublisher.class),
 			mock(PlatformTransactionManager.class), Duration.ofHours(1), Duration.ofMinutes(5), 12, 100, Duration.ofSeconds(1), new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
 	@AfterEach

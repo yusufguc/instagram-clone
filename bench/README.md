@@ -56,9 +56,10 @@ costs. Never compare a `-traced` folder with the untraced ones as a version's re
   services declare the topics again when they start, and both groups start from `earliest` on an empty log, so a
   message left over from the previous run cannot reach this one (v0 relied on committed offsets only, which did not
   cover a backlog left when a run ended);
-* Prometheus scrapes it as the job `moderation-service` **without a token**: the service has no Spring Security (no
-  users), so its actuator endpoint is open and only exposes health, info, metrics and prometheus. It is reachable only
-  inside the compose network and on this machine's localhost:8081, which is acceptable for a local benchmark.
+* Prometheus scrapes it as the job `moderation-service` **without a token**: its actuator is on a
+  management port (:8091) that nothing routes, and only exposes health, info, metrics and prometheus. It is reachable only
+  inside the compose network and on this machine's localhost:8091, which is acceptable for a local benchmark. The benchmark
+  sends no admin traffic, so the admin review API (:8081, ADR-0012) is not measured.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
@@ -90,7 +91,7 @@ Needs Docker, `k6` and `python3`. The script builds the application images from 
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
 All traffic (k6) goes through the api-gateway on :8080; the monolith listens on :8082 (actuator on :8083) and
-moderation-service on :8081. It refuses to run when something else listens on one of these ports (for example a dev
+moderation-service on :8081 (actuator on :8091). It refuses to run when something else listens on one of these ports (for example a dev
 service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
 

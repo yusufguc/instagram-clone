@@ -39,6 +39,24 @@ public class KafkaTopicConfig {
 		return TopicBuilder.name(Topics.POST_MODERATED + ".DLT").partitions(1).replicas(1).build();
 	}
 
+	// post-reviewed is produced by moderation-service (the admin queue lives there, ADR-0012) and consumed here; declared
+	// on both sides for the same reason as post-moderated.
+	@Bean
+	public NewTopic postReviewedTopic() {
+		return TopicBuilder.name(Topics.POST_REVIEWED).partitions(1).replicas(1).build();
+	}
+
+	@Bean
+	public NewTopic postReviewedDeadLetterTopic() {
+		return TopicBuilder.name(Topics.POST_REVIEWED + ".DLT").partitions(1).replicas(1).build();
+	}
+
+	// Produced by the V20 migration through the outbox and consumed by moderation-service, which declares its dead-letter topic.
+	@Bean
+	public NewTopic reviewItemSeededTopic() {
+		return TopicBuilder.name(Topics.REVIEW_ITEM_SEEDED).partitions(1).replicas(1).build();
+	}
+
 	@Bean
 	public NewTopic notificationsDeadLetterTopic() {
 		return TopicBuilder.name(Topics.NOTIFICATIONS + ".DLT").partitions(1).replicas(1).build();

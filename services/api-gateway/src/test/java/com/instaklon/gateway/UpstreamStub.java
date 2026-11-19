@@ -19,13 +19,17 @@ final class UpstreamStub {
 	private final HttpServer server;
 
 	UpstreamStub() {
+		this("upstream");
+	}
+
+	UpstreamStub(String name) {
 		try {
 			server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 			server.createContext("/", exchange -> {
 				HttpHeaders headers = new HttpHeaders();
 				exchange.getRequestHeaders().forEach(headers::addAll);
 				seen.add(new Seen(exchange.getRequestMethod(), exchange.getRequestURI().toString(), headers));
-				byte[] body = ("upstream:" + exchange.getRequestURI()).getBytes(StandardCharsets.UTF_8);
+				byte[] body = (name + ":" + exchange.getRequestURI()).getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().add("Set-Cookie", "refresh_token=abc; Path=/api/auth; HttpOnly");
 				exchange.sendResponseHeaders(200, body.length);
 				exchange.getResponseBody().write(body);

@@ -44,6 +44,11 @@ class TestBeans {
 		}
 
 		@Override
+		public String presignedUrl(String key) {
+			return "http://garage.test/instaklon-media/" + key + "?signature=fake";
+		}
+
+		@Override
 		public byte[] download(String key) {
 			byte[] bytes = objects.get(key);
 			if (bytes == null) {

@@ -5,4 +5,7 @@ public interface MediaStorage {
 
 	byte[] download(String key);
 
+	/** A time-limited link the browser can load the photo from (the admin queue shows it). */
+	String presignedUrl(String key);
+
 }

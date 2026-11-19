@@ -48,7 +48,7 @@ class EventSerializationAutoConfigurationTest {
 
 	@Test
 	void everyRegisteredTypeIsWrittenWithItsLogicalNameAndReadBack() {
-		Object[] events = { new PostUploadedEvent(1L, 2L, "m/1"),
+		Object[] events = { new PostUploadedEvent(1L, 2L, "m/1", null, null, null),
 				new NotificationEvent(NotificationType.FOLLOW, 1L, 2L, null, UUID.randomUUID()) };
 		try (JsonSerializer<Object> serializer = EventSerializationAutoConfiguration.eventSerializer();
 				JsonDeserializer<Object> deserializer = configured(EventSerializationAutoConfiguration.eventDeserializer())) {

@@ -90,7 +90,7 @@ class OutboxTracePropagationTest {
 	}
 
 	private void publishPost(long postId) {
-		publisher.publish(Topics.POST_UPLOADED, Long.toString(postId), new PostUploadedEvent(postId, 1L, "k"));
+		publisher.publish(Topics.POST_UPLOADED, Long.toString(postId), new PostUploadedEvent(postId, 1L, "k", null, null, null));
 	}
 
 	private static String traceIdOf(String traceParent) {

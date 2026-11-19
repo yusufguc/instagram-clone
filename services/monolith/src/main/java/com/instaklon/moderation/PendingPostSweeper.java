@@ -6,8 +6,9 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
-import com.instaklon.post.PostService;
 import com.instaklon.events.post.PostUploadedEvent;
+import com.instaklon.user.User;
+import com.instaklon.user.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -37,6 +40,7 @@ public class PendingPostSweeper implements SmartLifecycle {
 	private static final Logger log = LoggerFactory.getLogger(PendingPostSweeper.class);
 
 	private final PostRepository postRepository;
+	private final UserRepository userRepository;
 	private final OutboxPublisher outbox;
 	private final TransactionTemplate transaction;
 	private final Duration interval;
@@ -47,7 +51,7 @@ public class PendingPostSweeper implements SmartLifecycle {
 	private final Counter requeued;
 	private ScheduledExecutorService executor;
 
-	public PendingPostSweeper(PostRepository postRepository, OutboxPublisher outbox,
+	public PendingPostSweeper(PostRepository postRepository, UserRepository userRepository, OutboxPublisher outbox,
 			PlatformTransactionManager transactionManager,
 			@Value("${app.moderation.sweep-interval:PT1M}") Duration interval,
 			@Value("${app.moderation.stale-after:PT5M}") Duration staleAfter,
@@ -56,6 +60,7 @@ public class PendingPostSweeper implements SmartLifecycle {
 			@Value("${app.outbox.stop-wait:PT3S}") Duration stopWait, MeterRegistry metrics) {
 		this.requeued = metrics.counter("instaklon.moderation.requeued");
 		this.postRepository = postRepository;
+		this.userRepository = userRepository;
 		this.outbox = outbox;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.interval = interval;
@@ -117,10 +122,15 @@ public class PendingPostSweeper implements SmartLifecycle {
 		Integer asked = transaction.execute(status -> {
 			List<Post> stale = postRepository.lockStalePending(now.minus(staleAfter), maxAttempts,
 					Topics.POST_UPLOADED, batchSize);
+			Map<Long, String> usernames = userRepository
+					.findAllById(stale.stream().map(Post::getUserId).distinct().toList()).stream()
+					.collect(Collectors.toMap(User::getId, User::getUsername));
 			for (Post post : stale) {
 				post.setModerationRequestedAt(now);
 				post.setModerationAttempts(post.getModerationAttempts() + 1);
-				outbox.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(), post.getUserId(), post.getMediaKey()));
+				outbox.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(),
+						post.getUserId(), post.getMediaKey(), usernames.get(post.getUserId()), post.getCaption(),
+						post.getCreatedAt().toEpochMilli()));
 				if (post.getModerationAttempts() >= maxAttempts) {
 					log.error("post {} is still PENDING after {} repeated moderation requests; this was the last automatic one",
 							post.getId(), maxAttempts);
