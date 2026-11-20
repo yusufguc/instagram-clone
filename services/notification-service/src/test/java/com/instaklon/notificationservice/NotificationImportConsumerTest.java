@@ -107,6 +107,17 @@ class NotificationImportConsumerTest extends ServiceTestBase {
 	}
 
 	@Test
+	void aStaleSecondCopyNeverMarksAReadNotificationUnread() throws Exception {
+		long recipient = USERS.incrementAndGet();
+		UUID id = UUID.randomUUID();
+		sendImport(new NotificationImportedEvent(id, recipient, NotificationType.FOLLOW, 3L, null, true, 1_700_000_000_000L));
+		sendImport(new NotificationImportedEvent(id, recipient, NotificationType.FOLLOW, 3L, null, false, 1_700_000_000_000L));
+		awaitMarker();
+
+		assertThat(rowsOf(recipient)).singleElement().satisfies(row -> assertThat(row.get("read")).isEqualTo(true));
+	}
+
+	@Test
 	void theDuplicateLikeRuleDoesNotApplyToTheArchive() throws Exception {
 		long recipient = USERS.incrementAndGet();
 		sendImport(new NotificationImportedEvent(UUID.randomUUID(), recipient, NotificationType.LIKE, 8L, 9L, false, 1_700_000_000_000L));
