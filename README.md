@@ -18,7 +18,7 @@ each one changed and what it cost:
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
-| v3 | notification-service | in progress (PR 1 of 5: shadow mode, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
+| v3 | notification-service | in progress (PR 2 of 5: usernames over `user-events`, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
 
@@ -330,6 +330,10 @@ Several instances of the API can run: they take different rows (`FOR UPDATE SKIP
 daemon thread and stops with the application; stopping waits a few seconds for a round under way and then lets go of
 it (a blocked read on a vanished database cannot be interrupted), so an unreachable database never holds shutdown up.
 
+Topics that carry the current state of something rather than a one-off fact are compacted: `user-events` (key = user id,
+one message per user created plus a one-time seed of the existing users, `cleanup.policy=compact`) keeps only the latest
+message per user, so a consumer such as notification-service can always rebuild its copy by reading it from the start.
+
 ### Tracing (Jaeger)
 
 Both services export traces to Jaeger, which `./scripts/setup.sh` starts. One upload is one trace: the HTTP request,
@@ -390,4 +394,4 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway. Also serves `/.well-known/jwks.json` (not routed) |
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
-| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Shadow mode (ADR-0013): copies every notification into its own database `notification`, nothing reads it yet and no API; actuator on :8094 |
+| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Shadow mode (ADR-0013): copies every notification and, from the compacted `user-events` topic, every `(user id, username)` into its own database `notification`; nothing reads them yet and no API; actuator on :8094 |

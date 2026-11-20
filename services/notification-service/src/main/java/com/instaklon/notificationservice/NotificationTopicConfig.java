@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
 /**
- * The topic this service consumes and its dead-letter topic. The monolith declares the same two with the same settings;
+ * The topics this service consumes and their dead-letter topics. The monolith declares the same two with the same settings (so is user-events, declared by the monolith, which produces it);
  * declared on both sides so they exist whichever service starts first.
  */
 @Configuration
@@ -21,6 +21,17 @@ public class NotificationTopicConfig {
 	@Bean
 	public NewTopic notificationsDeadLetterTopic() {
 		return TopicBuilder.name(Topics.NOTIFICATIONS + ".DLT").partitions(1).replicas(1).build();
+	}
+
+	// Compacted, as the monolith declares it: one message per user, the latest wins.
+	@Bean
+	public NewTopic userEventsTopic() {
+		return TopicBuilder.name(Topics.USER_EVENTS).partitions(1).replicas(1).compact().build();
+	}
+
+	@Bean
+	public NewTopic userEventsDeadLetterTopic() {
+		return TopicBuilder.name(Topics.USER_EVENTS + ".DLT").partitions(1).replicas(1).build();
 	}
 
 }
