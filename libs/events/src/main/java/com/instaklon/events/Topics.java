@@ -18,6 +18,12 @@ public final class Topics {
 	/** A post that was FLAGGED or REJECTED before the queue moved. Carries a {@link com.instaklon.events.moderation.ReviewItemSeededEvent}. */
 	public static final String REVIEW_ITEM_SEEDED = "review-item-seeded";
 
+	/**
+	 * The current state of a user, one message per user, key = user id. A compacted topic (ADR-0013): only the latest
+	 * message per key is kept, so it can be read from the start at any time. Carries a {@link com.instaklon.events.user.UserEvent}.
+	 */
+	public static final String USER_EVENTS = "user-events";
+
 	private Topics() {
 	}
 

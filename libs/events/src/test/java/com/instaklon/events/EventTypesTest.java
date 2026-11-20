@@ -9,6 +9,7 @@ import com.instaklon.events.moderation.ReviewItemSeededEvent;
 import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.events.notification.NotificationType;
 import com.instaklon.events.post.PostUploadedEvent;
+import com.instaklon.events.user.UserEvent;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -27,7 +28,8 @@ class EventTypesTest {
 			new NotificationEvent(NotificationType.LIKE, 1L, 2L, 3L, UUID.randomUUID()),
 			new PostModeratedEvent(7L, ModerationVerdict.FLAGGED, 0.55),
 			new PostReviewedEvent(7L, ReviewDecision.REJECTED, 9L, 1_700_000_000_456L),
-			new ReviewItemSeededEvent(7L, 3L, "ayse", "sunset", "posts/abc.png", 1_700_000_000_123L, ModerationVerdict.FLAGGED));
+			new ReviewItemSeededEvent(7L, 3L, "ayse", "sunset", "posts/abc.png", 1_700_000_000_123L, ModerationVerdict.FLAGGED),
+			new UserEvent(7L, "ayse"));
 
 	@Test
 	void everyRegisteredTypeHasASampleHere() {
@@ -122,6 +124,22 @@ class EventTypesTest {
 		assertThat(EventTypes.nameOf(ReviewItemSeededEvent.class)).isEqualTo("review-item-seeded");
 		assertThat(Topics.POST_REVIEWED).isEqualTo("post-reviewed");
 		assertThat(Topics.REVIEW_ITEM_SEEDED).isEqualTo("review-item-seeded");
+	}
+
+	@Test
+	void userEventsTopicAndNameAreTheDocumentedOnes() {
+		assertThat(EventTypes.nameOf(UserEvent.class)).isEqualTo("user");
+		assertThat(Topics.USER_EVENTS).isEqualTo("user-events");
+		assertThat(EventTypes.resolve("user")).isEqualTo(UserEvent.class);
+	}
+
+	@Test
+	void aUserEventWithAFieldAddedLaterStillDeserialisesForAnOlderReader() throws Exception {
+		UserEvent read = JSON.readerFor(UserEvent.class)
+				.without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+				.readValue("{\"userId\":5,\"username\":\"ayse\",\"displayName\":\"Ayse\"}");
+
+		assertThat(read).isEqualTo(new UserEvent(5L, "ayse"));
 	}
 
 }
