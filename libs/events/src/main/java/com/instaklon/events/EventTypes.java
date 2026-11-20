@@ -5,6 +5,7 @@ import com.instaklon.events.moderation.PostReviewedEvent;
 import com.instaklon.events.moderation.ReviewItemSeededEvent;
 import com.instaklon.events.notification.NotificationEvent;
 import com.instaklon.events.post.PostUploadedEvent;
+import com.instaklon.events.user.UserEvent;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import java.util.Map;
  * <li>{@value #POST_MODERATED} -> {@link PostModeratedEvent}, on {@link Topics#POST_MODERATED}</li>
  * <li>{@value #POST_REVIEWED} -> {@link PostReviewedEvent}, on {@link Topics#POST_REVIEWED}</li>
  * <li>{@value #REVIEW_ITEM_SEEDED} -> {@link ReviewItemSeededEvent}, on {@link Topics#REVIEW_ITEM_SEEDED}</li>
+ * <li>{@value #USER} -> {@link UserEvent}, on {@link Topics#USER_EVENTS}</li>
  * </ul>
  *
  * Each entry also remembers the class name the type had before the registry existed ({@code legacyClassName}).
@@ -36,6 +38,7 @@ public final class EventTypes {
 	public static final String POST_MODERATED = "post-moderated";
 	public static final String POST_REVIEWED = "post-reviewed";
 	public static final String REVIEW_ITEM_SEEDED = "review-item-seeded";
+	public static final String USER = "user";
 
 	/** One registered type. {@code legacyClassName} is null for types that never travelled under a class name. */
 	public record Entry(String name, Class<?> type, String legacyClassName) {
@@ -47,7 +50,8 @@ public final class EventTypes {
 			// Born with the registry, so no legacy class name.
 			new Entry(POST_MODERATED, PostModeratedEvent.class, null),
 			new Entry(POST_REVIEWED, PostReviewedEvent.class, null),
-			new Entry(REVIEW_ITEM_SEEDED, ReviewItemSeededEvent.class, null));
+			new Entry(REVIEW_ITEM_SEEDED, ReviewItemSeededEvent.class, null),
+			new Entry(USER, UserEvent.class, null));
 
 	private EventTypes() {
 	}
