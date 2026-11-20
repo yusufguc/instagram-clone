@@ -55,6 +55,42 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
+	void theNotificationPathsGoToNotificationServiceAndNotToTheMonolith() {
+		String[] notifications = { "/api/notifications", "/api/notifications?limit=5&before=9", "/api/notifications/unread-count",
+				"/api/notifications/read-all", "/api/notifications/3/read" };
+		for (String path : notifications) {
+			client.method(path.endsWith("read-all") || path.endsWith("/read") ? HttpMethod.POST : HttpMethod.GET).uri(path)
+					.header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
+					.expectBody(String.class).isEqualTo("notification:" + path);
+		}
+
+		assertThat(NOTIFICATION.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(notifications);
+		assertThat(UPSTREAM.seen()).as("the monolith sees none of them").isEmpty();
+		assertThat(MODERATION.seen()).isEmpty();
+	}
+
+	@Test
+	void theCatchAllStillSendsOtherPathsToTheMonolith() {
+		// Paths that look close to the notification ones, and ordinary ones: none may leave for notification-service.
+		String[] others = { "/api/notification", "/api/notificationsx", "/api/users/me", "/api/feed", "/api/posts/3/like" };
+		for (String path : others) {
+			client.get().uri(path).header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
+					.expectBody(String.class).isEqualTo("upstream:" + path);
+		}
+
+		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(others);
+		assertThat(NOTIFICATION.seen()).isEmpty();
+	}
+
+	@Test
+	void theNotificationPathsStillNeedATokenAtTheEdge() {
+		client.get().uri("/api/notifications").exchange().expectStatus().isUnauthorized();
+		client.get().uri("/api/notifications/unread-count").exchange().expectStatus().isUnauthorized();
+
+		assertThat(NOTIFICATION.seen()).isEmpty();
+	}
+
+	@Test
 	void theAdminReviewPathsStillNeedATokenAtTheEdge() {
 		client.get().uri("/api/admin/moderation/flagged").exchange().expectStatus().isUnauthorized();
 
