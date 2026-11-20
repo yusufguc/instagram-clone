@@ -7,6 +7,7 @@ import com.instaklon.events.moderation.PostReviewedEvent;
 import com.instaklon.events.moderation.ReviewDecision;
 import com.instaklon.events.moderation.ReviewItemSeededEvent;
 import com.instaklon.events.notification.NotificationEvent;
+import com.instaklon.events.notification.NotificationImportedEvent;
 import com.instaklon.events.notification.NotificationType;
 import com.instaklon.events.post.PostUploadedEvent;
 import com.instaklon.events.user.UserEvent;
@@ -29,7 +30,8 @@ class EventTypesTest {
 			new PostModeratedEvent(7L, ModerationVerdict.FLAGGED, 0.55),
 			new PostReviewedEvent(7L, ReviewDecision.REJECTED, 9L, 1_700_000_000_456L),
 			new ReviewItemSeededEvent(7L, 3L, "ayse", "sunset", "posts/abc.png", 1_700_000_000_123L, ModerationVerdict.FLAGGED),
-			new UserEvent(7L, "ayse"));
+			new UserEvent(7L, "ayse"),
+			new NotificationImportedEvent(UUID.randomUUID(), 7L, NotificationType.LIKE, 3L, 9L, true, 1_700_000_000_789L));
 
 	@Test
 	void everyRegisteredTypeHasASampleHere() {
@@ -140,6 +142,35 @@ class EventTypesTest {
 				.readValue("{\"userId\":5,\"username\":\"ayse\",\"displayName\":\"Ayse\"}");
 
 		assertThat(read).isEqualTo(new UserEvent(5L, "ayse"));
+	}
+
+	@Test
+	void notificationImportsTopicAndNameAreTheDocumentedOnes() {
+		assertThat(EventTypes.nameOf(NotificationImportedEvent.class)).isEqualTo("notification-imported");
+		assertThat(Topics.NOTIFICATION_IMPORTS).isEqualTo("notification-imports");
+		assertThat(EventTypes.resolve("notification-imported")).isEqualTo(NotificationImportedEvent.class);
+	}
+
+	@Test
+	void aNotificationImportedEventKeepsItsNullablesAndTimeAsEpochMillis() throws Exception {
+		NotificationImportedEvent event = new NotificationImportedEvent(UUID.fromString("00000000-0000-0000-0000-000000000001"),
+				7L, NotificationType.FOLLOW, null, null, false, 1_700_000_000_000L);
+
+		String json = JSON.writeValueAsString(event);
+
+		assertThat(json).contains("\"createdAtMillis\":1700000000000").contains("\"read\":false")
+				.contains("\"eventId\":\"00000000-0000-0000-0000-000000000001\"");
+		assertThat(JSON.readValue(json, NotificationImportedEvent.class)).isEqualTo(event);
+	}
+
+	@Test
+	void aNotificationImportedEventFromALaterVersionStillDeserialisesForAnOlderReader() throws Exception {
+		NotificationImportedEvent read = JSON.readerFor(NotificationImportedEvent.class)
+				.without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+				.readValue("{\"eventId\":\"00000000-0000-0000-0000-000000000002\",\"recipientUserId\":5,\"type\":\"LIKE\",\"read\":true,\"createdAtMillis\":1,\"extra\":1}");
+
+		assertThat(read.recipientUserId()).isEqualTo(5L);
+		assertThat(read.read()).isTrue();
 	}
 
 }

@@ -70,4 +70,11 @@ public class KafkaTopicConfig {
 		return TopicBuilder.name(Topics.USER_EVENTS).partitions(1).replicas(1).compact().build();
 	}
 
+	// Produced by the V22 migration through the outbox and consumed by notification-service, which declares its dead-letter
+	// topic. A normal topic: the copy is read once from the start by a new consumer group.
+	@Bean
+	public NewTopic notificationImportsTopic() {
+		return TopicBuilder.name(Topics.NOTIFICATION_IMPORTS).partitions(1).replicas(1).build();
+	}
+
 }
