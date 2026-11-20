@@ -62,4 +62,12 @@ public class KafkaTopicConfig {
 		return TopicBuilder.name(Topics.NOTIFICATIONS + ".DLT").partitions(1).replicas(1).build();
 	}
 
+	// The current username of every user, for notification-service's copy (ADR-0013). Compacted: the latest message per
+	// user id is kept, so a new consumer reads the whole state from the start whatever its age. Everything else (one
+	// partition, one replica, default compaction timing) is as for the other topics; the data is a few bytes per user.
+	@Bean
+	public NewTopic userEventsTopic() {
+		return TopicBuilder.name(Topics.USER_EVENTS).partitions(1).replicas(1).compact().build();
+	}
+
 }

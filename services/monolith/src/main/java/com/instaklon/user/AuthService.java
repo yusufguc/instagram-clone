@@ -3,6 +3,9 @@ package com.instaklon.user;
 import com.instaklon.common.ConflictException;
 import com.instaklon.common.security.JwtService;
 import com.instaklon.common.security.UserPrincipal;
+import com.instaklon.events.Topics;
+import com.instaklon.events.user.UserEvent;
+import com.instaklon.outbox.OutboxPublisher;
 import com.instaklon.user.dto.LoginRequest;
 import com.instaklon.user.dto.RegisterRequest;
 import org.slf4j.Logger;
@@ -32,6 +35,7 @@ public class AuthService {
 	private final long refreshExpirationMs;
 	private final Duration refreshGrace;
 	private final RefreshTokenCodec refreshTokenCodec;
+	private final OutboxPublisher outbox;
 
 	public AuthService(UserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
@@ -40,7 +44,8 @@ public class AuthService {
 			AuthenticationManager authenticationManager,
 			@Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs,
 			@Value("${jwt.refresh-grace-ms}") long refreshGraceMs,
-			RefreshTokenCodec refreshTokenCodec) {
+			RefreshTokenCodec refreshTokenCodec,
+			OutboxPublisher outbox) {
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -49,6 +54,7 @@ public class AuthService {
 		this.refreshExpirationMs = refreshExpirationMs;
 		this.refreshGrace = Duration.ofMillis(refreshGraceMs);
 		this.refreshTokenCodec = refreshTokenCodec;
+		this.outbox = outbox;
 	}
 
 	@Transactional
@@ -63,6 +69,9 @@ public class AuthService {
 				.passwordHash(passwordEncoder.encode(request.password()))
 				.build();
 		userRepository.save(user);
+		// Same transaction as the insert: the user exists if and only if the event does (ADR-0013). Key = user id, so the
+		// compacted topic keeps the latest state per user. A username cannot be changed today, so this is the only place.
+		outbox.publish(Topics.USER_EVENTS, user.getId().toString(), new UserEvent(user.getId(), user.getUsername()));
 
 		return buildAuthResult(user);
 	}
