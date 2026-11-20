@@ -39,9 +39,19 @@ spring:
 server:
   port: ${NOTIFICATION_SERVER_PORT:8084}
 
+notification:
+  auth:
+    # Where the monolith publishes its public keys (ADR-0010); the notifications API accepts the access tokens it signed.
+    jwks-uri: ${NOTIFICATION_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+    # A token with a key id this service does not know makes it fetch the key set again, at most this often.
+    jwks-min-refetch-interval: ${NOTIFICATION_JWKS_MIN_REFETCH_INTERVAL:PT5S}
+    # How long a fetched key set is trusted before the next token triggers a refresh.
+    jwks-cache-ttl: ${NOTIFICATION_JWKS_CACHE_TTL:PT5M}
+
 management:
   server:
-    # Actuator is not on the port the gateway will route to (step 3 of ADR-0013); this one is not routed.
+    # Actuator is not on the port the gateway routes to: that port serves the notifications API, and metrics must not be
+    # readable through it. This one is not routed.
     port: ${NOTIFICATION_MANAGEMENT_PORT:8094}
   endpoints:
     web:

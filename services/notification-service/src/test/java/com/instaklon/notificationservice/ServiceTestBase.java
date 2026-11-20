@@ -1,8 +1,10 @@
 package com.instaklon.notificationservice;
 
+import com.nimbusds.jose.jwk.RSAKey;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -19,6 +21,15 @@ abstract class ServiceTestBase {
 
 	@ServiceConnection
 	static final KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:3.8.0"));
+
+	static final RSAKey KEY = Tokens.newKey();
+	static final JwksStub JWKS = new JwksStub(KEY);
+
+	// Called by the subclasses that need the shared key set (a property a subclass registers does not override one
+	// registered here, so it is opt-in).
+	static void sharedJwks(DynamicPropertyRegistry registry) {
+		registry.add("notification.auth.jwks-uri", JWKS::uri);
+	}
 
 	static {
 		postgres.start();

@@ -34,4 +34,15 @@ public class NotificationTopicConfig {
 		return TopicBuilder.name(Topics.USER_EVENTS + ".DLT").partitions(1).replicas(1).build();
 	}
 
+	// Produced by the monolith's V22 migration, which declares the topic too; one-time copy of the existing notifications.
+	@Bean
+	public NewTopic notificationImportsTopic() {
+		return TopicBuilder.name(Topics.NOTIFICATION_IMPORTS).partitions(1).replicas(1).build();
+	}
+
+	@Bean
+	public NewTopic notificationImportsDeadLetterTopic() {
+		return TopicBuilder.name(Topics.NOTIFICATION_IMPORTS + ".DLT").partitions(1).replicas(1).build();
+	}
+
 }
