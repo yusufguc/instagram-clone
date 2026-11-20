@@ -111,6 +111,7 @@ services:
     depends_on:
       - app
       - moderation-service
+      - notification-service
       - redis
     # Actuator (health, metrics, prometheus) is on :8090, which is not routed; published on loopback only for readiness
     # checks. Prometheus reaches it inside the compose network.
@@ -121,6 +122,8 @@ services:
       GATEWAY_MONOLITH_URI: http://app:8082
       # The admin review queue (/api/admin/moderation/**) is answered by moderation-service (ADR-0012).
       GATEWAY_MODERATION_URI: http://moderation-service:8081
+      # The notification API (/api/notifications/**) is answered by notification-service (ADR-0013).
+      GATEWAY_NOTIFICATION_URI: http://notification-service:8084
       # The keys that verify access tokens, fetched from the monolith's container (never through a route).
       GATEWAY_JWKS_URI: http://app:8082/.well-known/jwks.json
       INSTAKLON_REDIS_HOST: redis
@@ -159,8 +162,9 @@ services:
       INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
-  # Stores a copy of every notification in its own database (ADR-0013, step 1: shadow mode, nothing reads it yet). Needs the
-  # 'notification' database (scripts/setup.sh creates it). Start with scripts/setup.sh --with-app.
+  # Owns the notifications (ADR-0013): stores them in its own database, imports the ones the monolith already had, and
+  # serves /api/notifications/** behind the gateway. Needs the 'notification' database (scripts/setup.sh creates it).
+  # Start with scripts/setup.sh --with-app.
   notification-service:
     profiles: ["app"]
     build:
@@ -171,14 +175,16 @@ services:
     depends_on:
       - postgres
       - kafka
-    # :8084 will serve the notifications API behind the gateway (step 3); nothing is routed to it yet. Actuator is on :8094,
-    # which is not routed. Both are published on the loopback only; Prometheus reaches the actuator inside the network.
+    # :8084 is the notifications API, reached through the gateway (it checks the same access tokens itself). Actuator is on
+    # :8094, which is not routed. Both are published on the loopback only; Prometheus reaches the actuator inside the network.
     ports:
       - "127.0.0.1:8084:8084"
       - "127.0.0.1:8094:8094"
     environment:
       NOTIFICATION_DB_HOST: postgres
       NOTIFICATION_DB_PORT: 5432
+      # The monolith's public keys (ADR-0010), for the access tokens of the notifications API.
+      NOTIFICATION_JWKS_URI: http://app:8082/.well-known/jwks.json
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 

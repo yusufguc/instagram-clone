@@ -30,6 +30,12 @@ spring:
               uri: ${GATEWAY_MODERATION_URI:http://localhost:8081}
               predicates:
                 - Path=/api/admin/moderation/**
+            # The notification API lives in notification-service (ADR-0013); same URLs, same JSON. Before the catch-all, like
+            # the route above.
+            - id: notification-service
+              uri: ${GATEWAY_NOTIFICATION_URI:http://localhost:8084}
+              predicates:
+                - Path=/api/notifications/**
             - id: monolith
               uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
               predicates:

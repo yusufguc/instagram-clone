@@ -18,7 +18,7 @@ each one changed and what it cost:
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
-| v3 | notification-service | in progress (PR 2 of 5: usernames over `user-events`, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
+| v3 | notification-service | in progress (PR 3 of 5: notifications served by the service, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
 
@@ -80,6 +80,7 @@ flowchart LR
   U["Browser<br/>React SPA"] -->|"REST /api (CORS)"| GW["api-gateway :8080<br/>Spring Cloud Gateway"]
   GW -->|"/api/**, /swagger-ui/**, /v3/api-docs/**<br/>X-Forwarded-For"| M
   GW -->|"/api/admin/moderation/**"| S3
+  GW -->|"/api/notifications/**"| N3
   subgraph M["monolith :8082"]
     direction TB
     M1["user, auth, rate limit"]
@@ -93,16 +94,24 @@ flowchart LR
     S3["admin review queue API"]
     S2["outbox relay"]
   end
-  M4 -.->|post-uploaded| K{{"Kafka"}}
+  subgraph NS["notification-service :8084"]
+    direction TB
+    N1["notifications, notification-imports, user-events consumers"]
+    N3["notifications API"]
+  end
+  M4 -.->|"post-uploaded, notifications, user-events, notification-imports"| K{{"Kafka"}}
+  K -.-> N1
   K -.-> S1
   S2 -.->|post-moderated| K
   K -.-> M3
   S3 -.->|post-reviewed| K
+  NS --> PG3[("PostgreSQL<br/>notification")]
+  GW -.->|"GET /.well-known/jwks.json"| M
+  NS -.->|"GET /.well-known/jwks.json"| M
   M --> PG[("PostgreSQL<br/>instaklon")]
   S --> PG2[("PostgreSQL<br/>moderation")]
   M --> R[("Redis")]
   GW --> R
-  GW -.->|"GET /.well-known/jwks.json"| M
   M --> G[("Garage S3")]
   S -->|read-only key| G
   S1 -->|HTTP| N["NudeNet model"]
@@ -265,7 +274,7 @@ curl localhost:8080/api/posts/1/comments -H 'Authorization: Bearer <accessToken>
 curl localhost:8080/api/feed -H 'Authorization: Bearer <accessToken>'       # chronological, people you follow
 curl localhost:8080/api/discover -H 'Authorization: Bearer <accessToken>'   # trending, via Redis sorted set
 
-curl localhost:8080/api/notifications -H 'Authorization: Bearer <accessToken>'   # FOLLOW/LIKE/COMMENT/POST_REJECTED
+curl localhost:8080/api/notifications -H 'Authorization: Bearer <accessToken>'   # answered by notification-service; FOLLOW/LIKE/COMMENT/POST_REJECTED
 curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <accessToken>'
 ```
 
@@ -394,4 +403,4 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway. Also serves `/.well-known/jwks.json` (not routed) |
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
-| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Shadow mode (ADR-0013): copies every notification and, from the compacted `user-events` topic, every `(user id, username)` into its own database `notification`; nothing reads them yet and no API; actuator on :8094 |
+| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the monolith's access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
