@@ -229,8 +229,8 @@ every `GATEWAY_JWKS_MIN_REFETCH_INTERVAL` (5 s); no gateway restart is needed. I
 answer is `503`, not `401`, so the frontend does not end a session over it.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
-(the monolith's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`; the
-frontend's `npm run gen:api` fetches both and joins them, see [frontend/README.md](frontend/README.md)). All endpoints except `/api/auth/**` and
+(the monolith's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`,
+moderation-service's at `/v3/api-docs/moderation`; the frontend's `npm run gen:api` fetches all three and joins them, see [frontend/README.md](frontend/README.md)). All endpoints except `/api/auth/**` and
 the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
 flow:
 
