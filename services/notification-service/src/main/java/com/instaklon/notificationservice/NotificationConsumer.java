@@ -8,9 +8,9 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Step 1 of ADR-0013: stores every notification the monolith stores, by the same rules, in this service's own table.
- * Nothing reads it yet. If a rule changes in the monolith's NotificationConsumer it must change here too, until the
- * monolith's consumer is removed.
+ * Stores every notification event of the notifications topic in this service's own table (ADR-0013): deduplicated by
+ * event id, one LIKE per recipient, actor and post. Since step 4 this is the only consumer of the topic; the monolith's
+ * own consumer, whose rules these are, is gone.
  */
 @Component
 public class NotificationConsumer {

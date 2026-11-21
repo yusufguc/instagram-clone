@@ -13,9 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /**
- * The frontend's types are generated from the monolith's NotificationResponse and UnreadCountResponse, so the service
- * must write the same JSON: field names, order, types, and no null fields. The same literals are asserted against the
- * monolith in its NotificationJsonShapeTest; if one side changes, the other test fails until both agree again.
+ * The JSON the frontend reads, byte for byte: field names, order, types, and no null fields. These are the literals the
+ * monolith's own API test asserted until it stopped serving the notification URLs (ADR-0013, step 4); the frontend's
+ * generated types (frontend/src/api/schema.d.ts) describe the same shape.
  */
 @AutoConfigureMockMvc
 class NotificationJsonContractTest extends ServiceTestBase {

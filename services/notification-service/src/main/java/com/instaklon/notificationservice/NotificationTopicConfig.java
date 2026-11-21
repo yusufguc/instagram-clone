@@ -7,8 +7,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
 /**
- * The topics this service consumes and their dead-letter topics. The monolith declares the same two with the same settings (so is user-events, declared by the monolith, which produces it);
- * declared on both sides so they exist whichever service starts first.
+ * The topics this service consumes and their dead-letter topics. The monolith, which produces the three topics, declares
+ * them too with the same settings, so they exist whichever service starts first. The dead-letter topics are this
+ * service's alone since the monolith stopped consuming notifications (ADR-0013, step 4).
  */
 @Configuration
 public class NotificationTopicConfig {
