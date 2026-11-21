@@ -45,6 +45,16 @@ spring:
                 - Path=/v3/api-docs/notifications
               filters:
                 - RewritePath=/v3/api-docs/notifications,/v3/api-docs
+            # The admin review API's own OpenAPI document, like the notification one above: its path is rewritten to the
+            # service's /v3/api-docs. The path is exact, so /v3/api-docs/moderationx and the rest stay the monolith's. It
+            # needs no token at the edge (PublicPaths), as every /v3/api-docs/** path; the admin role checks guard
+            # /api/admin/moderation/** only, in the service.
+            - id: moderation-service-api-docs
+              uri: ${GATEWAY_MODERATION_URI:http://localhost:8081}
+              predicates:
+                - Path=/v3/api-docs/moderation
+              filters:
+                - RewritePath=/v3/api-docs/moderation,/v3/api-docs
             - id: monolith
               uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
               predicates:
