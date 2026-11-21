@@ -1,4 +1,6 @@
 package com.instaklon.moderationservice.review;
 
-public record FlaggedCountResponse(long count) {
+import io.swagger.v3.oas.annotations.media.Schema;
+
+public record FlaggedCountResponse(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long count) {
 }

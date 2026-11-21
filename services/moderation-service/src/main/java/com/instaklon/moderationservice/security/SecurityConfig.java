@@ -56,6 +56,8 @@ class SecurityConfig {
 						// matcher is the actuator's own, so on the public port it matches nothing and /actuator/** falls
 						// through to "authenticated".
 						.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
+						// The API document, as the monolith's is: the frontend's type generator fetches it without a token.
+						.requestMatchers("/v3/api-docs", "/v3/api-docs/**").permitAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resourceServer -> resourceServer
