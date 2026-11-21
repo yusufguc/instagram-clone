@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Scratch files of `npm run gen:api` (the fetched and joined API documents)
+.tmp

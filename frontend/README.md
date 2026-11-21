@@ -9,16 +9,28 @@ npm run dev        # http://localhost:5173 (the API allows this origin via CORS)
 npm run lint       # oxlint, warnings fail
 npm run build      # type-check + production build
 npm test           # Vitest + Testing Library
-npm run gen:api    # regenerate src/api/schema.d.ts from a running API
+npm run gen:api    # regenerate src/api/schema.d.ts from the running API (through the gateway)
 ```
 
 ## API types
 
 `src/api/schema.d.ts` is generated from the API's OpenAPI document and
 committed, so builds and CI don't need a running backend. Regenerate it
-(with the API up on :8080) whenever an endpoint or DTO changes.
+(with the stack up behind the gateway on :8080) whenever an endpoint or DTO changes.
 
-The generator runs through `npx` at a pinned version instead of being a
+The API is described by two documents, one per service that serves `/api` paths with a document of its own: the
+monolith's (`/v3/api-docs`) and notification-service's (`/v3/api-docs/notifications`, ADR-0013). `scripts/gen-api.sh`
+(what `gen:api` runs) fetches both, joins them with `@redocly/cli join` (a name clash between the documents is an error,
+not a silent pick; the only name they share is the identical `bearerAuth` scheme) into a scratch file under `.tmp/`
+(ignored by git), and runs openapi-typescript on it. `API_DOCS_URL` is the base URL of the gateway
+(default `http://localhost:8080`).
+
+Not covered yet: the admin review endpoints (`/api/admin/moderation/**`, moderation-service, ADR-0012) have no document
+of their own, so a regeneration drops them from `schema.d.ts` and the admin pages stop type-checking. Until
+moderation-service publishes a document that is joined in as well, restore that part of the committed file after
+regenerating (`git diff` shows exactly those paths and `FlaggedCountResponse`).
+
+The generators run through `npx` at pinned versions instead of being a
 dependency: it requires TypeScript 5, while this project is on TypeScript 6,
 and `npx` gives it its own copy.
 
