@@ -94,8 +94,8 @@ class NotificationConsumerTest extends ServiceTestBase {
 	}
 
 	/**
-	 * The same sequence and the same expected rows as the monolith's NotificationConsumerContractTest: while both
-	 * services consume the topic (ADR-0013) their tables must hold the same rows.
+	 * The rules in one sequence (the one the monolith's consumer was checked with, before it was removed): a repeated like
+	 * with another event id, a redelivered comment, a rejection without an actor, an event without an id.
 	 */
 	@Test
 	void theContractSequenceEndsWithTheExpectedRows() throws Exception {

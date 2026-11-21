@@ -184,4 +184,23 @@ class NotificationApiTest extends ServiceTestBase {
 				.andExpect(jsonPath("$.error").value("notification not found: 987654321"));
 	}
 
+	@Test
+	void markingOneReadShowsInTheNextListAndReadAllShowsEveryRowRead() throws Exception {
+		long me = USERS.incrementAndGet();
+		long first = insert(me, "FOLLOW", 1L, null, false);
+		long second = insert(me, "COMMENT", 2L, 7L, false);
+		long third = insert(me, "FOLLOW", 3L, null, false);
+
+		mvc.perform(auth(get("/api/notifications"), me)).andExpect(jsonPath("$[0].read").value(false));
+		mvc.perform(auth(post("/api/notifications/" + third + "/read"), me)).andExpect(status().isNoContent());
+		mvc.perform(auth(get("/api/notifications"), me)).andExpect(jsonPath("$[0].id").value(third))
+				.andExpect(jsonPath("$[0].read").value(true)).andExpect(jsonPath("$[1].read").value(false));
+
+		mvc.perform(auth(post("/api/notifications/read-all"), me)).andExpect(status().isNoContent());
+		mvc.perform(auth(get("/api/notifications"), me)).andExpect(jsonPath("$.length()").value(3))
+				.andExpect(jsonPath("$[0].read").value(true)).andExpect(jsonPath("$[1].read").value(true))
+				.andExpect(jsonPath("$[2].read").value(true));
+		assertThat(isRead(first) && isRead(second)).isTrue();
+	}
+
 }

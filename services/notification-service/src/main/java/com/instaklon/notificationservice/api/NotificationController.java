@@ -12,7 +12,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** The URLs the monolith serves today (the browser does not know the service moved); the gateway routes them here. */
+/**
+ * The method names are the operation ids of the API document, and the frontend's generated client names its calls after
+ * them: they are the names the monolith used (getNotifications, unreadCount, markAllRead, markRead).
+ * The URLs the monolith served (the browser does not know the service moved); the gateway routes them here.
+ */
 @RestController
 @RequestMapping("/api/notifications")
 public class NotificationController {
@@ -24,7 +28,7 @@ public class NotificationController {
 	}
 
 	@GetMapping
-	public List<NotificationResponse> list(@AuthenticationPrincipal Jwt user, @RequestParam(defaultValue = "50") int limit,
+	public List<NotificationResponse> getNotifications(@AuthenticationPrincipal Jwt user, @RequestParam(defaultValue = "50") int limit,
 			@RequestParam(required = false) Long before) {
 		return notifications.list(userId(user), limit, before);
 	}
