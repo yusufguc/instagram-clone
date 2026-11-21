@@ -29,8 +29,6 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 			Map.entry("LikeResponse", List.of("liked", "likeCount")),
 			Map.entry("UserSummaryResponse", List.of("id", "username", "privateAccount", "createdAt")),
 			Map.entry("CommentResponse", List.of("id", "postId", "userId", "authorUsername", "body", "createdAt")),
-			Map.entry("NotificationResponse", List.of("id", "type", "read", "createdAt")),
-			Map.entry("UnreadCountResponse", List.of("count")),
 			Map.entry("PendingCountResponse", List.of("count")),
 			Map.entry("FollowRequestResponse", List.of("id", "followerId", "followerUsername", "createdAt")),
 			Map.entry("FollowResponse", List.of("id", "followerId", "followeeId", "status")),

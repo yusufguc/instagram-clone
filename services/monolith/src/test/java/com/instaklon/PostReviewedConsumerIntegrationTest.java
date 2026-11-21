@@ -6,7 +6,6 @@ import com.instaklon.events.moderation.PostModeratedEvent;
 import com.instaklon.events.moderation.PostReviewedEvent;
 import com.instaklon.events.moderation.ReviewDecision;
 import com.instaklon.events.notification.NotificationType;
-import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -15,13 +14,10 @@ import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +39,9 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	KafkaTemplate<String, Object> kafkaTemplate;
 
+	@Autowired
+	JdbcTemplate jdbc;
+
 	private AuthResponse register(String username) {
 		return restTemplate.postForEntity("/api/auth/register",
 				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
@@ -62,11 +61,11 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 		return postRepository.findById(post.getId()).orElseThrow().getStatus();
 	}
 
-	private List<NotificationResponse> notifications(AuthResponse who, Post post) {
-		HttpHeaders headers = new HttpHeaders();
-		headers.setBearerAuth(who.accessToken());
-		return Arrays.stream(restTemplate.exchange("/api/notifications", HttpMethod.GET, new HttpEntity<>(headers),
-				NotificationResponse[].class).getBody()).filter(n -> post.getId().equals(n.postId())).toList();
+	/** The notification events queued for this author about this post (the outbox key is the recipient), as their types. */
+	private List<NotificationType> notifications(AuthResponse who, Post post) {
+		return jdbc.queryForList("SELECT payload FROM outbox_events WHERE topic = ? AND event_key = ? AND payload LIKE ? ORDER BY id",
+				String.class, Topics.NOTIFICATIONS, who.userId().toString(), "%\"postId\":" + post.getId() + ",%").stream()
+				.map(payload -> NotificationType.valueOf(payload.replaceAll(".*\"type\":\"([A-Z_]+)\".*", "$1"))).toList();
 	}
 
 	/** Proof that everything sent before has been consumed: the topic is read in order, so a later message is applied after it. */
@@ -98,7 +97,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(statusOf(flagged)).isEqualTo(PostStatus.REJECTED));
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(notifications(author, flagged))
-				.extracting(NotificationResponse::type).containsExactly(NotificationType.POST_REJECTED));
+				.containsExactly(NotificationType.POST_REJECTED));
 	}
 
 	@Test
@@ -110,7 +109,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(statusOf(rejected)).isEqualTo(PostStatus.PUBLISHED));
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(notifications(author, rejected))
-				.extracting(NotificationResponse::type).containsExactly(NotificationType.POST_RESTORED));
+				.containsExactly(NotificationType.POST_RESTORED));
 	}
 
 	@Test
@@ -125,9 +124,9 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(statusOf(flagged)).isEqualTo(PostStatus.PUBLISHED));
 		waitUntilConsumed(author);
 
-		// Notifications travel through the outbox and Kafka: wait for them, then see that no duplicate follows.
+		// The events are queued by the consumer, after the status change: wait for them, then see that no duplicate follows.
 		await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(12)).untilAsserted(() ->
-				assertThat(notifications(author, flagged)).extracting(NotificationResponse::type)
+				assertThat(notifications(author, flagged))
 						.containsExactlyInAnyOrder(NotificationType.POST_REJECTED, NotificationType.POST_RESTORED));
 	}
 
@@ -189,9 +188,9 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 		assertThat(statusOf(restored)).isEqualTo(PostStatus.PUBLISHED);
 		await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(12)).untilAsserted(() -> {
 			assertThat(notifications(author, approved)).isEmpty();
-			assertThat(notifications(author, rejected)).extracting(NotificationResponse::type)
+			assertThat(notifications(author, rejected))
 					.containsExactly(NotificationType.POST_REJECTED);
-			assertThat(notifications(author, restored)).extracting(NotificationResponse::type)
+			assertThat(notifications(author, restored))
 					.containsExactly(NotificationType.POST_RESTORED);
 		});
 	}

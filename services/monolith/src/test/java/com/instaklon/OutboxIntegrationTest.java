@@ -2,8 +2,6 @@ package com.instaklon;
 
 import com.instaklon.events.EventTypes;
 import com.instaklon.events.Topics;
-import com.instaklon.events.notification.NotificationType;
-import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.outbox.OutboxEvent;
 import com.instaklon.outbox.OutboxPublisher;
 import com.instaklon.outbox.OutboxRelay;
@@ -43,7 +41,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -133,9 +130,8 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		DockerClientFactory.instance().client().unpauseContainerCmd(kafka.getContainerId()).exec();
 	}
 
-	private List<NotificationResponse> notifications(AuthResponse who) {
-		return Arrays.asList(restTemplate.exchange("/api/notifications", HttpMethod.GET, new HttpEntity<>(headers(who)),
-				NotificationResponse[].class).getBody());
+	private List<OutboxEvent> notificationEventsFor(AuthResponse recipient) {
+		return eventsFor(Topics.NOTIFICATIONS).stream().filter(e -> e.getEventKey().equals(recipient.userId().toString())).toList();
 	}
 
 	@Test
@@ -173,7 +169,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void aLikeWhileKafkaIsDownStillWorksAndItsNotificationArrivesLater() {
+	void aLikeWhileKafkaIsDownStillWorksAndItsNotificationEventIsSentWhenKafkaReturns() {
 		AuthResponse author = register("ob2_author");
 		AuthResponse fan = register("ob2_fan");
 		Post post = postRepository.save(Post.builder().userId(author.userId()).caption("likeable").status(PostStatus.PUBLISHED).build());
@@ -185,14 +181,18 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 
 			assertThat(like.getStatusCode()).isEqualTo(HttpStatus.OK);
 			assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
-			assertThat(notifications(author)).isEmpty();
+			assertThat(notificationEventsFor(author)).singleElement()
+					.satisfies(e -> assertThat(e.getSentAt()).as("waits in the outbox while Kafka is away").isNull());
 		}
 		finally {
 			resumeKafka();
 		}
 
 		Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() ->
-				assertThat(notifications(author)).anyMatch(n -> n.type() == NotificationType.LIKE));
+				assertThat(notificationEventsFor(author)).singleElement().satisfies(e -> {
+					assertThat(e.getSentAt()).isNotNull();
+					assertThat(e.getPayload()).contains("\"type\":\"LIKE\"");
+				}));
 	}
 
 	@Test

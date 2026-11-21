@@ -1,9 +1,11 @@
 package com.instaklon;
 
 import com.instaklon.events.Topics;
-import com.instaklon.events.notification.NotificationEvent;
-import com.instaklon.events.notification.NotificationType;
-import com.instaklon.notification.NotificationRepository;
+import com.instaklon.events.EventTypes;
+import com.instaklon.events.moderation.ModerationVerdict;
+import com.instaklon.post.Post;
+import com.instaklon.post.PostRepository;
+import com.instaklon.post.PostStatus;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -34,7 +36,7 @@ import static org.awaitility.Awaitility.await;
 
 /**
  * The failure policy from libs/outbox (ErrorHandlingDeserializer + DefaultErrorHandler with a dead-letter topic),
- * seen through a real consumer of the monolith: a message nobody can read must not stop the topic.
+ * seen through a real consumer of the monolith (post-moderated, its verdict listener): a message nobody can read must not stop the topic.
  */
 class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 
@@ -42,7 +44,7 @@ class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 	TestRestTemplate restTemplate;
 
 	@Autowired
-	NotificationRepository notificationRepository;
+	PostRepository postRepository;
 
 	@Autowired
 	KafkaTemplate<String, Object> kafkaTemplate;
@@ -67,16 +69,16 @@ class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 		producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
 		producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
 		try (KafkaProducer<String, byte[]> producer = new KafkaProducer<>(producerProps)) {
-			ProducerRecord<String, byte[]> bad = new ProducerRecord<>(Topics.NOTIFICATIONS, key, garbage);
-			bad.headers().add("__TypeId__", "notification".getBytes(StandardCharsets.UTF_8));
+			ProducerRecord<String, byte[]> bad = new ProducerRecord<>(Topics.POST_MODERATED, key, garbage);
+			bad.headers().add("__TypeId__", EventTypes.POST_MODERATED.getBytes(StandardCharsets.UTF_8));
 			producer.send(bad).get();
 		}
-		UUID eventId = UUID.randomUUID();
-		kafkaTemplate.send(Topics.NOTIFICATIONS, key,
-				new NotificationEvent(NotificationType.FOLLOW, user.userId(), user.userId(), null, eventId)).get();
+		Post pending = postRepository.save(Post.builder().userId(user.userId()).caption("dlt").status(PostStatus.PENDING)
+				.mediaKey("m/dlt").thumbnailKey("t/dlt").build());
+		deliverVerdict(pending.getId(), ModerationVerdict.SAFE);
 
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
-				assertThat(notificationRepository.existsByEventId(eventId)).isTrue());
+				assertThat(postRepository.findById(pending.getId()).orElseThrow().getStatus()).isEqualTo(PostStatus.PUBLISHED));
 
 		Properties consumerProps = new Properties();
 		consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
@@ -86,7 +88,7 @@ class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 		consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
 		ConsumerRecord<String, byte[]> dead = null;
 		try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(consumerProps)) {
-			consumer.subscribe(List.of(Topics.NOTIFICATIONS + ".DLT"));
+			consumer.subscribe(List.of(Topics.POST_MODERATED + ".DLT"));
 			long until = System.currentTimeMillis() + 20_000;
 			while (dead == null && System.currentTimeMillis() < until) {
 				for (ConsumerRecord<String, byte[]> record : consumer.poll(Duration.ofMillis(500))) {
@@ -96,7 +98,7 @@ class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 				}
 			}
 		}
-		assertThat(dead).as("record on notifications.DLT").isNotNull();
+		assertThat(dead).as("record on post-moderated.DLT").isNotNull();
 		assertThat(dead.value()).isEqualTo(garbage);
 		assertThat(dead.headers().lastHeader("kafka_dlt-original-topic")).isNotNull();
 		assertThat(dead.headers().lastHeader("kafka_dlt-exception-fqcn")).isNotNull();

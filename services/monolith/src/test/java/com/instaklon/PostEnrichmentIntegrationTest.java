@@ -1,7 +1,6 @@
 package com.instaklon;
 
 import com.instaklon.engagement.dto.CommentRequest;
-import com.instaklon.notification.NotificationRepository;
 import com.instaklon.outbox.OutboxRelay;
 import com.instaklon.outbox.OutboxRepository;
 import com.instaklon.post.Post;
@@ -48,9 +47,6 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 	@Autowired
 	PostRepository postRepository;
-
-	@Autowired
-	NotificationRepository notificationRepository;
 
 	@Autowired
 	OutboxRepository outboxRepository;
@@ -219,22 +215,12 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 	// Hibernate's statistics count every thread's statements, so this test must not share the database with any
 	// background work while it measures: the outbox relay (its polling and its "sent" bookkeeping are statements
-	// too) and the notification consumer (it inserts what the relay delivered). So first let everything already
-	// queued go out and be consumed, then stop the relay; with it stopped nothing new leaves the outbox.
-	private void quiesceBackgroundWork() throws InterruptedException {
+	// too). So first let everything already queued go out, then stop the relay; with it stopped nothing new leaves
+	// the outbox. (The monolith has no consumer that writes notifications any more: ADR-0013, step 4.)
+	private void quiesceBackgroundWork() {
 		Awaitility.await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
 				assertThat(outboxRepository.findAll().stream().filter(e -> e.getSentAt() == null && e.getFailedAt() == null)).isEmpty());
 		outboxRelay.stop();
-		long previous = -1;
-		int steady = 0;
-		long deadline = System.currentTimeMillis() + 30_000;
-		while (steady < 4 && System.currentTimeMillis() < deadline) {
-			long now = notificationRepository.count();
-			steady = now == previous ? steady + 1 : 0;
-			previous = now;
-			Thread.sleep(500);
-		}
-		assertThat(steady).as("the notification consumer went quiet").isGreaterThanOrEqualTo(4);
 	}
 
 	// The guard against N+1: the number of SQL statements for a feed must not
