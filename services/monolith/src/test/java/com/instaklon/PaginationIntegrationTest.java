@@ -5,7 +5,6 @@ import com.instaklon.engagement.CommentRepository;
 import com.instaklon.engagement.dto.CommentResponse;
 import com.instaklon.follow.dto.FollowListEntryResponse;
 import com.instaklon.follow.dto.FollowResponse;
-import com.instaklon.notification.dto.NotificationResponse;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -13,7 +12,6 @@ import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.dto.AuthResponse;
 import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
-import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -22,7 +20,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -160,35 +157,6 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 		List<List<Long>> seenByVisitor = walk(visitor, base, 3);
 		assertThat(seenByVisitor.stream().flatMap(List::stream).toList()).containsExactlyElementsOf(published);
 		assertThat(seenByVisitor.get(0)).hasSize(3);
-	}
-
-	@Test
-	void notificationsPageNewestFirstToo() {
-		AuthResponse owner = register("pg4_owner");
-		List<AuthResponse> fans = new ArrayList<>();
-		for (int i = 0; i < 5; i++) {
-			AuthResponse fan = register("pg4_fan" + i);
-			fans.add(fan);
-			follow(fan, owner);
-			int expected = i + 1;
-			Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(notifications(owner, "").size()).isEqualTo(expected));
-		}
-		List<Long> newestFirst = notifications(owner, "").stream().map(NotificationResponse::actorUserId).toList();
-		assertThat(newestFirst).containsExactly(fans.get(4).userId(), fans.get(3).userId(), fans.get(2).userId(),
-				fans.get(1).userId(), fans.get(0).userId());
-
-		List<NotificationResponse> first = notifications(owner, "?limit=2");
-		List<NotificationResponse> second = notifications(owner, "?limit=2&before=" + first.get(1).id());
-		List<NotificationResponse> third = notifications(owner, "?limit=2&before=" + second.get(1).id());
-
-		assertThat(first).extracting(NotificationResponse::actorUserId).containsExactly(fans.get(4).userId(), fans.get(3).userId());
-		assertThat(second).extracting(NotificationResponse::actorUserId).containsExactly(fans.get(2).userId(), fans.get(1).userId());
-		assertThat(third).extracting(NotificationResponse::actorUserId).containsExactly(fans.get(0).userId());
-	}
-
-	private List<NotificationResponse> notifications(AuthResponse who, String query) {
-		return Arrays.asList(restTemplate.exchange("/api/notifications" + query, HttpMethod.GET, as(who),
-				NotificationResponse[].class).getBody());
 	}
 
 	@Test

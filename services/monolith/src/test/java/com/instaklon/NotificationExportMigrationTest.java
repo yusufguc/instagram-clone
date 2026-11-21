@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.Topics;
 import com.instaklon.events.notification.NotificationImportedEvent;
 import com.instaklon.events.notification.NotificationType;
-import com.instaklon.notification.Notification;
-import com.instaklon.notification.NotificationRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -40,9 +38,6 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 	PostRepository posts;
 
 	@Autowired
-	NotificationRepository notifications;
-
-	@Autowired
 	JdbcTemplate jdbc;
 
 	// notifications reference users and posts, so these must exist.
@@ -56,9 +51,11 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 				.mediaKey("m/" + caption).thumbnailKey("t/" + caption).build()).getId();
 	}
 
-	private Notification save(long recipient, NotificationType type, Long actor, Long post, UUID eventId, boolean read, Instant createdAt) {
-		return notifications.save(Notification.builder().recipientUserId(recipient).type(type).actorUserId(actor).postId(post)
-				.eventId(eventId).read(read).createdAt(createdAt).build());
+	// The table has no entity any more (it is an archive, ADR-0013 step 4): rows are written with SQL, as old ones were.
+	private long save(long recipient, NotificationType type, Long actor, Long post, UUID eventId, boolean read, Instant createdAt) {
+		return jdbc.queryForObject("INSERT INTO notifications (recipient_user_id, type, actor_user_id, post_id, event_id, read, created_at)"
+				+ " VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class, recipient, type.name(), actor, post, eventId, read,
+				java.sql.Timestamp.from(createdAt));
 	}
 
 	private void runExport() throws Exception {
@@ -110,7 +107,7 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 	void aRowWithoutAnEventIdGetsTheSameDerivedIdEveryTime() throws Exception {
 		AuthResponse recipient = user("exp_der_r"), actor = user("exp_der_a");
 		Long postId = post(actor, "exp derived");
-		Notification legacy = save(recipient.userId(), NotificationType.COMMENT, actor.userId(), postId, null, false,
+		long legacy = save(recipient.userId(), NotificationType.COMMENT, actor.userId(), postId, null, false,
 				Instant.parse("2025-02-02T00:00:00Z"));
 
 		runExport();
@@ -119,7 +116,7 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 		UUID second = exported().get(recipient.userId() + ":" + postId).eventId();
 
 		assertThat(first).isEqualTo(second);
-		assertThat(first).isEqualTo(jdbc.queryForObject("SELECT md5('monolith-notification-' || ?)::uuid", UUID.class, legacy.getId()));
+		assertThat(first).isEqualTo(jdbc.queryForObject("SELECT md5('monolith-notification-' || ?)::uuid", UUID.class, legacy));
 	}
 
 	@Test

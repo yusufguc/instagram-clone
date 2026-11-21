@@ -149,9 +149,6 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 		assertThat(statusOf(post)).isEqualTo(PostStatus.REJECTED);
 		assertThat(rejectionNotificationsQueuedFor(post)).isEqualTo(1);
-		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(jdbc.queryForObject(
-				"select count(*) from notifications where type = 'POST_REJECTED' and post_id = ? and recipient_user_id = ?",
-				Integer.class, post.getId(), author.userId())).isEqualTo(1));
 	}
 
 	@Test

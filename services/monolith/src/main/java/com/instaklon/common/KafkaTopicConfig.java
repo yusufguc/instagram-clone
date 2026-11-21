@@ -17,6 +17,8 @@ public class KafkaTopicConfig {
 				.build();
 	}
 
+	// Produced here (NotificationPublisher, through the outbox) and consumed by notification-service, which also declares
+	// the topic and its dead-letter topic (identical settings). The monolith no longer reads it (ADR-0013, step 4).
 	@Bean
 	public NewTopic notificationsTopic() {
 		return TopicBuilder.name(Topics.NOTIFICATIONS)
@@ -55,11 +57,6 @@ public class KafkaTopicConfig {
 	@Bean
 	public NewTopic reviewItemSeededTopic() {
 		return TopicBuilder.name(Topics.REVIEW_ITEM_SEEDED).partitions(1).replicas(1).build();
-	}
-
-	@Bean
-	public NewTopic notificationsDeadLetterTopic() {
-		return TopicBuilder.name(Topics.NOTIFICATIONS + ".DLT").partitions(1).replicas(1).build();
 	}
 
 	// The current username of every user, for notification-service's copy (ADR-0013). Compacted: the latest message per
