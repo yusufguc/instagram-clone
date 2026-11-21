@@ -1,5 +1,6 @@
 package com.instaklon.moderationservice.review;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -42,12 +43,17 @@ public class AdminReviewController {
 		return reviews.countFlagged();
 	}
 
+	// approve_1 and reject_1 are the operation ids these two had when they lived in the monolith, whose follow-request
+	// endpoints are also called approve and reject: the generated client's names come from the joined document, where
+	// they must stay different. Named here, not left to springdoc, because on its own this document has no clash.
+	@Operation(operationId = "approve_1")
 	@PostMapping("/posts/{id}/approve")
 	public ResponseEntity<Void> approve(@AuthenticationPrincipal Jwt admin, @PathVariable Long id) {
 		reviews.approve(id, Long.valueOf(admin.getSubject()));
 		return ResponseEntity.noContent().build();
 	}
 
+	@Operation(operationId = "reject_1")
 	@PostMapping("/posts/{id}/reject")
 	public ResponseEntity<Void> reject(@AuthenticationPrincipal Jwt admin, @PathVariable Long id) {
 		reviews.reject(id, Long.valueOf(admin.getSubject()));
