@@ -18,7 +18,7 @@ each one changed and what it cost:
 | v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
-| v3 | notification-service | in progress (PR 3 of 5: notifications served by the service, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
+| v3 | notification-service | in progress (PR 4 of 5: the monolith's notification read side is removed; the monolith only produces notification events, and its `notifications` table stays as an archive, [ADR-0013](docs/adr/0013-notification-service.md)) | | |
 | v4 | media-service, gRPC, circuit breaker | planned | | |
 | v5 | identity + core services | planned | | |
 
@@ -84,7 +84,7 @@ flowchart LR
   subgraph M["monolith :8082"]
     direction TB
     M1["user, auth, rate limit"]
-    M2["post, media, feed, engagement, notification"]
+    M2["post, media, feed, engagement, notification events (producer only)"]
     M3["applies verdicts and admin decisions"]
     M4["outbox relay"]
   end
@@ -229,7 +229,8 @@ every `GATEWAY_JWKS_MIN_REFETCH_INTERVAL` (5 s); no gateway restart is needed. I
 answer is `503`, not `401`, so the frontend does not end a session over it.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
-(OpenAPI JSON at `/v3/api-docs`). All endpoints except `/api/auth/**` and
+(the monolith's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`; the
+frontend's `npm run gen:api` fetches both and joins them, see [frontend/README.md](frontend/README.md)). All endpoints except `/api/auth/**` and
 the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
 flow:
 
