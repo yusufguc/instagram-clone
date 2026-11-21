@@ -36,6 +36,15 @@ spring:
               uri: ${GATEWAY_NOTIFICATION_URI:http://localhost:8084}
               predicates:
                 - Path=/api/notifications/**
+            # The notification API's own OpenAPI document, published next to the monolith's (the frontend's type generator
+            # joins the two). Declared before the catch-all, whose /v3/api-docs/** would otherwise take it; the service
+            # serves its document at /v3/api-docs, so the path is rewritten. /v3/api-docs itself stays the monolith's.
+            - id: notification-service-api-docs
+              uri: ${GATEWAY_NOTIFICATION_URI:http://localhost:8084}
+              predicates:
+                - Path=/v3/api-docs/notifications
+              filters:
+                - RewritePath=/v3/api-docs/notifications,/v3/api-docs
             - id: monolith
               uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
               predicates:

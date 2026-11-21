@@ -106,6 +106,26 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
+	void theNotificationApiDocumentIsServedByNotificationServiceAtItsOwnPathWithoutAToken() {
+		client.get().uri("/v3/api-docs/notifications").exchange().expectStatus().isOk()
+				.expectBody(String.class).isEqualTo("notification:/v3/api-docs");
+
+		assertThat(NOTIFICATION.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
+		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+	}
+
+	@Test
+	void theMonolithsApiDocumentStaysWhereItWas() {
+		for (String path : List.of("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx")) {
+			client.get().uri(path).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("upstream:" + path);
+		}
+
+		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri)
+				.containsExactly("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx");
+		assertThat(NOTIFICATION.seen()).isEmpty();
+	}
+
+	@Test
 	void pathsOutsideTheRoutesAreNotForwarded() {
 		client.get().uri("/internal/secret").exchange().expectStatus().isNotFound();
 
