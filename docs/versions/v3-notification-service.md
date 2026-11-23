@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | `v3` |
-| Measured commit | `983b2fb` (the commits after it only add `bench/results/` and documents; no code changed) |
+| Measured commit | `983b2fb`, the same tree as `6f34c5f` on `main` (the commits after it only add `bench/results/` and documents; no code changed) |
 | Date | 2026-11-23 |
 | Services | 4 applications: api-gateway + monolith + moderation-service + notification-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
 | Results | [`bench/results/v3/`](../../bench/results/v3/) |
