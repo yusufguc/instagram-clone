@@ -1,0 +1,13 @@
+{
+  "max_outbox_unsent_events": 91.0,
+  "max_moderation_outbox_unsent_events": 3.0,
+  "max_posts_pending_moderation": 100.0,
+  "max_hikari_pending_connections": 0.0,
+  "max_jvm_heap_used_bytes": 114561856.0,
+  "max_moderation_jvm_heap_used_bytes": 86880704.0,
+  "max_notification_jvm_heap_used_bytes": 71484976.0,
+  "max_notification_process_cpu_usage": 0.608,
+  "app_target_up": 1.0,
+  "moderation_target_up": 1.0,
+  "notification_target_up": 1.0
+}
