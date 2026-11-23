@@ -37,6 +37,7 @@ BENCH_DB="instaklon_bench"
 BENCH_REDIS_DB=1
 BENCH_BUCKET="instaklon-bench"
 MOD_BENCH_DB="moderation_bench"
+NOTIF_BENCH_DB="notification_bench"
 # The app's local dev Garage key, read from .env.example so the value lives in one place; the bench bucket is
 # granted to it.
 KEY_ID="$(sed -n 's/^INSTAKLON_MEDIA_ACCESS_KEY=//p' .env.example)"
@@ -78,9 +79,10 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
   exit 1
 fi
 
-# The harness owns the gateway, app and moderation-service containers; stop leftovers first so they are not mistaken for something else on their ports.
-"${DC[@]}" stop api-gateway app moderation-service >/dev/null 2>&1 || true
-for port in 8080 8081 8082 8083 8090 8091; do
+# The harness owns the application containers; stop leftovers first so they are not mistaken for something else on their ports.
+APP_SERVICES=(api-gateway app moderation-service notification-service)
+"${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null 2>&1 || true
+for port in 8080 8081 8082 8083 8084 8090 8091 8094; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Something else is listening on :$port (a dev service started with mvnw?). Stop it first." >&2
     exit 1
@@ -111,7 +113,7 @@ echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$D
 # --- infrastructure ----------------------------------------------------------------------------------------------
 
 echo "Building the app image from the working tree..."
-"${DC[@]}" build api-gateway app moderation-service
+"${DC[@]}" build "${APP_SERVICES[@]}"
 
 echo "Starting infrastructure..."
 "${DC[@]}" up -d postgres kafka redis garage nsfw-model
@@ -184,36 +186,47 @@ cleanup() {
 trap cleanup EXIT
 
 KAFKA_BIN="/opt/kafka/bin"
-# Topics and consumer groups of the application. Kafka keeps them across runs, so a message a service had not read
-# when the previous run ended (or a group's old offset) would otherwise leak into the next run: the moderation-service
-# would score photos of a database that no longer exists. Deleting both makes every run start from an empty log; the
-# services declare the topics again when they start.
+# Topics and consumer groups of the application, spelled out ONCE: the delete loop and the wait loop below are both built
+# from these two lists, so they cannot drift apart (v0 to v2 listed six topics in two places, and post-reviewed and
+# review-item-seeded were in neither). The names are those of libs/events Topics.java; every topic the services declare
+# has a .DLT sibling in the list too, whether or not a service creates it (deleting a missing topic is harmless).
+# The groups are the ones the services use: instaklon-moderation is the monolith's default group (post-moderated,
+# post-reviewed), moderation-service and notification-service name theirs.
+BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports)
+KAFKA_TOPICS=("${BASE_TOPICS[@]}")
+for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 14 in all
+KAFKA_GROUPS=(instaklon-moderation moderation-service notification-service)
+# Kafka keeps them across runs, so a message a service had not read when the previous run ended (or a group's old
+# offset) would otherwise leak into the next run: the moderation-service would score photos of a database that no longer
+# exists. Deleting both makes every run start from an empty log; the services declare the topics again when they start.
 reset_kafka() {
-  local topics=(post-uploaded post-moderated notifications post-uploaded.DLT post-moderated.DLT notifications.DLT)
-  for g in instaklon-moderation moderation-service; do
+  for g in "${KAFKA_GROUPS[@]}"; do
     "${DC[@]}" exec -T kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --delete --group "$g" >/dev/null 2>&1 || true
   done
-  for t in "${topics[@]}"; do
+  for t in "${KAFKA_TOPICS[@]}"; do
     "${DC[@]}" exec -T kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --delete --topic "$t" >/dev/null 2>&1 || true
   done
+  local pattern
+  pattern="^($(IFS='|'; echo "${KAFKA_TOPICS[*]//./\\.}"))\$"
   local deadline=$((SECONDS + 60))
   while "${DC[@]}" exec -T kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --list 2>/dev/null \
-      | grep -qxE 'post-uploaded|post-moderated|notifications|(post-uploaded|post-moderated|notifications)\.DLT'; do
+      | grep -qE "$pattern"; do
     ((SECONDS < deadline)) || { echo "Kafka topics were not deleted in 60 s" >&2; exit 1; }
     sleep 1
   done
 }
 
 reset_state() {
-  echo "Resetting state: databases $BENCH_DB and $MOD_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
+  echo "Resetting state: databases $BENCH_DB, $MOD_BENCH_DB and $NOTIF_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
   # The gateway too: it keeps the address it resolved for the monolith and its cached token keys, so a gateway left
   # over from the previous run answered 503 (connection refused) in the second run of the first v2 attempt.
-  "${DC[@]}" stop api-gateway app moderation-service >/dev/null
+  "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null
   # FORCE ends any connection still open (a leftover app); the database names are the constants above, never a
   # variable from outside.
   "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 \
     -c "DROP DATABASE IF EXISTS ${BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${BENCH_DB}" \
-    -c "DROP DATABASE IF EXISTS ${MOD_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MOD_BENCH_DB}" >/dev/null
+    -c "DROP DATABASE IF EXISTS ${MOD_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MOD_BENCH_DB}" \
+    -c "DROP DATABASE IF EXISTS ${NOTIF_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${NOTIF_BENCH_DB}" >/dev/null
   "${DC[@]}" exec -T redis redis-cli -n "$BENCH_REDIS_DB" FLUSHDB >/dev/null
   reset_kafka
 }
@@ -233,9 +246,10 @@ wait_ready() {
 }
 
 start_app() {
-  "${DC[@]}" up -d --no-deps app moderation-service api-gateway >/dev/null
+  "${DC[@]}" up -d --no-deps app moderation-service notification-service api-gateway >/dev/null
   wait_ready app 8083
   wait_ready moderation-service 8091
+  wait_ready notification-service 8094
   wait_ready api-gateway 8090
 }
 
@@ -265,8 +279,11 @@ queries = {
     "max_hikari_pending_connections": f"max_over_time(sum(hikaricp_connections_pending)[{w}s:5s])",
     "max_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="instaklon"}})[{w}s:5s])',
     "max_moderation_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="moderation-service"}})[{w}s:5s])',
+    "max_notification_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="notification-service"}})[{w}s:5s])',
+    "max_notification_process_cpu_usage": f'max_over_time(max(process_cpu_usage{{job="notification-service"}})[{w}s:5s])',
     "app_target_up": f"max_over_time(max(up{{job=\"instaklon\"}})[{w}s:5s])",
     "moderation_target_up": f"max_over_time(max(up{{job=\"moderation-service\"}})[{w}s:5s])",
+    "notification_target_up": f"max_over_time(max(up{{job=\"notification-service\"}})[{w}s:5s])",
 }
 result = {}
 for name, q in queries.items():

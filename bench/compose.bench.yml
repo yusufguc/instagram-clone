@@ -4,11 +4,12 @@
 #
 # What it fixes (see bench/README.md for why):
 #   * a resource budget that stays identical across versions: the application under test gets 4 CPUs and 2 GiB IN
-#     TOTAL, divided among its services (v2: monolith 2.75 CPUs / 1152 MiB + api-gateway 0.75 / 384 MiB +
-#     moderation-service 0.5 / 512 MiB; v1: monolith 3 / 1536 MiB + moderation-service 1 / 512 MiB), and the
-#     infrastructure gets fixed limits of its own;
-#   * separate databases (instaklon_bench, moderation_bench), Redis database 1 and bucket, so the developer's data is
-#     never touched.
+#     TOTAL, divided among its services (v3: monolith 2.25 CPUs / 896 MiB + api-gateway 0.75 / 384 MiB +
+#     moderation-service 0.5 / 512 MiB + notification-service 0.5 / 256 MiB; v2: monolith 2.75 / 1152 MiB + the same
+#     gateway and moderation-service; v1: monolith 3 / 1536 MiB + moderation-service 1 / 512 MiB; v0: monolith 4 /
+#     2048 MiB), and the infrastructure gets fixed limits of its own;
+#   * separate databases (instaklon_bench, moderation_bench, notification_bench), Redis database 1 and bucket, so the
+#     developer's data is never touched.
 # Limits are ceilings, not reservations, so the sum of the CPU limits may exceed the Docker VM's CPU count.
 services:
   postgres:
@@ -43,10 +44,11 @@ services:
     mem_limit: 512m
 
   app:
-    # The budget of the application under test is 4 CPUs / 2 GiB in every version; with the gateway and
-    # moderation-service this container gets 2.75 CPUs / 1152 MiB (v2 final split; v1 was 3 / 1536 MiB, v0 4 / 2048 MiB).
-    cpus: 2.75
-    mem_limit: 1152m
+    # The budget of the application under test is 4 CPUs / 2 GiB in every version; with the gateway, moderation-service
+    # and notification-service this container gets 2.25 CPUs / 896 MiB (v3 split; v2 was 2.75 / 1152 MiB, v1 3 / 1536 MiB,
+    # v0 4 / 2048 MiB).
+    cpus: 2.25
+    mem_limit: 896m
     environment:
       # Heap = 75% of the container limit; without this the JVM would size itself from the whole VM.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
@@ -81,6 +83,17 @@ services:
       INSTAKLON_MEDIA_BUCKET: instaklon-bench
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
+  notification-service:
+    # The last part of the application budget (see app above), ADR-0013: 0.5 CPUs / 256 MiB. It stores notifications and
+    # serves /api/notifications/**; whether 256 MiB is enough for a Spring Boot JVM is what the v3 measurement checks.
+    cpus: 0.5
+    mem_limit: 256m
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # Its own database, dropped and recreated every run like instaklon_bench; never the dev `notification` database.
+      NOTIFICATION_DB_NAME: notification_bench
+      INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
+
   prometheus:
     profiles: ["bench"]
     image: prom/prometheus:v2.55.1
@@ -94,6 +107,8 @@ services:
     depends_on:
       - app
       - api-gateway
+      - moderation-service
+      - notification-service
 
   grafana:
     profiles: ["bench"]

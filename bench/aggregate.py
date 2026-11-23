@@ -34,8 +34,9 @@ def k6_metric(summary, name, field):
 
 
 # The containers that share the application budget (4 CPUs / 2 GiB in total in every version); v0 had only the first,
-# v1 added moderation-service, v2 adds the api-gateway.
-APP_BUDGET = ("instaklon-app", "instaklon-moderation-service", "instaklon-api-gateway")
+# v1 added moderation-service, v2 the api-gateway, v3 notification-service.
+APP_BUDGET = ("instaklon-app", "instaklon-moderation-service", "instaklon-api-gateway",
+              "instaklon-notification-service")
 
 
 def read_stats(path):
@@ -108,6 +109,9 @@ def read_run(run_dir):
         values["max_jvm_heap_used_mib"] = heap / 1024**2 if heap is not None else None
         mod_heap = prom.get("max_moderation_jvm_heap_used_bytes")
         values["max_moderation_jvm_heap_used_mib"] = mod_heap / 1024**2 if mod_heap is not None else None
+        notif_heap = prom.get("max_notification_jvm_heap_used_bytes")
+        values["max_notification_jvm_heap_used_mib"] = notif_heap / 1024**2 if notif_heap is not None else None
+        values["max_notification_process_cpu_usage"] = prom.get("max_notification_process_cpu_usage")
     exit_file = run_dir / "k6-exit-code"
     values["k6_exit_code"] = int(exit_file.read_text()) if exit_file.exists() else None
     return values
@@ -125,6 +129,8 @@ def fmt(value, key):
         return f"{value * 100:.2f}%"
     if key.endswith("_ms"):
         return f"{value:.0f}"
+    if key.endswith("cpu_usage"):
+        return f"{value:.3f}"
     if key.endswith("_mib"):
         return f"{value:.0f}"
     if key.startswith("max_cpu") or key.startswith("max_cpu_percent_app_budget"):
@@ -159,6 +165,8 @@ LABELS = [
     ("max_hikari_pending_connections", "max Hikari pending connections"),
     ("max_jvm_heap_used_mib", "max JVM heap used (MiB, monolith)"),
     ("max_moderation_jvm_heap_used_mib", "max JVM heap used (MiB, moderation-service)"),
+    ("max_notification_jvm_heap_used_mib", "max JVM heap used (MiB, notification-service)"),
+    ("max_notification_process_cpu_usage", "max process CPU usage (fraction of all Docker VM CPUs, notification-service)"),
 ]
 
 

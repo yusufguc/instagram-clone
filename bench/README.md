@@ -17,13 +17,14 @@ is only comparable across versions if everything else is the same, so the harnes
 The application under test gets **4 CPUs and 2 GiB in total**. In v0 that was one container; from v1 the same total is
 split across the application's services (the split is in the table). Infrastructure limits stay identical in every
 version. `summary.md` reports the sum over the application's containers (`instaklon-app`, `instaklon-moderation-service`,
-`instaklon-api-gateway`), so every version compares with v0's one.
+`instaklon-api-gateway`, `instaklon-notification-service`), so every version compares with v0's one.
 
 | container | CPUs | memory | note |
 |---|---:|---:|---|
-| app (monolith) | 2.75 (v1: 3, v0: 4) | 1152 MiB (v1: 1.5 GiB, v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
+| app (monolith) | 2.25 (v2: 2.75, v1: 3, v0: 4) | 896 MiB (v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
 | moderation-service (from v1) | 0.5 (v1: 1) | 512 MiB | same JVM setting |
-| api-gateway (from v2) | 0.75 | 384 MiB | same JVM setting; the three application containers add up to exactly 4 CPUs / 2 GiB (2.75 + 0.75 + 0.5, 1152 + 384 + 512 MiB), as in v0 and v1 |
+| api-gateway (from v2) | 0.75 | 384 MiB | same JVM setting |
+| notification-service (from v3) | 0.5 | 256 MiB | same JVM setting; the four application containers add up to exactly 4 CPUs / 2 GiB (2.25 + 0.75 + 0.5 + 0.5, 896 + 384 + 512 + 256 MiB), as in v0 to v2 |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
@@ -54,8 +55,10 @@ costs. Never compare a `-traced` folder with the untraced ones as a version's re
 * database `moderation_bench` on the same Postgres, dropped and recreated before every run (the dev database
   `moderation` is never touched); the monolith keeps `instaklon_bench`;
 * the bench bucket `instaklon-bench` with its read-only Garage key (it may download photos, not write them);
-* Kafka: before every run `run.sh` deletes the topics `post-uploaded`, `post-moderated`, `notifications` (and their
-  `.DLT`) and the consumer groups `instaklon-moderation` and `moderation-service`, then waits until they are gone. The
+* Kafka: before every run `run.sh` deletes the 14 topics of the application (the seven in `Topics.java` and their `.DLT`; one
+  list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`
+  and `notification-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
+  `review-item-seeded` were missing, see the v3 report). The
   services declare the topics again when they start, and both groups start from `earliest` on an empty log, so a
   message left over from the previous run cannot reach this one (v0 relied on committed offsets only, which did not
   cover a backlog left when a run ended);
@@ -63,6 +66,13 @@ costs. Never compare a `-traced` folder with the untraced ones as a version's re
   management port (:8091) that nothing routes, and only exposes health, info, metrics and prometheus. It is reachable only
   inside the compose network and on this machine's localhost:8091, which is acceptable for a local benchmark. The benchmark
   sends no admin traffic, so the admin review API (:8081, ADR-0012) is not measured.
+
+## How notification-service is run (v3)
+
+Same pattern as moderation-service: database `notification_bench` (dropped and recreated before every run; the dev database
+`notification` is never touched), `NOTIFICATION_DB_NAME` in the overlay, consumer group `notification-service` reset with the
+Kafka topics, Prometheus job `notification-service` on its management port :8094 (not routed, no token), API on :8084 behind the
+gateway's `/api/notifications/**` route. All four application containers are restarted before every run.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
@@ -94,7 +104,7 @@ Needs Docker, `k6` and `python3`. The script builds the application images from 
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
 All traffic (k6) goes through the api-gateway on :8080; the monolith listens on :8082 (actuator on :8083) and
-moderation-service on :8081 (actuator on :8091). It refuses to run when something else listens on one of these ports (for example a dev
+moderation-service on :8081 (actuator on :8091), notification-service on :8084 (actuator on :8094). It refuses to run when something else listens on one of these ports (for example a dev
 service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
 
@@ -112,5 +122,5 @@ With the stack up (during a run, or after `--keep`): Grafana http://localhost:30
 
 ## Never against the dev database
 
-The bench uses its own databases `instaklon_bench` and `moderation_bench` (dropped and recreated before each run),
+The bench uses its own databases `instaklon_bench`, `moderation_bench` and `notification_bench` (dropped and recreated before each run),
 Redis database 1 and the bucket `instaklon-bench`; `run.sh` only ever drops or flushes those. Do not point `BASE_URL` at anything else.
