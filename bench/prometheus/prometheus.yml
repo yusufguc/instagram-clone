@@ -1,4 +1,4 @@
-# Scrapes the application under test: the monolith, moderation-service and the api-gateway. In later versions add one job per service.
+# Scrapes the application under test: the monolith, moderation-service, the api-gateway and notification-service. In later versions add one job per service.
 global:
   scrape_interval: 5s
 
@@ -23,3 +23,9 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["api-gateway:8090"]
+
+  # notification-service's actuator is on its management port (8094), which the gateway does not route; no token, bench network only.
+  - job_name: notification-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["notification-service:8094"]
