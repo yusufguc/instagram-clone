@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InstaKlon v3, step by step</title>
+<style>
+/* Layout: one system diagram (left) + a narration panel (right) driven by a stepper; stacks on phones. Warm paper/ink look. */
+:root {
+  --paper: #f4ebe0; --paper-2: #fbf6ef; --ink: #1d1b18; --ink-2: #3a342c; --muted: #7a7064;
+  --line: #d9cebf; --edge: #b9ae9f;
+  --green: #d7e8bf; --green-ink: #3d5a1e; --orange: #fcdcbd; --orange-ink: #9a4a0c;
+  --red: #f6cfc8; --red-ink: #a3261a; --blue: #d6e3f0; --blue-ink: #2a4f7a;
+  --hl: #1d1b18;
+  --font: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #211e1a; --paper-2: #2a2621; --ink: #efe6d6; --ink-2: #d6ccbb; --muted: #a3998b;
+  --line: #3d372f; --edge: #5a5248;
+  --green: #3f4c2b; --green-ink: #cfe3b2; --orange: #5a4531; --orange-ink: #fcdcbd;
+  --red: #5a2a24; --red-ink: #f6b8ae; --blue: #2b3a4c; --blue-ink: #c3d6ea; --hl: #efe6d6; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #211e1a; --paper-2: #2a2621; --ink: #efe6d6; --ink-2: #d6ccbb; --muted: #a3998b;
+  --line: #3d372f; --edge: #5a5248;
+  --green: #3f4c2b; --green-ink: #cfe3b2; --orange: #5a4531; --orange-ink: #fcdcbd;
+  --red: #5a2a24; --red-ink: #f6b8ae; --blue: #2b3a4c; --blue-ink: #c3d6ea; --hl: #efe6d6; color-scheme: dark }
+
+html, body { background: var(--paper); color: var(--ink); font-family: var(--font); }
+body { font-size: 14px; line-height: 1.6; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px; }
+h1 { font-size: clamp(20px, 3vw, 26px); margin: 0; font-weight: 700; letter-spacing: -.01em; }
+.sub { color: var(--muted); margin: 0; max-width: 80ch; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chapters button { font: 500 12.5px var(--font); color: var(--ink-2); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.chapters button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.diagram { background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.panel { background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel .count { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.panel h2 { font-size: 17px; margin: 0; line-height: 1.35; }
+.panel p { margin: 0; }
+.panel .text { display: flex; flex-direction: column; gap: 8px; min-height: 150px; }
+.panel code { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+.panel b { font-weight: 700; }
+.note { color: var(--muted); font-size: 12.5px; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctrl button { font: 500 13px var(--font); color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.ctrl button:hover { border-color: var(--ink); }
+.ctrl button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+button:focus-visible { outline: 2px solid var(--orange-ink); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.dots button { width: 22px; height: 22px; padding: 0; font: 500 10.5px var(--font); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.dots button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.keys { color: var(--muted); font-size: 11.5px; }
+.bars { display: flex; flex-direction: column; gap: 4px; }
+.bars .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(64px, auto); gap: 8px; align-items: center; font-size: 12px; }
+.bars .track { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 3px; position: relative; overflow: hidden; }
+.bars .fill { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+.bars .num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
+
+/* svg */
+.box { fill: var(--paper); stroke: var(--edge); stroke-width: 1.2; }
+.group { fill: none; stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.glabel { fill: var(--muted); font: 600 12px var(--font); }
+.nlabel { fill: var(--ink); font: 500 11.5px var(--font); }
+.nsub { fill: var(--muted); font: 400 9.4px var(--font); }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.2; opacity: .55; }
+.node { transition: opacity .25s; }
+.node.dim { opacity: .28; }
+.node.on .box { stroke: var(--hl); stroke-width: 2.2; }
+.node.tint-green .box { fill: var(--green); }
+.node.tint-orange .box { fill: var(--orange); }
+.node.tint-red .box { fill: var(--red); }
+.node.tint-blue .box { fill: var(--blue); }
+.tag rect { stroke-width: 1; }
+.tag text { font: 600 10.5px var(--font); }
+.tag.g rect { fill: var(--green); stroke: var(--green-ink); } .tag.g text { fill: var(--green-ink); }
+.tag.o rect { fill: var(--orange); stroke: var(--orange-ink); } .tag.o text { fill: var(--orange-ink); }
+.tag.r rect { fill: var(--red); stroke: var(--red-ink); } .tag.r text { fill: var(--red-ink); }
+.tag.k rect { fill: var(--paper-2); stroke: var(--ink); } .tag.k text { fill: var(--ink); }
+.tag.b rect { fill: var(--blue); stroke: var(--blue-ink); } .tag.b text { fill: var(--blue-ink); }
+.meter rect.core { fill: var(--paper); stroke: var(--edge); }
+.meter rect.fillc { transition: height .8s ease, y .8s ease; }
+.meter text { font: 500 10.5px var(--font); fill: var(--ink-2); }
+.pk { stroke: var(--paper-2); stroke-width: 1.5; }
+.trace { stroke: var(--blue-ink); stroke-width: 1.2; stroke-dasharray: 3 3; fill: none; }
+@media (prefers-reduced-motion: reduce) { .node, .meter rect.fillc { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+      <h1 id="h1"></h1>
+      <div class="chapters" role="group" aria-label="Language / Dil">
+        <button id="langTr" type="button">Türkçe</button>
+        <button id="langEn" type="button">English</button>
+      </div>
+    </div>
+    <p class="sub" id="sub"></p>
+  </header>
+
+  <nav class="chapters" id="chapters"></nav>
+
+  <div class="stage">
+    <div class="diagram" id="diagram">
+      <svg id="svg" viewBox="0 0 1000 580" role="img" aria-labelledby="svgTitle">
+        <title id="svgTitle"></title>
+        <g id="layerGroups"></g>
+        <g id="layerEdges"></g>
+        <g id="layerNodes"></g>
+        <g id="layerTrace"></g>
+        <g id="layerTags"></g>
+        <g id="layerPk"></g>
+      </svg>
+    </div>
+
+    <aside class="panel" aria-live="polite">
+      <span class="count" id="count"></span>
+      <h2 id="stitle"></h2>
+      <div class="text" id="stext"></div>
+      <div class="ctrl">
+        <button id="prev" type="button"></button>
+        <button id="next" type="button" class="primary"></button>
+        <button id="replay" type="button"></button>
+        <button id="pause" type="button"></button>
+      </div>
+      <div class="dots" id="dots"></div>
+      <span class="keys" id="keys"></span>
+      <div class="legend" id="legend"></div>
+    </aside>
+  </div>
+
+  <footer id="footer"></footer>
+</div>
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  /* ---------- language ---------- */
+  var lang = 'en';
+  try { lang = localStorage.getItem('v3-lang') || 'en'; } catch (e) {}
+  var hashStep = null;
+  (function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; if (m[2]) hashStep = parseInt(m[2], 10) - 1; } })();
+  function L(o) { return typeof o === 'string' ? o : (o[lang] || o.tr); }
+
+  var UI = {
+    h1: { tr: 'InstaKlon v3: bildirimler kendi servisine taşınıyor', en: 'InstaKlon v3: notifications move into their own service' },
+    sub: { tr: 'Bir beğenin bildirimini adım adım izle: önce gölge olarak çalışan servis, sonra kullanıcı adlarının kopyası, eski bildirimlerin taşınması ve okumaların gateway ile değiştirilmesi, eski kodun silinmesi ve ölçümün ne gösterdiği. Her adımda diyagram canlanır, yazı neye baktığını anlatır.',
+           en: 'Follow the notification of one like step by step: first the service running as a shadow, then the copy of user names, the import of the old notifications and the gateway switch of the reads, the deletion of the old code, and what the benchmark measured. Each step animates the diagram; the text says what you are looking at.' },
+    svg: { tr: 'Tarayıcı, api-gateway, monolith, Kafka ve notification-service arasındaki akış', en: 'Flow between the browser, the api-gateway, the monolith, Kafka and notification-service' },
+    chapters: [{ tr: '1 · Gölge servis', en: '1 · Shadow service' }, { tr: '2 · Kullanıcı adları', en: '2 · User names' }, { tr: '3 · Taşıma ve geçiş', en: '3 · Import and switch' }, { tr: '4 · Eski kodu sil', en: '4 · Delete the old' }, { tr: '5 · Ölçüm', en: '5 · The benchmark' }],
+    step: { tr: 'adım', en: 'step' },
+    prev: { tr: '◀ Önceki', en: '◀ Back' }, next: { tr: 'Sonraki ▶', en: 'Next ▶' },
+    replay: { tr: '↻ Tekrar', en: '↻ Replay' }, pause: { tr: '❚❚ Durdur', en: '❚❚ Pause' }, resume: { tr: '▶ Devam', en: '▶ Resume' },
+    keys: { tr: 'Klavye: ← → adım · R tekrar · Boşluk durdur', en: 'Keys: ← → step · R replay · Space pause' },
+    legend: [['--ink', { tr: 'HTTP isteği', en: 'HTTP request' }], ['--green-ink', { tr: 'Kafka olayı', en: 'Kafka event' }],
+             ['--orange-ink', { tr: 'tek seferlik kopya', en: 'one-time copy' }], ['--blue-ink', { tr: 'okuma anında birleştirme', en: 'join at read time' }], ['--red-ink', { tr: 'silinen / sorun', en: 'removed / failure' }]],
+    footer: { tr: 'Rakamlar: <code>bench/results/v3/20261123-2031-983b2fb</code> (3 koşunun ortancası); aşırı yük ve izleme koşuları tek koşu (<code>20261123-2049-983b2fb-stress</code>, <code>20261123-2055-983b2fb-traced</code>). v2 karşılaştırması: <code>bench/results/v2/20261119-1112-2709765</code>. Tüm ölçümler tek bir dizüstü bilgisayardan (raporun sınırlar bölümüne bak). Animasyon süreleri temsilidir; yalnız ölçüm adımlarındaki rakamlar gerçek ölçümdür.', en: 'Numbers: <code>bench/results/v3/20261123-2031-983b2fb</code> (median of 3 runs), the stress and traced runs are single runs (<code>20261123-2049-983b2fb-stress</code>, <code>20261123-2055-983b2fb-traced</code>). v2 baseline: <code>bench/results/v2/20261119-1112-2709765</code>. All measurements are from one laptop (see the report\'s limits). Animation timings are illustrative; only the numbers in the benchmark steps are measured.' }
+  };
+
+
+  /* ---------- diagram ---------- */
+  var groups = [
+    { x: 128, y: 30, w: 232, h: 440, label: 'api-gateway  :8080' },
+    { x: 372, y: 30, w: 224, h: 440, label: 'monolith  :8082' },
+    { x: 724, y: 30, w: 264, h: 440, label: 'notification-service  :8084' }
+  ];
+  var N = {
+    client:  { x: 8,   y: 240, w: 104, h: 60, t: { tr: 'Tarayıcı', en: 'Browser' }, s: 'React' },
+    g_auth:  { x: 142, y: 72,  w: 204, h: 48, t: { tr: 'token kontrolü', en: 'token check' }, s: { tr: 'RS256, önbellekteki anahtarlar', en: 'RS256 vs cached keys' } },
+    g_route: { x: 142, y: 160, w: 204, h: 48, t: { tr: 'yönlendirme', en: 'route' }, s: { tr: '/api/notifications/** → servis', en: '/api/notifications/** → service' } },
+    m_api:   { x: 386, y: 72,  w: 196, h: 48, t: { tr: 'beğeni, yorum, takip', en: 'like, comment, follow' }, s: { tr: 'uygulamanın kendisi', en: 'the application' } },
+    m_pub:   { x: 386, y: 138, w: 196, h: 48, t: { tr: 'outbox tablosu', en: 'outbox table' }, s: 'NotificationPublisher' },
+    m_users: { x: 386, y: 204, w: 196, h: 48, t: { tr: 'user-events yayıncısı', en: 'user-events publisher' }, s: { tr: 'kayıt + mevcutlar (V21)', en: 'sign-up + existing (V21)' } },
+    m_exp:   { x: 386, y: 270, w: 196, h: 48, t: { tr: 'tek seferlik dışa aktarım', en: 'one-time export' }, s: { tr: 'V22 → notification-imports', en: 'V22 → notification-imports' } },
+    m_old:   { x: 386, y: 336, w: 196, h: 48, t: { tr: 'eski tüketici + API', en: 'old consumer + API' }, s: { tr: 'adım 4\'te silindi', en: 'deleted in step 4' } },
+    m_arch:  { x: 386, y: 402, w: 196, h: 48, t: { tr: 'notifications tablosu', en: 'notifications table' }, s: { tr: 'artık arşiv', en: 'now an archive' } },
+    kafka:   { x: 612, y: 140, w: 96,  h: 250, t: 'Kafka', s: '' },
+    n_cons:  { x: 740, y: 72,  w: 232, h: 48, t: { tr: 'bildirim tüketicisi', en: 'notification consumer' }, s: { tr: 'grup notification-service', en: 'group notification-service' } },
+    n_users: { x: 740, y: 138, w: 232, h: 48, t: { tr: 'kullanıcı adı kopyası', en: 'user name copy' }, s: { tr: '(kullanıcı no, ad)', en: '(user id, name)' } },
+    n_imp:   { x: 740, y: 204, w: 232, h: 48, t: { tr: 'içe aktarma tüketicisi', en: 'import consumer' }, s: { tr: 'eventId ile tekilleştirir', en: 'dedupes by eventId' } },
+    n_api:   { x: 740, y: 270, w: 232, h: 48, t: { tr: 'bildirim API\'si', en: 'notification API' }, s: '/api/notifications/**' },
+    n_read:  { x: 740, y: 336, w: 232, h: 48, t: { tr: 'okuma anı birleştirmesi', en: 'join at read time' }, s: { tr: 'bildirim + kullanıcı adı', en: 'notification + user name' } },
+    pg_main: { x: 386, y: 500, w: 150, h: 56, t: 'Postgres', s: 'instaklon' },
+    pg_notif:{ x: 740, y: 500, w: 150, h: 56, t: 'Postgres', s: 'notification' }
+  };
+  var E = {
+    toAuth:   [[112,270],[120,270],[120,96],[142,96]],
+    authRoute:[[244,120],[244,160]],
+    toMono:   [[346,184],[366,184],[366,96],[386,96]],
+    toNotif:  [[244,208],[244,484],[716,484],[716,294],[740,294]],
+    monoPub:  [[484,120],[484,138]],
+    pubK:     [[582,162],[600,162],[600,186],[612,186]],
+    usersK:   [[582,228],[600,228],[600,250],[612,250]],
+    expK:     [[582,294],[600,294],[600,330],[612,330]],
+    kCons:    [[708,186],[724,186],[724,96],[740,96]],
+    kUsers:   [[708,250],[724,250],[724,162],[740,162]],
+    kImp:     [[708,330],[724,330],[724,228],[740,228]],
+    kOld:     [[612,198],[606,198],[606,360],[582,360]],
+    oldArch:  [[484,384],[484,402]],
+    archDb:   [[420,450],[420,500]],
+    pubDb:    [[400,186],[400,500]],
+    consDb:   [[900,120],[900,500]],
+    impDb:    [[860,252],[860,500]],
+    apiRead:  [[856,318],[856,336]],
+    readDb:   [[820,384],[820,500]],
+    usersN:   [[780,186],[780,336]],
+    trace:    [[142,96],[136,96],[136,484],[306,484]]
+  };
+
+  var gG = document.getElementById('layerGroups'), gE = document.getElementById('layerEdges'),
+      gN = document.getElementById('layerNodes'), gT = document.getElementById('layerTags'),
+      gP = document.getElementById('layerPk'), gTr = document.getElementById('layerTrace');
+
+  groups.forEach(function (g) {
+    el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 12, class: 'group' }, gG);
+    var t = el('text', { x: g.x + 12, y: g.y + 22, class: 'glabel' }, gG); t.textContent = g.label;
+  });
+  Object.keys(E).forEach(function (k) {
+    if (k === 'trace') return;
+    el('polyline', { points: E[k].map(function (p) { return p.join(','); }).join(' '), class: 'edge' }, gE);
+  });
+  var nodeEls = {}, nodeTexts = [];
+  Object.keys(N).forEach(function (k) {
+    var n = N[k], g = el('g', { class: 'node', id: 'n-' + k }, gN);
+    el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 7, class: 'box' }, g);
+    nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 20, class: 'nlabel' }, g), n.t]);
+    if (n.s) nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 36, class: 'nsub' }, g), n.s]);
+    nodeEls[k] = g;
+  });
+  [['notifications', 186], ['user-events', 250], ['notif-imports', 330], ['.DLT', 372]].forEach(function (p) {
+    el('text', { x: 622, y: p[1] - 6, class: 'nsub' }, nodeEls.kafka).textContent = p[0];
+    el('line', { x1: 620, y1: p[1], x2: 700, y2: p[1], stroke: 'var(--edge)', 'stroke-width': 1 }, nodeEls.kafka);
+  });
+
+  function tag(x, y, text, cls) {
+    var g = el('g', { class: 'tag ' + (cls || 'k') }, gT);
+    var w = text.length * 6.6 + 14;
+    el('rect', { x: x, y: y, width: w, height: 20, rx: 10 }, g);
+    el('text', { x: x + 7, y: y + 14 }, g).textContent = text;
+  }
+  function pathLen(pts) { var d = 0; for (var i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return d; }
+  function pointAt(pts, f) {
+    var d0 = pathLen(pts) * f;
+    for (var i = 1; i < pts.length; i++) {
+      var d = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+      if (d0 <= d) { var r = d ? d0 / d : 0; return [pts[i-1][0] + (pts[i][0] - pts[i-1][0]) * r, pts[i-1][1] + (pts[i][1] - pts[i-1][1]) * r]; }
+      d0 -= d;
+    }
+    return pts[pts.length - 1];
+  }
+  var COL = { req: '--ink', lim: '--orange-ink', ev: '--green-ink', trace: '--blue-ink', bad: '--red-ink' };
+
+  function bars(rows) {
+    return '<div class="bars">' + rows.map(function (r) {
+      return '<div class="row"><span>' + r[0] + '</span><span class="track"><span class="fill" style="left:' + r[1] + '%;width:' + r[2] + '%;background:var(' + r[3] + ')"></span></span><span class="num">' + r[4] + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- steps ---------- */
+  var S = [
+    { ch: 0, title: { tr: 'Bir beğeni bir olaya dönüşüyor', en: 'A like becomes an event' }, on: ['m_api', 'm_pub', 'kafka', 'pg_main'], tint: { m_pub: 'green' },
+      pk: [['pubDb', 0, 900, 'req'], ['monoPub', 600, 400, 'ev'], ['pubK', 1100, 700, 'ev']],
+      tags: [[142, 392, { tr: 'her 500 ms: outbox → Kafka', en: 'every 500 ms: outbox → Kafka' }, 'g']],
+      text: { tr: `<p>Bir kullanıcı bir gönderiyi beğenince monolith, beğeniyi kaydettiği işlemin <b>içinde</b> outbox tablosuna bir <code>NotificationEvent</code> satırı yazıyor. Ayrı bir relay her 500 ms'de tabloyu tarıyor ve olayı <code>notifications</code> konusuna yolluyor.</p><p>Olayın içeriği v3'te <b>değişmedi</b>: tür, alıcı, yapan kişi, gönderi ve <code>eventId</code>. Olayları alan/olaya dönüştürmek v5'e bırakıldı; v3 bir seferde tek şey değiştiriyor ki ölçüm farkı o şeye yazılabilsin.</p>`,
+              en: `<p>When a user likes a post, the monolith writes a <code>NotificationEvent</code> row to its outbox table <b>inside</b> the transaction that stores the like. A separate relay scans the table every 500 ms and sends the event to the <code>notifications</code> topic.</p><p>The event's content did <b>not change</b> in v3: type, recipient, actor, post and <code>eventId</code>. Turning it into domain events is left for v5; v3 changes one thing at a time so a difference in the benchmark can be blamed on that one thing.</p>` } },
+    { ch: 0, title: { tr: 'Gölge: ikinci okuyucu, kendi grubu, kendi tablosu', en: 'Shadow: a second reader, its own group, its own table' }, on: ['kafka', 'n_cons', 'm_old', 'pg_notif'], tint: { n_cons: 'green' },
+      pk: [['kCons', 0, 800, 'ev'], ['kOld', 100, 800, 'ev'], ['consDb', 900, 900, 'ev']],
+      tags: [[740, 400, { tr: 'grup notification-service, en baştan', en: 'group notification-service, from the start' }, 'g'], [740, 428, { tr: 'aynı kurallar: eventId tekil', en: 'same rules: eventId is unique' }, 'k']],
+      text: { tr: `<p>Yeni <b>notification-service</b> aynı konuyu kendi tüketici grubuyla (<code>notification-service</code>, en baştan) okuyor ve kendi veritabanındaki tabloya yazıyor. Kurallar monolith'inkiyle aynı: <code>eventId</code>'ye göre tekilleştirme, alıcı-yapan-gönderi başına tek BEĞENİ.</p><p>Kullanıcının gördüğü hiçbir şey değişmedi; okumaları hâlâ monolith cevaplıyor. Bir süre her bildirim <b>iki kez</b> saklanıyor. Bedeli bu, karşılığında iki tablo satır satır karşılaştırılabiliyor. Servis geç açılırsa yalnız birikmiş mesaj artıyor.</p>`,
+              en: `<p>The new <b>notification-service</b> reads the same topic with its own consumer group (<code>notification-service</code>, from the earliest offset) and writes a table in its own database. The rules are the monolith's: deduplicate by <code>eventId</code>, one LIKE per recipient, actor and post.</p><p>Nothing the user sees changed; the monolith still answers every read. For a while each notification is stored <b>twice</b>. That is the price of being able to compare the two tables row by row. If the service starts late, only the backlog grows.</p>` } },
+    { ch: 1, title: { tr: 'Servisin kullanıcı tablosu yok', en: 'The service has no users table' }, on: ['n_read', 'n_users', 'n_api'], tint: { n_read: 'red' },
+      tags: [[740, 400, { tr: 'kullanıcılar başka veritabanında', en: 'users live in another database' }, 'r']],
+      text: { tr: `<p>Bildirim listesi "<i>ayşe gönderini beğendi</i>" diyor, yani yapan kişinin <b>kullanıcı adını</b> gösteriyor. Monolith'te bu bir <code>users</code> tablosu birleştirmesiydi; servisin o tabloya erişimi yok.</p><p>Reddedilen yollar: adı olayın içine koymak (yeniden adlandırınca bayatlar ve olay genişler), ya da her okumada monolith'e sormak (monolith kapanınca bildirim listesi de kapanır).</p>`,
+              en: `<p>The notification list says "<i>alice liked your post</i>", so it shows the actor's <b>user name</b>. In the monolith that was a join with the <code>users</code> table; the service cannot reach that table.</p><p>Rejected ways out: put the name in the event (it goes stale after a rename and the event gets wider), or ask the monolith on every read (when the monolith is down, so is the notification list).</p>` } },
+    { ch: 1, title: { tr: 'user-events: her kullanıcının güncel hâli', en: 'user-events: the current state of each user' }, on: ['m_users', 'kafka', 'n_users', 'pg_notif'], tint: { m_users: 'green', n_users: 'green' },
+      pk: [['usersK', 0, 700, 'ev'], ['kUsers', 800, 800, 'ev']],
+      tags: [[740, 400, { tr: 'anahtar = kullanıcı no, sıkıştırılmış', en: 'key = user id, compacted' }, 'g']],
+      text: { tr: `<p>Monolith, kayıt olan her kullanıcı için outbox üzerinden <code>user-events</code> konusuna bir mesaj yayınlıyor. Konu <b>sıkıştırılmış</b> (compacted): anahtar kullanıcı no, yani her kullanıcı için yalnız son mesaj tutuluyor ve konu istenirse baştan okunabiliyor.</p><p>Zaten var olan kullanıcılar bir Flyway göçüyle (V21) bir kez daha yayınlanıyor, böylece servis hiçbir kullanıcıyı kaçırmıyor. Servis <code>(kullanıcı no, ad)</code> kopyasını kendi veritabanında tutuyor.</p>`,
+              en: `<p>For every user who signs up, the monolith publishes a message to <code>user-events</code> through its outbox. The topic is <b>compacted</b>: the key is the user id, so only the latest message per user is kept and the topic can be read from the start at any time.</p><p>Users that already exist are published once more by a Flyway migration (V21), so the service misses nobody. The service keeps a <code>(user id, name)</code> copy in its own database.</p>` } },
+    { ch: 1, title: { tr: 'Ad, liste okunurken birleştiriliyor', en: 'The name is joined when the list is read' }, on: ['n_api', 'n_read', 'n_users', 'pg_notif'], tint: { n_read: 'blue' },
+      pk: [['apiRead', 0, 400, 'trace'], ['usersN', 500, 900, 'trace'], ['readDb', 1500, 900, 'trace']],
+      tags: [[740, 400, { tr: 'geç gelen kopya bir sonraki okumada düzelir', en: 'a late copy fixes itself on the next read' }, 'b']],
+      text: { tr: `<p>Servis adı <b>okuma anında</b> kendi kopyasından birleştiriyor, bildirim kaydedilirken değil. Bildirim, kullanıcı mesajından önce gelmiş olabilir; bir sonraki okuma bunu kendiliğinden düzeltiyor. Bir kullanıcı adını değiştirirse hiçbir bildirimin yeniden yazılması gerekmiyor.</p>`,
+              en: `<p>The service joins the name from its own copy <b>at read time</b>, not when the notification is stored. A notification may arrive before the user's message; the next read fixes that by itself. A rename needs no notification to be rewritten.</p>` } },
+    { ch: 2, title: { tr: 'Zaten var olanı bir kez kopyala', en: 'Copy what already exists, once' }, on: ['m_exp', 'kafka', 'n_imp', 'pg_notif'], tint: { m_exp: 'orange', n_imp: 'orange' },
+      pk: [['expK', 0, 800, 'lim'], ['kImp', 900, 800, 'lim'], ['impDb', 1800, 900, 'lim']],
+      tags: [[740, 400, { tr: 'eventId yoksa: satır no\'dan türetilir', en: 'no eventId: derived from the row id' }, 'o']],
+      text: { tr: `<p>Servis yalnız kendi açıldığından beri gelenleri biliyor; daha eskileri ve <b>okundu</b> işaretlerini bilmiyor (okundu işareti hep monolith'in tablosuna yazılmıştı). Bir Flyway göçü (V22) monolith'teki her bildirimi bir kez <code>notification-imports</code> konusuna yolluyor.</p><p>Servis bunları <code>eventId</code>'ye göre tekilleştirerek ekliyor. <code>eventId</code> öncesi satırlara satır numarasından türetilmiş sabit bir kimlik veriliyor; kopya iki kez çalışırsa hiçbir şey değişmiyor.</p>`,
+              en: `<p>The service only knows what arrived since it started; it knows neither older notifications nor the <b>read</b> flags (marking read had always written to the monolith's table). A Flyway migration (V22) sends every notification the monolith has to <code>notification-imports</code>, once.</p><p>The service inserts them deduplicated by <code>eventId</code>. Rows from before event ids existed get a stable id derived from the row id, so running the copy twice changes nothing.</p>` } },
+    { ch: 2, title: { tr: 'Okundu kuralı: iki taraftan biri diyorsa okundu', en: 'The read rule: read if either side says so' }, on: ['n_imp', 'pg_notif'], tint: { n_imp: 'orange' },
+      tags: [[740, 400, 'read = stored.read OR imported.read', 'o']],
+      text: { tr: `<p>Aynı bildirim hem gölgeden hem kopyadan gelebilir. İlk sürümde kopya, <code>read</code> alanının üstüne yazıyordu. Okumalar servise geçtikten sonra tekrar çalıştırılan bir kopya monolith'in <b>eski</b> bayraklarını getirir ve kullanıcının okuduğu bir bildirimi yeniden "okunmadı" yapardı.</p><p>Kural: <code>okundu = mevcut OR içe aktarılan</code>. Bir kez okundu olan hiçbir tekrarla geri dönmez. Bunu bir test koruyor (<code>aStaleSecondCopyNeverMarksAReadNotificationUnread</code>).</p>`,
+              en: `<p>The same notification can arrive from the shadow and from the copy. In the first version the copy overwrote <code>read</code>. Once the reads had moved, a copy run again would bring the monolith's <b>stale</b> flags and mark a notification the user had read as unread again.</p><p>The rule: <code>read = stored OR imported</code>. Once read, no repeat brings it back. A test holds it (<code>aStaleSecondCopyNeverMarksAReadNotificationUnread</code>).</p>` } },
+    { ch: 2, title: { tr: 'Gateway okumaları servise yolluyor', en: 'The gateway sends the reads to the service' }, on: ['client', 'g_auth', 'g_route', 'n_api'], tint: { g_route: 'green' },
+      pk: [['toAuth', 0, 600, 'req'], ['authRoute', 700, 400, 'req'], ['toNotif', 1200, 2400, 'req']],
+      tags: [[142, 392, '/api/notifications/**', 'g'], [8, 340, { tr: 'URL ve JSON aynı', en: 'same URL, same JSON' }, 'k']],
+      text: { tr: `<p>Gateway'e bir rota ekleniyor: <code>/api/notifications/**</code> artık monolith'in her şeyi yakalayan rotasından <b>önce</b> geliyor ve notification-service'e gidiyor. Frontend hiçbir şey fark etmiyor: adres ve JSON aynı.</p><p>Servis token'ı <b>kendisi</b> de doğruluyor, monolith'in yayınladığı açık anahtarlarla (ADR-0010); gateway'e güvenip kapıyı açık bırakmıyor.</p>`,
+              en: `<p>One route is added to the gateway: <code>/api/notifications/**</code> now comes <b>before</b> the monolith's catch-all and goes to notification-service. The frontend notices nothing: same URL, same JSON.</p><p>The service validates the token <b>itself</b> too, against the public keys the monolith publishes (ADR-0010); it does not leave the door open because the gateway is in front.</p>` } },
+    { ch: 3, title: { tr: 'Eski okuma tarafını sil', en: 'Delete the old read side' }, on: ['m_old', 'kafka', 'm_pub'], tint: { m_old: 'red' },
+      pk: [['kOld', 0, 800, 'bad', 1600]],
+      tags: [[142, 392, { tr: 'kaldırıldı: consumer, controller, service', en: 'removed: consumer, controller, service' }, 'r']],
+      text: { tr: `<p>Monolith'in bildirim tüketicisi, denetleyicisi, servisi, deposu, varlığı ve iki DTO'su siliniyor (922 satır gidiyor, 346 geliyor). <b>Kalan:</b> <code>NotificationPublisher</code> ve <code>notifications</code> konusu; monolith bildirimin <i>üreticisi</i> olmaya devam ediyor.</p><p>Okuma API'sini kullanan testler artık outbox'a ya da JDBC'ye bakıyor.</p>`,
+              en: `<p>The monolith's notification consumer, controller, service, repository, entity and two DTOs are deleted (922 lines go, 346 come). <b>What stays:</b> <code>NotificationPublisher</code> and the <code>notifications</code> topic; the monolith is still the <i>producer</i> of notifications.</p><p>Tests that used the read API now assert on the outbox or on JDBC instead.</p>` } },
+    { ch: 3, title: { tr: 'Eski tablo arşiv olarak kalıyor, bir test bunu koruyor', en: 'The old table stays as an archive, a test keeps it that way' }, on: ['m_arch', 'pg_main'], tint: { m_arch: 'blue' },
+      pk: [['archDb', 0, 800, 'trace']],
+      tags: [[142, 392, { tr: 'göç yok: tablo olduğu gibi', en: 'no migration: table untouched' }, 'b']],
+      text: { tr: `<p>Monolith'in <code>notifications</code> tablosu silinmiyor: servise geçmeden önce yazılanların tarihçesi o. Ama artık <b>kimse yazmıyor, kimse okumuyor</b>. Bir koruma testi (<code>NotificationsTableIsArchiveIntegrationTest</code>) beğeni, yorum, takip ve reddedilen gönderinin tabloya satır eklemediğini (olaylar yine outbox'a gidiyor), konuyu da monolith'in artık okumadığını doğruluyor.</p><p>Aynı yol v2'de <code>moderation_decisions</code> için de izlendi.</p>`,
+              en: `<p>The monolith's <code>notifications</code> table is not dropped: it is the history of what was written before the service took over. But <b>nobody writes it and nobody reads it</b> any more. A guard test (<code>NotificationsTableIsArchiveIntegrationTest</code>) checks that a like, a comment, a follow and a rejected post add no row to it (the events still go to the outbox) and that the monolith no longer reads the topic.</p><p>The same path was taken for <code>moderation_decisions</code> in v2.</p>` } },
+    { ch: 3, title: { tr: 'Her servis kendi API belgesini yayınlıyor', en: 'Each service publishes its own API document' }, on: ['g_route', 'n_api', 'm_api'], tint: { g_route: 'blue' },
+      pk: [['toNotif', 0, 2400, 'trace'], ['toMono', 400, 900, 'trace']],
+      tags: [[142, 392, '/v3/api-docs/notifications', 'b'], [142, 420, { tr: 'npm run gen:api birleştirir', en: 'npm run gen:api joins them' }, 'k']],
+      text: { tr: `<p>Bildirim uç noktaları artık monolith'in OpenAPI belgesinde değil. notification-service kendi belgesini <code>/v3/api-docs</code> adresinde yayınlıyor; gateway onu <code>/v3/api-docs/notifications</code> altında sunuyor. Aynısı moderation-service için de yapıldı.</p><p>Frontend'in <code>npm run gen:api</code> komutu üç belgeyi indirip tek şemada birleştiriyor; TypeScript tipleri aynı kaldı (yalnız sıra değişti).</p>`,
+              en: `<p>The notification endpoints are no longer in the monolith's OpenAPI document. notification-service publishes its own at <code>/v3/api-docs</code>, and the gateway serves it under <code>/v3/api-docs/notifications</code>. The same was done for moderation-service.</p><p>The frontend's <code>npm run gen:api</code> downloads the three documents and joins them into one schema; the TypeScript types stayed the same (only their order changed).</p>` } },
+    { ch: 4, title: { tr: 'Beklenen yük: p95 10 ms\'den 12 ms\'ye', en: 'Expected load: p95 went from 10 ms to 12 ms' }, on: ['client', 'g_route', 'm_api'],
+      pk: [['toMono', 0, 900, 'req', 1000]],
+      text: function () {
+        var r = bars([['v1 p95', 0, 45, '--muted', '9 ms'], ['v2 p95', 0, 50, '--muted', '10 ms'], ['v3 p95', 0, 60, '--orange-ink', '12 ms'],
+                      ['v2 p99', 0, 90, '--muted', '18 ms'], ['v3 p99', 0, 100, '--orange-ink', '26 ms']]);
+        return lang === 'tr'
+          ? '<p>Zirvede saniyede 150 iterasyon: p50 3 ms, p95 <b>12 ms</b> (üç koşuda da 12), p99 26 ms (koşular 26, 23, 29), %0 hata, 429 durumlu 0 cevap. Tahmin "yaklaşık 10 ms" idi: <b>tutmadı</b>, 2 ms fark var.</p>' + r + '<p class="note">3 koşunun ortancası. Monolith yarım çekirdek kaybetti (2,75 → 2,25); bunun payı bu ölçümle ayrılamıyor, doğrulanmış bir neden yok.</p>'
+          : '<p>150 iterations per second at the peak: p50 3 ms, p95 <b>12 ms</b> (12 in all three runs), p99 26 ms (runs 26, 23, 29), 0% errors, 0 responses with status 429. The prediction was "about 10 ms": a <b>miss</b> by 2 ms.</p>' + r + '<p class="note">Median of 3 runs. The monolith lost half a core (2.75 to 2.25); this measurement cannot say how much of the rise that explains, and no cause was verified.</p>';
+      } },
+    { ch: 4, title: { tr: 'Bildirim akışı aynı: yol değişmedi', en: 'The notification pipeline did not move' }, on: ['m_pub', 'kafka', 'n_cons', 'n_api'],
+      pk: [['pubK', 0, 600, 'ev'], ['kCons', 700, 700, 'ev'], ['consDb', 1500, 800, 'ev']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'v2 orta' : 'v2 p50', 0, 41, '--muted', '412 ms'], [tr ? 'v3 orta' : 'v3 p50', 0, 41.5, '--orange-ink', '415 ms'],
+                      ['v2 p95', 0, 64, '--muted', '637 ms'], ['v3 p95', 0, 64.4, '--orange-ink', '644 ms']]);
+        return tr
+          ? '<p>Beğeniden bildirime: p50 <b>415 ms</b> (v2: 412), p95 644 ms (v2: 637), zaman aşımı yok. Süreyi hâlâ monolith\'in outbox relay\'inin 500 ms\'lik taraması belirliyor; tüketicinin başka bir süreçte çalışması bunu değiştirmedi. Yüklemeden yayına: p50 665 ms (v2: 673).</p>' + r + '<p class="note">Tahmin: p50 yaklaşık 412 ms. Tuttu.</p>'
+          : '<p>Like to notification: p50 <b>415 ms</b> (v2: 412), p95 644 ms (v2: 637), no timeouts. The monolith\'s outbox relay polling every 500 ms still sets the time; running the consumer in another process did not change it. Upload to published: p50 665 ms (v2: 673).</p>' + r + '<p class="note">Predicted: p50 about 412 ms. A hit.</p>';
+      } },
+    { ch: 4, title: { tr: 'Aşırı yük: monolith küçüldü, tavan düştü', en: 'Stress: the monolith shrank, the ceiling dropped' }, on: ['client', 'g_route', 'm_api'], tint: { g_route: 'red', m_api: 'red' },
+      pk: [['toMono', 0, 500, 'bad', 120]],
+      tags: [[142, 392, { tr: 'gateway 0,88 / 0,75 çekirdek', en: 'gateway 0.88 / 0.75 cores' }, 'r'], [386, 460, { tr: 'monolith 2,46 / 2,25 çekirdek', en: 'monolith 2.46 / 2.25 cores' }, 'r'], [740, 400, { tr: 'bildirim servisi 0,49 / 0,5', en: 'notification 0.49 / 0.5' }, 'g']],
+      text: function () {
+        var r = bars([['p95 v1', 0, 58, '--muted', '717 ms'], ['p95 v2', 0, 71, '--muted', '878 ms'], ['p95 v3', 0, 100, '--red-ink', '1229 ms']]);
+        return lang === 'tr'
+          ? '<p>Saniyede 1.500 iterasyonda p95 <b>1.229 ms</b> (v2: 878). k6 iterasyonların <b>%45</b>\'ini düşürdü (62.154 / 137.521; v2: %35). Hata ve 429 yok; beğeniden bildirime p50 627 ms, zaman aşımı 0.</p>' + r + '<p class="note">Tek koşu; sınırı bulmak için. Tahmin: "878 ms\'den kötü". Tuttu. Monolith ve gateway yine tavanda.</p>'
+          : '<p>At 1,500 iterations per second p95 is <b>1,229 ms</b> (v2: 878). k6 dropped <b>45%</b> of the iterations (62,154 of 137,521; v2: 35%). No errors, no 429; like to notification p50 627 ms, 0 timeouts.</p>' + r + '<p class="note">One run, to find the limit. Predicted: "worse than 878 ms". A hit. The monolith and the gateway are at their caps again.</p>';
+      } },
+    { ch: 4, title: { tr: 'Bellek: 256 MiB sığdı, ama sınırda', en: 'Memory: 256 MiB was enough, but only just' }, on: ['n_cons', 'n_users', 'n_api', 'pg_notif'], tint: { n_cons: 'orange' },
+      tags: [[740, 400, { tr: 'kullanım 256 / 256 MiB, heap 68 MiB', en: 'usage 256 / 256 MiB, heap 68 MiB' }, 'r']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'v2 uyg.' : 'v2 apps', 0, 85, '--muted', tr ? '1.504 MiB' : '1,504 MiB'], [tr ? 'v3 uyg.' : 'v3 apps', 0, 100, '--orange-ink', tr ? '1.766 MiB' : '1,766 MiB'],
+                      ['notif.', 0, 100, '--red-ink', '256/256'], ['moderation', 0, 100, '--red-ink', '512/512'], ['gateway', 0, 87, '--muted', '333/384'], ['monolith', 0, 74, '--muted', '663/896']]);
+        return tr
+          ? '<p>Dört uygulama konteyneri toplam <b>1.766 MiB</b> (v2: 1.504; <b>+262</b>), tüm konteynerler 2.547 MiB (<b>+275</b>); tahmin +150 ile +250 idi, biraz kaçtı. notification-service her koşuda 256 MiB\'nin <b>tamamını</b> gösterdi; ama öldürülmedi, yeniden başlamadı, zaman aşımı olmadı. JVM heap\'i yalnız 68 MiB.</p>' + r + '<p class="note">Konteynerin gösterdiği kullanım sayfa önbelleğini de içerir; ne kadarının geri alınabilir olduğu ölçülmedi. İzleme açıkken (tek koşu) p95 21 ms, p99 118 ms oldu: görünür bir maliyet, tek koşuya dayanıyor.</p>'
+          : '<p>The four application containers use <b>1,766 MiB</b> in total (v2: 1,504; <b>+262</b>), all containers 2,547 MiB (<b>+275</b>); the prediction was +150 to +250, a slight miss. notification-service showed <b>all</b> 256 MiB in every run; it was not killed, did not restart and had no timeouts. Its JVM heap is only 68 MiB.</p>' + r + '<p class="note">The container figure includes page cache; how much of it is reclaimable was not measured. With tracing on (one run) p95 was 21 ms and p99 118 ms: a visible cost, resting on a single run.</p>';
+      } },
+    { ch: 4, title: { tr: 'Özet: ne kazandık, neye mal oldu', en: 'Summary: what we gained, what we paid' }, on: ['g_route', 'n_api', 'n_cons', 'm_arch'],
+      text: { tr: `<p><b>Kazandık:</b> bildirimler kendi veritabanı ve servisinde; monolith yalnız üretici; her servis kendi API belgesini yayınlıyor; kullanıcının gördüğü bir şey değişmedi; bildirim süresi aynı (415 ms).</p><p><b>Ödedik:</b> +262 MiB bellek (uygulama konteynerleri), p95 10'dan 12 ms'ye, aşırı yükte p95 878'den 1.229 ms'ye ve %45 düşen iterasyon, sınırda çalışan bir 256 MiB limiti ve işletilecek bir servis daha.</p><p><b>Tahmin:</b> bildirim süresi ve aşırı yük tuttu; p95 (12, tahmin ~10) ve bellek (+275, tahmin +150..250) kaçtı; 256 MiB riski gerçekleşmedi ama sınırda.</p>`,
+              en: `<p><b>Gained:</b> notifications in their own database and service; the monolith only produces them; each service publishes its own API document; nothing the user sees changed; notification time is the same (415 ms).</p><p><b>Paid:</b> +262 MiB of memory (application containers), p95 from 10 to 12 ms, stress p95 from 878 to 1,229 ms with 45% of iterations dropped, a 256 MiB limit that runs at its edge, and one more service to run.</p><p><b>Prediction:</b> notification time and stress held; p95 (12, predicted about 10) and memory (+275, predicted +150 to +250) missed; the 256 MiB risk did not materialise, but the limit is full.</p>` } }
+
+  ];
+
+  /* ---------- player ---------- */
+  var cur = 0, raf = null, t0 = 0, paused = false, pausedAt = 0;
+  var chEl = document.getElementById('chapters'), dotsEl = document.getElementById('dots');
+  UI.chapters.forEach(function (c, i) {
+    var b = document.createElement('button'); b.type = 'button';
+    b.addEventListener('click', function () { go(S.findIndex(function (s) { return s.ch === i; })); });
+    chEl.appendChild(b);
+  });
+  S.forEach(function (s, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1;
+    b.addEventListener('click', function () { go(i); });
+    dotsEl.appendChild(b);
+  });
+  function clearLayer(g) { while (g.firstChild) g.removeChild(g.firstChild); }
+  function stepLength(s) { var end = 0; (s.pk || []).forEach(function (p) { end = Math.max(end, p[1] + p[2]); }); return Math.max(end, 1200) + 900; }
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.getElementById('h1').textContent = L(UI.h1);
+    document.getElementById('sub').textContent = L(UI.sub);
+    document.getElementById('svgTitle').textContent = L(UI.svg);
+    document.getElementById('prev').textContent = L(UI.prev);
+    document.getElementById('next').textContent = L(UI.next);
+    document.getElementById('replay').textContent = L(UI.replay);
+    document.getElementById('pause').textContent = paused ? L(UI.resume) : L(UI.pause);
+    document.getElementById('keys').textContent = L(UI.keys);
+    document.getElementById('footer').innerHTML = L(UI.footer);
+    document.getElementById('legend').innerHTML = UI.legend.map(function (x) { return '<span style="--c: var(' + x[0] + ')">' + L(x[1]) + '</span>'; }).join('');
+    Array.prototype.forEach.call(chEl.children, function (b, i) { b.textContent = L(UI.chapters[i]); });
+    Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-label', L(UI.step) + ' ' + (i + 1) + ': ' + L(S[i].title)); });
+    nodeTexts.forEach(function (p) { p[0].textContent = L(p[1]); });
+    document.getElementById('langTr').setAttribute('aria-current', String(lang === 'tr'));
+    document.getElementById('langEn').setAttribute('aria-current', String(lang === 'en'));
+    render(S[cur]);
+  }
+
+  function render(s) {
+    Object.keys(nodeEls).forEach(function (k) {
+      var g = nodeEls[k]; g.setAttribute('class', 'node');
+      g.classList.add(s.on.indexOf(k) >= 0 ? 'on' : 'dim');
+      if (s.tint && s.tint[k]) g.classList.add('tint-' + s.tint[k]);
+    });
+    clearLayer(gT); (s.tags || []).forEach(function (t) { tag(t[0], t[1], L(t[2]), t[3]); });
+    clearLayer(gTr);
+    if (s.trace) el('polyline', { points: E.trace.map(function (p) { return p.join(','); }).join(' '), class: 'trace' }, gTr);
+    document.getElementById('count').textContent = L(UI.step) + ' ' + (cur + 1) + ' / ' + S.length + ' · ' + L(UI.chapters[s.ch]);
+    document.getElementById('stitle').textContent = L(s.title);
+    document.getElementById('stext').innerHTML = typeof s.text === 'function' ? s.text() : L(s.text);
+    Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-current', String(i === cur)); });
+    Array.prototype.forEach.call(chEl.children, function (b, i) { b.setAttribute('aria-current', String(i === s.ch)); });
+    document.getElementById('prev').disabled = cur === 0;
+    document.getElementById('next').disabled = cur === S.length - 1;
+  }
+
+  function drawPackets(s, t) {
+    clearLayer(gP);
+    var len = stepLength(s);
+    (s.pk || []).forEach(function (p) {
+      var pts = E[p[0]], st0 = p[1], dur = p[2], color = cssv(COL[p[3]] || '--ink'), every = p[4];
+      var times = [st0];
+      if (every) for (var k = st0 + every; k < len; k += every) times.push(k);
+      times.forEach(function (st) {
+        var f = (t - st) / dur;
+        if (f < 0 || f > 1) return;
+        var pt = pointAt(pts, f);
+        el('circle', { cx: pt[0], cy: pt[1], r: 6, fill: color, class: 'pk' }, gP);
+      });
+    });
+  }
+  function loop(now) { var s = S[cur]; drawPackets(s, (now - t0) % stepLength(s)); raf = requestAnimationFrame(loop); }
+  function start() {
+    if (raf) cancelAnimationFrame(raf);
+    clearLayer(gP);
+    paused = false; document.getElementById('pause').textContent = L(UI.pause);
+    if (reduce) { drawPackets(S[cur], stepLength(S[cur]) * 0.5); return; }
+    t0 = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  function togglePause() {
+    if (reduce) return;
+    var b = document.getElementById('pause');
+    if (!paused) { paused = true; pausedAt = performance.now(); cancelAnimationFrame(raf); raf = null; b.textContent = L(UI.resume); }
+    else { paused = false; t0 += performance.now() - pausedAt; raf = requestAnimationFrame(loop); b.textContent = L(UI.pause); }
+  }
+  function go(i) {
+    if (i < 0 || i >= S.length) return;
+    cur = i; render(S[cur]); start();
+    try { localStorage.setItem('v3-step', String(cur)); } catch (e) {}
+  }
+  function setLang(l) {
+    lang = l; try { localStorage.setItem('v3-lang', l); } catch (e) {}
+    if (location.hash !== '#' + l) history.replaceState(null, '', '#' + l);
+    applyLang();
+  }
+  document.getElementById('langTr').addEventListener('click', function () { setLang('tr'); });
+  document.getElementById('langEn').addEventListener('click', function () { setLang('en'); });
+  window.addEventListener('hashchange', function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; applyLang(); if (m[2]) go(parseInt(m[2], 10) - 1); } });
+  document.getElementById('prev').addEventListener('click', function () { go(cur - 1); });
+  document.getElementById('next').addEventListener('click', function () { go(cur + 1); });
+  document.getElementById('replay').addEventListener('click', start);
+  document.getElementById('pause').addEventListener('click', togglePause);
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowRight') { go(cur + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { go(cur - 1); e.preventDefault(); }
+    else if (e.key === 'r' || e.key === 'R') start();
+    else if (e.key === ' ') { togglePause(); e.preventDefault(); }
+  });
+  var saved = 0; try { saved = parseInt(localStorage.getItem('v3-step') || '0', 10) || 0; } catch (e) {}
+  if (hashStep !== null) saved = hashStep;
+  cur = Math.min(Math.max(saved, 0), S.length - 1);
+  applyLang(); start();
+})();
+</script>
+
+</body>
+</html>
