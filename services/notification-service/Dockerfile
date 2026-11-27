@@ -8,11 +8,13 @@ COPY libs/events/pom.xml libs/events/pom.xml
 COPY libs/events/src libs/events/src
 COPY libs/outbox/pom.xml libs/outbox/pom.xml
 COPY libs/outbox/src libs/outbox/src
+COPY libs/contracts/pom.xml libs/contracts/pom.xml
 # Maven reads every module the root pom lists, so the other services' poms must be present (their sources need not be).
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
 COPY services/notification-service/pom.xml services/notification-service/pom.xml
+COPY services/media-service/pom.xml services/media-service/pom.xml
 COPY services/notification-service/src services/notification-service/src
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -pl services/notification-service -am -Dmaven.test.skip=true package
 

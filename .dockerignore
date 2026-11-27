@@ -10,6 +10,7 @@ services/*
 !services/monolith
 !services/moderation-service
 !services/notification-service
+!services/media-service
 !services/api-gateway
 frontend
 tools

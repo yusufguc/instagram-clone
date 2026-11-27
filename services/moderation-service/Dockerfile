@@ -8,11 +8,13 @@ COPY libs/events/pom.xml libs/events/pom.xml
 COPY libs/events/src libs/events/src
 COPY libs/outbox/pom.xml libs/outbox/pom.xml
 COPY libs/outbox/src libs/outbox/src
+COPY libs/contracts/pom.xml libs/contracts/pom.xml
 # Maven reads every module the root pom lists, so the other service's pom must be present (its sources need not be).
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
 COPY services/notification-service/pom.xml services/notification-service/pom.xml
+COPY services/media-service/pom.xml services/media-service/pom.xml
 COPY services/moderation-service/src services/moderation-service/src
 # maven.test.skip leaves the tests uncompiled, so none of the test dependencies are downloaded for an image that does
 # not contain them. The cache mount keeps ~/.m2 between builds.
