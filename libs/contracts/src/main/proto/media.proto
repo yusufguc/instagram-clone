@@ -1,0 +1,52 @@
+// The calls other services make on media-service (ADR-0014). Contracts only: no logic lives here.
+//
+// Fields are only ever added, never renamed, renumbered or removed (the same rule as libs/events). A renamed field
+// breaks the build of whoever uses the old name; a renumbered one would silently change what is on the wire.
+syntax = "proto3";
+
+package instaklon.media;
+
+option java_package = "com.instaklon.contracts.media";
+option java_multiple_files = true;
+
+service Media {
+  // moderation-service fetches a photo to score it. An object that does not exist is the status NOT_FOUND (never empty
+  // content); a storage failure is UNAVAILABLE.
+  rpc Download(DownloadRequest) returns (DownloadReply);
+
+  // The monolith asks for the browser-reachable, one-hour addresses of every image on a page in one call. The keys are
+  // signed as given: whether an object exists is not checked.
+  rpc GetSignedUrls(SignedUrlsRequest) returns (SignedUrlsReply);
+
+  // The monolith asks, before it accepts a post, whether this user uploaded this photo. When so, the reply also carries
+  // the thumbnail's key, which the post stores next to the photo's.
+  rpc CheckOwner(CheckOwnerRequest) returns (CheckOwnerReply);
+}
+
+message DownloadRequest {
+  string key = 1;
+}
+
+message DownloadReply {
+  bytes content = 1;
+  string content_type = 2;
+}
+
+message SignedUrlsRequest {
+  repeated string keys = 1;
+}
+
+message SignedUrlsReply {
+  // key -> address
+  map<string, string> urls = 1;
+}
+
+message CheckOwnerRequest {
+  string media_key = 1;
+  int64 user_id = 2;
+}
+
+message CheckOwnerReply {
+  bool owned = 1;
+  string thumbnail_key = 2;
+}
