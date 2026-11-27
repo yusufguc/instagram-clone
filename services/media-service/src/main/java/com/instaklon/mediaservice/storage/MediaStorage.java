@@ -1,0 +1,90 @@
+package com.instaklon.mediaservice.storage;
+
+import io.minio.BucketExistsArgs;
+import io.minio.GetObjectArgs;
+import io.minio.GetObjectResponse;
+import io.minio.GetPresignedObjectUrlArgs;
+import io.minio.MinioClient;
+import io.minio.errors.ErrorResponseException;
+import io.minio.http.Method;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Reads photos from Garage and signs their addresses. Read only on purpose: this service never creates the bucket
+ * and has no write permission yet (ADR-0014; the write key arrives with the upload, step 5).
+ */
+@Component
+public class MediaStorage {
+
+	private static final Logger log = LoggerFactory.getLogger(MediaStorage.class);
+
+	// Same lifetime as the links the monolith hands out today.
+	private static final int PRESIGNED_URL_EXPIRY_SECONDS = 3600;
+	private static final Set<String> MISSING_OBJECT_CODES = Set.of("NoSuchKey", "NoSuchObject");
+
+	private final MinioClient client;
+	private final MinioClient presignClient;
+	private final String bucket;
+
+	public MediaStorage(@Qualifier("internalMinioClient") MinioClient client,
+			@Qualifier("presignMinioClient") MinioClient presignClient, @Value("${media.bucket}") String bucket) {
+		this.client = client;
+		this.presignClient = presignClient;
+		this.bucket = bucket;
+	}
+
+	/**
+	 * @throws ObjectMissingException there is no such object
+	 * @throws StorageUnavailableException storage failed in any other way
+	 */
+	public StoredObject download(String key) {
+		try (GetObjectResponse response = client.getObject(GetObjectArgs.builder().bucket(bucket).object(key).build())) {
+			byte[] content = response.readAllBytes();
+			String contentType = response.headers().get("Content-Type");
+			return new StoredObject(content, contentType == null ? "" : contentType);
+		}
+		catch (ErrorResponseException e) {
+			if (MISSING_OBJECT_CODES.contains(e.errorResponse().code())) {
+				throw new ObjectMissingException(key);
+			}
+			throw new StorageUnavailableException("storage refused to serve " + key + ": " + e.errorResponse().code(), e);
+		}
+		catch (Exception e) {
+			throw new StorageUnavailableException("unable to download " + key, e);
+		}
+	}
+
+	/** A one-hour address the browser can load the object from. Whether the object exists is not checked. */
+	public String presignedUrl(String key) {
+		try {
+			return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder().method(Method.GET).bucket(bucket)
+					.object(key).expiry(PRESIGNED_URL_EXPIRY_SECONDS, TimeUnit.SECONDS).build());
+		}
+		catch (Exception e) {
+			throw new IllegalStateException("unable to generate presigned URL for: " + key, e);
+		}
+	}
+
+	/** Only says so when the bucket is missing: creating it is the monolith's job, and this service must not write. */
+	@EventListener(ApplicationReadyEvent.class)
+	void warnIfBucketIsMissing() {
+		try {
+			if (!client.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
+				log.warn("Bucket {} does not exist; downloads will fail until it is created (this service never creates it)", bucket);
+			}
+		}
+		catch (Exception e) {
+			log.warn("Could not check that bucket {} exists: {}", bucket, e.toString());
+		}
+	}
+
+}
