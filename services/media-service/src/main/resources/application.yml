@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: media-service
+
+  datasource:
+    # Same Postgres server as the other services, a database of its own (and its own Flyway history).
+    url: jdbc:postgresql://${MEDIA_DB_HOST:localhost}:${MEDIA_DB_PORT:5433}/${MEDIA_DB_NAME:media}
+    username: ${MEDIA_DB_USER:instaklon}
+    password: ${MEDIA_DB_PASSWORD:instaklon}
+    hikari:
+      maximum-pool-size: ${MEDIA_DB_POOL_SIZE:5}
+
+  flyway:
+    locations: classpath:db/migration
+
+  grpc:
+    server:
+      # Internal only (ADR-0014): the port is never routed by the gateway, and compose publishes it on the loopback only.
+      port: ${MEDIA_GRPC_PORT:9085}
+
+server:
+  port: ${MEDIA_SERVER_PORT:8085}
+
+# Garage, through its S3 API. Read-only key for now: it can fetch and sign but not write. The write permission is added
+# when the upload moves here (ADR-0014 step 5), not before.
+media:
+  endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}
+  # The address the browser loads images from (links are signed for it; S3 signatures cover the host).
+  public-endpoint: ${INSTAKLON_MEDIA_PUBLIC_ENDPOINT:${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}}
+  bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
+  access-key: ${MEDIA_SERVICE_MEDIA_ACCESS_KEY:GK7d3c91ab5e20f48a6b1c9e3d}
+  secret-key: ${MEDIA_SERVICE_MEDIA_SECRET_KEY:8f2b6c0a4e19d7358b3a5f1c9e72d04b6a8c3e5f7192b4d6083a1c5e7f9b2d4a}
+
+management:
+  server:
+    # Not routed, as in the other services; compose publishes it on the loopback only.
+    port: ${MEDIA_MANAGEMENT_PORT:8095}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${INSTAKLON_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${INSTAKLON_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  metrics:
+    tags:
+      application: media-service

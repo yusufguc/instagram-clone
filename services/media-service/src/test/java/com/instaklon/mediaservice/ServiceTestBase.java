@@ -1,0 +1,72 @@
+package com.instaklon.mediaservice;
+
+import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.net.ServerSocket;
+
+/**
+ * One Postgres and one Garage for the whole test run; Ryuk removes them when the JVM
+ * exits. The real gRPC server listens on a free port. Tests create their own keys and rows and never assume emptiness.
+ */
+@SpringBootTest(properties = { "management.tracing.export.otlp.enabled=false", "management.server.port=0" })
+abstract class ServiceTestBase {
+
+	static final String BUCKET = GarageContainer.BUCKET;
+
+	@ServiceConnection
+	static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+	static final GarageContainer garage = new GarageContainer();
+
+	static final int GRPC_PORT = freePort();
+
+	static {
+		postgres.start();
+		garage.start();
+	}
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		// The service runs with the read-only key, as it does in production.
+		registry.add("media.endpoint", garage::s3Url);
+		registry.add("media.public-endpoint", garage::s3Url);
+		registry.add("media.bucket", () -> BUCKET);
+		registry.add("media.access-key", () -> GarageContainer.READ_KEY_ID);
+		registry.add("media.secret-key", () -> GarageContainer.READ_SECRET);
+		registry.add("spring.grpc.server.port", () -> GRPC_PORT);
+	}
+
+	static MinioClient admin() {
+		return MinioClient.builder().endpoint(garage.s3Url())
+				.credentials(GarageContainer.WRITE_KEY_ID, GarageContainer.WRITE_SECRET).region("garage").build();
+	}
+
+	/** Writes straight to the bucket with the read-write key (the service itself has no write path yet). */
+	static void putObject(String key, byte[] content, String contentType) {
+		try (ByteArrayInputStream stream = new ByteArrayInputStream(content)) {
+			admin().putObject(PutObjectArgs.builder().bucket(BUCKET).object(key)
+					.stream(stream, content.length, -1).contentType(contentType).build());
+		}
+		catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static int freePort() {
+		try (ServerSocket socket = new ServerSocket(0)) {
+			return socket.getLocalPort();
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+}
