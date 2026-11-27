@@ -31,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import org.springframework.dao.DataAccessResourceFailureException;
+
 /**
  * The service as the generated stub sees it, with no Spring, database or storage: what the implementation answers is
  * what libs/contracts promises, including the statuses of the failures a real S3 server cannot be made to produce.
@@ -123,6 +125,29 @@ class MediaGrpcContractTest {
 		CheckOwnerReply reply = stub.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey("posts/a.png").setUserId(5L).build());
 
 		assertThat(reply.getOwned()).isFalse();
+	}
+
+	@Test
+	void aSigningFailureIsUnavailableAndDoesNotLeakItsDetails() {
+		when(storage.presignedUrl("a")).thenThrow(new StorageUnavailableException("secret-key problem at garage:3900", null));
+
+		assertThatThrownBy(() -> stub.getSignedUrls(SignedUrlsRequest.newBuilder().addKeys("a").build()))
+				.isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
+					assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+					assertThat(e.getStatus().getDescription()).doesNotContain("garage:3900").doesNotContain("secret");
+				});
+	}
+
+	@Test
+	void aDatabaseFailureIsUnavailableAndDoesNotLeakItsDetails() {
+		when(ownership.thumbnailKeyIfOwnedBy("posts/a.png", 5L))
+				.thenThrow(new DataAccessResourceFailureException("connection to postgres:5432 refused"));
+
+		assertThatThrownBy(() -> stub.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey("posts/a.png").setUserId(5L).build()))
+				.isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
+					assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+					assertThat(e.getStatus().getDescription()).doesNotContain("postgres");
+				});
 	}
 
 }

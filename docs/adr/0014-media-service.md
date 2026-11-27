@@ -38,7 +38,8 @@ everything stored).
 ### Failure handling
 Every call has a timeout and a circuit breaker (Resilience4j): Download 2 s with one retry, GetSignedUrls 300 ms with
 none (the feed answers without images while media is down), CheckOwner 1 s with none (post creation answers 503).
-moderation-service treats an unreachable media-service like an unreachable model: the message is skipped, not
+Whichever call it is, a failed dependency (storage or database) reaches the caller as the gRPC status
+`UNAVAILABLE` with a generic description, never as `UNKNOWN`. moderation-service treats an unreachable media-service like an unreachable model: the message is skipped, not
 dead-lettered, and the sweeper asks again.
 
 ### Migration in six steps, one PR each
