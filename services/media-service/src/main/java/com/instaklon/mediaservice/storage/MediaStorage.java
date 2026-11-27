@@ -63,14 +63,18 @@ public class MediaStorage {
 		}
 	}
 
-	/** A one-hour address the browser can load the object from. Whether the object exists is not checked. */
+	/**
+	 * A one-hour address the browser can load the object from. Whether the object exists is not checked.
+	 *
+	 * @throws StorageUnavailableException the address could not be signed
+	 */
 	public String presignedUrl(String key) {
 		try {
 			return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder().method(Method.GET).bucket(bucket)
 					.object(key).expiry(PRESIGNED_URL_EXPIRY_SECONDS, TimeUnit.SECONDS).build());
 		}
 		catch (Exception e) {
-			throw new IllegalStateException("unable to generate presigned URL for: " + key, e);
+			throw new StorageUnavailableException("unable to generate presigned URL for: " + key, e);
 		}
 	}
 
