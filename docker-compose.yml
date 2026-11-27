@@ -188,6 +188,40 @@ services:
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
+  # Owns the photos (ADR-0014): reads Garage with a key of its own that can only read, signs image addresses, and answers
+  # gRPC on :9085. Shadow for now: nothing calls it yet. Needs the 'media' database (scripts/setup.sh creates it) and the
+  # read-only Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Start with
+  # scripts/setup.sh --with-app, or: docker compose --profile app up -d --build media-service
+  media-service:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: services/media-service/Dockerfile
+    container_name: instaklon-media-service
+    restart: "no"
+    depends_on:
+      - postgres
+      - garage
+    # The budget the benchmark gives it (ADR-0014); here so that running out of memory shows up during development too.
+    cpus: 0.5
+    mem_limit: 256m
+    # :8085 (HTTP, nothing served yet) and :9085 (gRPC, internal: the gateway never routes it) are published on the
+    # loopback only, for development tools such as grpcurl. Other containers reach them inside the network. Actuator is on
+    # :8095, which is not routed either.
+    ports:
+      - "127.0.0.1:8085:8085"
+      - "127.0.0.1:9085:9085"
+      - "127.0.0.1:8095:8095"
+    environment:
+      # Heap = 75% of the container limit; without this the JVM would size itself from the whole VM.
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      MEDIA_DB_HOST: postgres
+      MEDIA_DB_PORT: 5432
+      INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
+      # The address the browser loads images from (links are signed for it).
+      INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
+      INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+
 volumes:
   instaklon_pg_data:
   instaklon_garage_meta:

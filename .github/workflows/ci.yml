@@ -47,6 +47,7 @@ jobs:
             services/monolith/target/surefire-reports
             services/moderation-service/target/surefire-reports
             services/notification-service/target/surefire-reports
+            services/media-service/target/surefire-reports
             services/api-gateway/target/surefire-reports
 
   frontend:
@@ -88,12 +89,15 @@ jobs:
       - name: Build the notification-service image
         run: docker build -f services/notification-service/Dockerfile -t instaklon-notification-service:ci .
 
+      - name: Build the media-service image
+        run: docker build -f services/media-service/Dockerfile -t instaklon-media-service:ci .
+
       - name: Build the api-gateway image
         run: docker build -f services/api-gateway/Dockerfile -t instaklon-api-gateway:ci .
 
       # The Dockerfiles promise small runtime images that do not run as root.
       - name: Images hold the jar and do not run as root
         run: |
-          for image in instaklon-api:ci instaklon-moderation-service:ci instaklon-notification-service:ci instaklon-api-gateway:ci; do
+          for image in instaklon-api:ci instaklon-moderation-service:ci instaklon-notification-service:ci instaklon-media-service:ci instaklon-api-gateway:ci; do
             docker run --rm --entrypoint sh "$image" -c 'test "$(id -u)" != 0 && test -f /app/app.jar'
           done
