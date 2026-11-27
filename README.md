@@ -146,6 +146,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0011: Token validation and request limits at the gateway](docs/adr/0011-edge-authentication-and-rate-limit.md)
 - [ADR-0012: The admin review queue moves to moderation-service](docs/adr/0012-admin-review-in-moderation-service.md)
 - [ADR-0013: Notifications move into notification-service](docs/adr/0013-notification-service.md)
+- [ADR-0014: Media moves into media-service, behind the first synchronous service call](docs/adr/0014-media-service.md)
 
 ## Tech Stack
 
