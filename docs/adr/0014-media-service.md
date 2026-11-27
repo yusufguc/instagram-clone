@@ -1,0 +1,81 @@
+# ADR-0014: Media moves into media-service, behind the first synchronous service call
+
+## Status
+Accepted
+
+## Date
+2026-11-27
+
+## Context
+Photos are the last piece of infrastructure two services touch directly. The monolith writes them to Garage, makes the
+thumbnail and signs the one-hour URLs that every feed, profile and post response carries; moderation-service reads
+Garage with a read-only key to download a photo for the model and to sign URLs for the review queue. That key was a
+temporary debt from ADR-0007. Unlike notifications, the callers cannot work from an event: moderation cannot score a
+photo it has not got, and a feed cannot be answered without its image addresses. This is the first place in the system
+where one service has to wait for another.
+
+## Decision
+A new service, `services/media-service`, owns photos: upload, thumbnail, signed URLs, download and the orphan
+cleanup. It is the only holder of Garage credentials. HTTP 8085 (the browser's upload, through the gateway at
+`/api/media/**`, ordered before the monolith's catch-all), gRPC 9085 (internal only, never routed), actuator 8095,
+database `media`.
+
+### gRPC for service-to-service calls
+`libs/contracts` holds `media.proto` and the generated stubs, nothing else (the ADR-0006 rule for contracts).
+Three calls: `Download`, `GetSignedUrls` (batched: one call per page), `CheckOwner`. A field renamed on one side breaks
+the other side's build, not a request at run time. REST stays at the edge; the NSFW model stays HTTP.
+A photo may be up to 10 MB and gRPC refuses messages over 4 MB by default, so the moderation-service to media-service
+channel alone accepts up to 11 MB. Streaming was not chosen: moderation-service sends the whole photo to the model
+anyway, so receiving it in pieces would save no memory.
+
+### Upload in two steps
+The browser uploads the photo to media-service and gets a `mediaKey`; then it creates the post with that key. The
+photo's bytes never enter the monolith. media-service records who uploaded each object; the monolith asks
+`CheckOwner` before it accepts a key, so nobody can post someone else's upload. An upload that is never posted is
+normal now and is removed after 24 hours, with the guards of today's cleaner (dry run first, never more than half of
+everything stored).
+
+### Failure handling
+Every call has a timeout and a circuit breaker (Resilience4j): Download 2 s with one retry, GetSignedUrls 300 ms with
+none (the feed answers without images while media is down), CheckOwner 1 s with none (post creation answers 503).
+moderation-service treats an unreachable media-service like an unreachable model: the message is skipped, not
+dead-lettered, and the sweeper asks again.
+
+### Migration in six steps, one PR each
+1. Shadow service, contracts, budget. 2. Ownership copy (`post-uploaded` + a one-time `media-imported` seed, the V22
+pattern). 3. moderation-service reads from media-service; its Garage key is removed. 4. The monolith gets signed URLs
+from media-service. 5. Two-step upload, gateway route, frontend. 6. The monolith's media code is deleted and
+media-service's cleanup starts deleting. Step 7 is the benchmark.
+
+### Budget for v4
+| Container | CPUs | Memory |
+|-----------|------|--------|
+| monolith | 2.0 | 768 MiB |
+| api-gateway | 0.75 | 384 MiB |
+| moderation-service | 0.25 | 384 MiB |
+| notification-service | 0.5 | 256 MiB |
+| media-service | 0.5 | 256 MiB |
+
+### Prediction (checked in step 7)
+Mixed p95 14 to 16 ms (v3: 12), upload to published p50 680 to 750 ms (v3: 665), like to notification unchanged,
+stress p95 worse (1,300 to 1,600 ms; v3: 1,229), memory +200 to +300 MiB. Risk: media-service may not fit 256 MiB.
+
+### What is not done
+No service-to-service authentication on gRPC (the internal network is trusted, as Kafka is); no image resizing beyond
+today's thumbnail; no CDN.
+
+## Alternatives considered
+- **HTTP/REST between services** - rejected: no contract the compiler checks; v3 had to pin the JSON shape with tests.
+- **The monolith forwards the upload (gRPC `Upload`)** - rejected: 10 MB photos would still pass through the monolith's
+  memory and exceed gRPC's default 4 MB message size.
+- **Keep the read-only Garage key in moderation-service** - rejected: two services would still depend on the storage
+  layout, which is the debt this step exists to close.
+- **Budget taken from the monolith only** (1.75 / 640) - rejected: it was at its CPU ceiling under stress, while
+  moderation-service used 0.17 of its 0.5 CPUs.
+
+## Consequences
+- The feed now depends on a second service at request time; with media-service down it degrades to posts without
+  images instead of failing.
+- Ownership lives in two databases until step 6: the monolith's `posts` and media-service's `media_objects`, compared
+  row by row in step 2.
+- The benchmark's upload scenario changes to two requests; "upload to published" is still measured from the first one.

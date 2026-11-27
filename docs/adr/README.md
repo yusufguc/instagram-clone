@@ -23,3 +23,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0011](0011-edge-authentication-and-rate-limit.md) | Token validation and request limits at the gateway |
 | [0012](0012-admin-review-in-moderation-service.md) | The admin review queue moves to moderation-service |
 | [0013](0013-notification-service.md) | Notifications move into notification-service |
+| [0014](0014-media-service.md) | Media moves into media-service, behind the first synchronous service call |
