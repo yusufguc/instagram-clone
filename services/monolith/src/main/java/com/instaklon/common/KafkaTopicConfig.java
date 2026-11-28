@@ -74,4 +74,11 @@ public class KafkaTopicConfig {
 		return TopicBuilder.name(Topics.NOTIFICATION_IMPORTS).partitions(1).replicas(1).build();
 	}
 
+	// Produced by the V23 migration through the outbox and consumed by media-service, which declares its dead-letter topic.
+	// A normal topic: the copy is read once from the start by a new consumer group.
+	@Bean
+	public NewTopic mediaImportsTopic() {
+		return TopicBuilder.name(Topics.MEDIA_IMPORTS).partitions(1).replicas(1).build();
+	}
+
 }
