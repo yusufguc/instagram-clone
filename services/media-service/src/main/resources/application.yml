@@ -13,6 +13,25 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  kafka:
+    bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    template:
+      # Used only to dead-letter a record; the trace context travels in the Kafka headers.
+      observation-enabled: true
+    listener:
+      # The consumer continues the trace of the message it reads (traceparent header).
+      observation-enabled: true
+    consumer:
+      group-id: media-service
+      # The first start of this service reads every post-uploaded and media-imports message ever sent, so its table
+      # catches up with the monolith's posts (ADR-0014, step 2).
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+
   grpc:
     server:
       # Internal only (ADR-0014): the port is never routed by the gateway, and compose publishes it on the loopback only.

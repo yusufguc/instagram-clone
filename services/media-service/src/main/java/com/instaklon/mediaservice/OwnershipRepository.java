@@ -3,6 +3,7 @@ package com.instaklon.mediaservice;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /** Who uploaded what (table media_objects). */
@@ -13,6 +14,38 @@ public class OwnershipRepository {
 
 	OwnershipRepository(JdbcClient jdbc) {
 		this.jdbc = jdbc;
+	}
+
+	/**
+	 * Records that this photo belongs to this user and, when known, which post uses it. One statement for both sources,
+	 * the {@code post-uploaded} event (new posts, and the sweeper's repeats) and the {@code media-imports} copy (old
+	 * posts), which can describe the same photo in either order, any number of times; every outcome is one row.
+	 *
+	 * <ul>
+	 * <li>{@code ON CONFLICT (media_key)}: the key is the identity of the photo, so a second message about it updates the
+	 * row instead of adding one or failing.</li>
+	 * <li>{@code post_id = coalesce(new, old)}: a message that does not know the post must not erase the one a
+	 * message that did know it already stored.</li>
+	 * <li>{@code thumbnail_key = coalesce(new, old)}: same for the thumbnail; old post-uploaded messages carry none.</li>
+	 * <li>{@code created_at = least(old, new)}: the photo was created once, whichever message is read first. The
+	 * events carry the post's own creation time; the time this service first heard of it (now(), used when a message has
+	 * no time) must never replace an earlier, truer one.</li>
+	 * <li>{@code owner_user_id}: always the new value, there is only ever one owner (the post's author).</li>
+	 * </ul>
+	 */
+	public void record(String mediaKey, String thumbnailKey, long ownerUserId, Long postId, Long createdAtMillis) {
+		Instant createdAt = createdAtMillis == null ? Instant.now() : Instant.ofEpochMilli(createdAtMillis);
+		jdbc.sql("""
+				INSERT INTO media_objects (media_key, thumbnail_key, owner_user_id, post_id, created_at)
+				VALUES (:key, :thumbnail, :owner, :post, :createdAt)
+				ON CONFLICT (media_key) DO UPDATE SET
+				    owner_user_id = EXCLUDED.owner_user_id,
+				    post_id = coalesce(EXCLUDED.post_id, media_objects.post_id),
+				    thumbnail_key = coalesce(EXCLUDED.thumbnail_key, media_objects.thumbnail_key),
+				    created_at = least(media_objects.created_at, EXCLUDED.created_at)
+				""")
+				.param("key", mediaKey).param("thumbnail", thumbnailKey).param("owner", ownerUserId).param("post", postId)
+				.param("createdAt", java.sql.Timestamp.from(createdAt)).update();
 	}
 
 	/**

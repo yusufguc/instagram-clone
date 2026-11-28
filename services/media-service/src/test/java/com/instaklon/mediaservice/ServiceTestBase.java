@@ -7,16 +7,19 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.ServerSocket;
 
 /**
- * One Postgres and one Garage for the whole test run; Ryuk removes them when the JVM
+ * One Postgres, one Kafka and one Garage for the whole test run; Ryuk removes them when the JVM
  * exits. The real gRPC server listens on a free port. Tests create their own keys and rows and never assume emptiness.
  */
-@SpringBootTest(properties = { "management.tracing.export.otlp.enabled=false", "management.server.port=0" })
+@SpringBootTest(properties = { "app.kafka.error-handler.max-attempts=3", "app.kafka.error-handler.initial-interval=PT0.1S",
+		"app.kafka.error-handler.max-interval=PT0.5S", "management.tracing.export.otlp.enabled=false", "management.server.port=0" })
 abstract class ServiceTestBase {
 
 	static final String BUCKET = GarageContainer.BUCKET;
@@ -24,12 +27,16 @@ abstract class ServiceTestBase {
 	@ServiceConnection
 	static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
+	@ServiceConnection
+	static final KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:3.8.0"));
+
 	static final GarageContainer garage = new GarageContainer();
 
 	static final int GRPC_PORT = freePort();
 
 	static {
 		postgres.start();
+		kafka.start();
 		garage.start();
 	}
 
