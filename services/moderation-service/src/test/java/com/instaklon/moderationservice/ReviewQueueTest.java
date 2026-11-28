@@ -127,7 +127,7 @@ class ReviewQueueTest extends ServiceTestBase {
 		TestBeans.STORAGE.put(key, 55);
 		long createdAt = 1_700_000_000_000L;
 		kafkaTemplate.send(Topics.POST_UPLOADED, String.valueOf(postId),
-				new PostUploadedEvent(postId, 7L, key, "ayse", "a caption", createdAt)).get();
+				new PostUploadedEvent(postId, 7L, key, "ayse", "a caption", createdAt, null)).get();
 
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(statusOf(postId)).isEqualTo("FLAGGED"));
 
@@ -155,8 +155,8 @@ class ReviewQueueTest extends ServiceTestBase {
 		long rejected = IDS.incrementAndGet();
 		TestBeans.STORAGE.put("posts/s" + safe, 5);
 		TestBeans.STORAGE.put("posts/r" + rejected, 95);
-		kafkaTemplate.send(Topics.POST_UPLOADED, String.valueOf(safe), new PostUploadedEvent(safe, 7L, "posts/s" + safe, "ayse", "safe", 1L)).get();
-		kafkaTemplate.send(Topics.POST_UPLOADED, String.valueOf(rejected), new PostUploadedEvent(rejected, 7L, "posts/r" + rejected, "ayse", "bad", 1L)).get();
+		kafkaTemplate.send(Topics.POST_UPLOADED, String.valueOf(safe), new PostUploadedEvent(safe, 7L, "posts/s" + safe, "ayse", "safe", 1L, null)).get();
+		kafkaTemplate.send(Topics.POST_UPLOADED, String.valueOf(rejected), new PostUploadedEvent(rejected, 7L, "posts/r" + rejected, "ayse", "bad", 1L, null)).get();
 
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(statusOf(rejected)).isEqualTo("REJECTED"));
 
@@ -372,7 +372,7 @@ class ReviewQueueTest extends ServiceTestBase {
 				postId, "posts/old.png");
 
 		kafkaTemplate.send(Topics.POST_UPLOADED, String.valueOf(postId),
-				new PostUploadedEvent(postId, 7L, "posts/old.png", "ayse", "old but flagged", 1_700_000_000_000L)).get();
+				new PostUploadedEvent(postId, 7L, "posts/old.png", "ayse", "old but flagged", 1_700_000_000_000L, null)).get();
 
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(statusOf(postId)).isEqualTo("FLAGGED"));
 		assertThat(TestBeans.CHECKER.calls.get()).as("answered from the stored result, no model call").isZero();

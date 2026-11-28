@@ -31,6 +31,13 @@ public final class Topics {
 	 */
 	public static final String NOTIFICATION_IMPORTS = "notification-imports";
 
+	/**
+	 * Every photo the monolith had stored when media-service started to record ownership, copied once (ADR-0014, step 2).
+	 * A normal topic, not compacted, like {@link #NOTIFICATION_IMPORTS}. Carries a
+	 * {@link com.instaklon.events.media.MediaImportedEvent}.
+	 */
+	public static final String MEDIA_IMPORTS = "media-imports";
+
 	private Topics() {
 	}
 

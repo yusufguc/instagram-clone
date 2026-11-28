@@ -71,7 +71,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 		long postId = IDS.incrementAndGet();
 		String key = "posts/" + UUID.randomUUID() + ".png";
 		TestBeans.STORAGE.put(key, scorePercent);
-		return new PostUploadedEvent(postId, 7L, key, "ayse", "caption " + postId, 1_700_000_000_000L + postId);
+		return new PostUploadedEvent(postId, 7L, key, "ayse", "caption " + postId, 1_700_000_000_000L + postId, null);
 	}
 
 	private void send(PostUploadedEvent event) throws Exception {
@@ -197,7 +197,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 		jdbc.update("insert into moderation_results (post_id, author_id, media_key, score, verdict) values (?, 7, ?, ?, ?)",
 				postId, "posts/x.png", 0.55, "FLAGGED");
 
-		ModerationResult announced = recorder.record(new PostUploadedEvent(postId, 7L, "posts/x.png", "ayse", "c", 1_700_000_000_000L), new NsfwAssessment(0.05, ModerationVerdict.SAFE));
+		ModerationResult announced = recorder.record(new PostUploadedEvent(postId, 7L, "posts/x.png", "ayse", "c", 1_700_000_000_000L, null), new NsfwAssessment(0.05, ModerationVerdict.SAFE));
 
 		assertThat(announced.getVerdict()).isEqualTo(ModerationVerdict.FLAGGED);
 		assertThat(resultRow(postId).get("verdict")).isEqualTo("FLAGGED");
@@ -207,7 +207,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 	@Test
 	void aMessageWithoutAMediaKeyIsSkippedWithoutDeadLetteringAndTheNextOneIsStillProcessed() throws Exception {
 		double before = metrics.counter("instaklon.moderation.skipped", "reason", "no_media_key").count();
-		PostUploadedEvent old = new PostUploadedEvent(IDS.incrementAndGet(), null, null, null, null, null);
+		PostUploadedEvent old = new PostUploadedEvent(IDS.incrementAndGet(), null, null, null, null, null, null);
 		PostUploadedEvent next = uploaded(10);
 
 		send(old);
@@ -225,7 +225,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 		double before = metrics.counter("instaklon.moderation.skipped", "reason", "no_display_data").count();
 		long postId = IDS.incrementAndGet();
 		TestBeans.STORAGE.put("posts/v1.png", 10);
-		PostUploadedEvent v1 = new PostUploadedEvent(postId, 7L, "posts/v1.png", null, null, null);
+		PostUploadedEvent v1 = new PostUploadedEvent(postId, 7L, "posts/v1.png", null, null, null, null);
 		PostUploadedEvent next = uploaded(10);
 
 		send(v1);
@@ -276,7 +276,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 
 	@Test
 	void storageFailureIsDeadLetteredToo() throws Exception {
-		PostUploadedEvent missing = new PostUploadedEvent(IDS.incrementAndGet(), 7L, "posts/never-uploaded.png", "ayse", "never", 1_700_000_000_000L);
+		PostUploadedEvent missing = new PostUploadedEvent(IDS.incrementAndGet(), 7L, "posts/never-uploaded.png", "ayse", "never", 1_700_000_000_000L, null);
 
 		send(missing);
 
@@ -289,7 +289,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 		long postId = IDS.incrementAndGet();
 		doThrow(new IllegalStateException("outbox down")).when(outboxPublisher).publish(eq(Topics.POST_MODERATED), any(), any());
 
-		assertThatThrownBy(() -> recorder.record(new PostUploadedEvent(postId, 7L, "posts/y.png", "ayse", "c", 1_700_000_000_000L), new NsfwAssessment(0.9, ModerationVerdict.REJECTED)))
+		assertThatThrownBy(() -> recorder.record(new PostUploadedEvent(postId, 7L, "posts/y.png", "ayse", "c", 1_700_000_000_000L, null), new NsfwAssessment(0.9, ModerationVerdict.REJECTED)))
 				.isInstanceOf(IllegalStateException.class);
 
 		assertThat(results.existsById(postId)).isFalse();

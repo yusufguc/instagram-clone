@@ -140,7 +140,7 @@ class EventContractIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPublishedEventIsStoredUnderItsLogicalNameNotAClassName() {
-		outboxPublisher.publish("contract-store", "k1", new PostUploadedEvent(1L, 2L, "m/1", null, null, null));
+		outboxPublisher.publish("contract-store", "k1", new PostUploadedEvent(1L, 2L, "m/1", null, null, null, null));
 
 		OutboxEvent row = outboxRepository.findAll().stream().filter(e -> e.getTopic().equals("contract-store")).findFirst().orElseThrow();
 		assertThat(row.getPayloadType()).isEqualTo("post-uploaded");
@@ -166,7 +166,7 @@ class EventContractIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theRelaySendsTheLogicalNameInTheKafkaTypeHeader() {
-		outboxPublisher.publish("contract-header", "k-header", new PostUploadedEvent(5L, 6L, "m/5", null, null, null));
+		outboxPublisher.publish("contract-header", "k-header", new PostUploadedEvent(5L, 6L, "m/5", null, null, null, null));
 
 		ConsumerRecord<String, String> record = rawRecord("contract-header", "k-header");
 

@@ -130,7 +130,7 @@ public class PendingPostSweeper implements SmartLifecycle {
 				post.setModerationAttempts(post.getModerationAttempts() + 1);
 				outbox.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(),
 						post.getUserId(), post.getMediaKey(), usernames.get(post.getUserId()), post.getCaption(),
-						post.getCreatedAt().toEpochMilli()));
+						post.getCreatedAt().toEpochMilli(), post.getThumbnailKey()));
 				if (post.getModerationAttempts() >= maxAttempts) {
 					log.error("post {} is still PENDING after {} repeated moderation requests; this was the last automatic one",
 							post.getId(), maxAttempts);
