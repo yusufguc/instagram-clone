@@ -18,6 +18,29 @@
 			<artifactId>instaklon-contracts</artifactId>
 			<version>${project.version}</version>
 		</dependency>
+		<dependency>
+			<groupId>com.instaklon</groupId>
+			<artifactId>instaklon-events</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<!-- Only for its Kafka wire format and error handler (ADR-0006); the outbox itself is switched off, this service
+		     produces no events. Its JPA starter is left out: nothing here is an entity, so Hibernate would only cost memory
+		     in a 256 MiB container. -->
+		<dependency>
+			<groupId>com.instaklon</groupId>
+			<artifactId>instaklon-outbox</artifactId>
+			<version>${project.version}</version>
+			<exclusions>
+				<exclusion>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-data-jpa</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
 		<!-- The HTTP port (8085). Nothing is served on it yet; the browser's upload arrives in ADR-0014 step 5. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -94,6 +117,21 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.kafka</groupId>
+			<artifactId>spring-kafka-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>kafka</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.awaitility</groupId>
+			<artifactId>awaitility</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<!-- The contract test runs the service in this JVM, without a network port. -->

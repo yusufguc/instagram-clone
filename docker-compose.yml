@@ -189,7 +189,7 @@ services:
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # Owns the photos (ADR-0014): reads Garage with a key of its own that can only read, signs image addresses, and answers
-  # gRPC on :9085. Shadow for now: nothing calls it yet. Needs the 'media' database (scripts/setup.sh creates it) and the
+  # gRPC on :9085, and records who owns each photo from the post-uploaded and media-imports topics (step 2). Nothing calls it yet. Needs the 'media' database (scripts/setup.sh creates it) and the
   # read-only Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Start with
   # scripts/setup.sh --with-app, or: docker compose --profile app up -d --build media-service
   media-service:
@@ -202,6 +202,7 @@ services:
     depends_on:
       - postgres
       - garage
+      - kafka
     # The budget the benchmark gives it (ADR-0014); here so that running out of memory shows up during development too.
     cpus: 0.5
     mem_limit: 256m
@@ -217,6 +218,7 @@ services:
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
       MEDIA_DB_HOST: postgres
       MEDIA_DB_PORT: 5432
+      INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       # The address the browser loads images from (links are signed for it).
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
