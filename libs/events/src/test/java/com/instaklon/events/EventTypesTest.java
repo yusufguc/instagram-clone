@@ -1,6 +1,7 @@
 package com.instaklon.events;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.instaklon.events.media.MediaImportedEvent;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
 import com.instaklon.events.moderation.PostReviewedEvent;
@@ -25,13 +26,14 @@ class EventTypesTest {
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private static final List<Object> SAMPLES = List.of(
-			new PostUploadedEvent(7L, 3L, "posts/abc.png", "ayse", "sunset", 1_700_000_000_123L),
+			new PostUploadedEvent(7L, 3L, "posts/abc.png", "ayse", "sunset", 1_700_000_000_123L, "posts/t_abc.png"),
 			new NotificationEvent(NotificationType.LIKE, 1L, 2L, 3L, UUID.randomUUID()),
 			new PostModeratedEvent(7L, ModerationVerdict.FLAGGED, 0.55),
 			new PostReviewedEvent(7L, ReviewDecision.REJECTED, 9L, 1_700_000_000_456L),
 			new ReviewItemSeededEvent(7L, 3L, "ayse", "sunset", "posts/abc.png", 1_700_000_000_123L, ModerationVerdict.FLAGGED),
 			new UserEvent(7L, "ayse"),
-			new NotificationImportedEvent(UUID.randomUUID(), 7L, NotificationType.LIKE, 3L, 9L, true, 1_700_000_000_789L));
+			new NotificationImportedEvent(UUID.randomUUID(), 7L, NotificationType.LIKE, 3L, 9L, true, 1_700_000_000_789L),
+			new MediaImportedEvent("posts/abc.png", "posts/t_abc.png", 3L, 7L, 1_700_000_000_123L));
 
 	@Test
 	void everyRegisteredTypeHasASampleHere() {
@@ -100,7 +102,7 @@ class EventTypesTest {
 	void aMessageFromBeforeTheNewFieldsStillDeserialises() throws Exception {
 		PostUploadedEvent old = JSON.readValue("{\"postId\":5}", PostUploadedEvent.class);
 
-		assertThat(old).isEqualTo(new PostUploadedEvent(5L, null, null, null, null, null));
+		assertThat(old).isEqualTo(new PostUploadedEvent(5L, null, null, null, null, null, null));
 	}
 
 	@Test
@@ -108,7 +110,26 @@ class EventTypesTest {
 		// What the monolith sent in v1: author and media key, but no username, caption or time.
 		PostUploadedEvent v1 = JSON.readValue("{\"postId\":5,\"authorId\":3,\"mediaKey\":\"posts/a.png\"}", PostUploadedEvent.class);
 
-		assertThat(v1).isEqualTo(new PostUploadedEvent(5L, 3L, "posts/a.png", null, null, null));
+		assertThat(v1).isEqualTo(new PostUploadedEvent(5L, 3L, "posts/a.png", null, null, null, null));
+	}
+
+	@Test
+	void aMessageFromBeforeTheThumbnailKeyStillDeserialises() throws Exception {
+		PostUploadedEvent v2 = JSON.readValue("{\"postId\":5,\"authorId\":3,\"mediaKey\":\"posts/a.png\",\"authorUsername\":\"ayse\","
+				+ "\"caption\":\"c\",\"createdAtMillis\":9}", PostUploadedEvent.class);
+
+		assertThat(v2).isEqualTo(new PostUploadedEvent(5L, 3L, "posts/a.png", "ayse", "c", 9L, null));
+	}
+
+	@Test
+	void mediaImportsTopicAndNameAreTheDocumentedOnes() throws Exception {
+		assertThat(EventTypes.nameOf(MediaImportedEvent.class)).isEqualTo("media-imported");
+		assertThat(Topics.MEDIA_IMPORTS).isEqualTo("media-imports");
+		assertThat(EventTypes.resolve("media-imported")).isEqualTo(MediaImportedEvent.class);
+		MediaImportedEvent noThumbnail = new MediaImportedEvent("posts/a.png", null, 3L, 7L, 1_700_000_000_000L);
+		String json = JSON.writeValueAsString(noThumbnail);
+		assertThat(json).contains("\"createdAtMillis\":1700000000000");
+		assertThat(JSON.readValue(json, MediaImportedEvent.class)).isEqualTo(noThumbnail);
 	}
 
 	@Test

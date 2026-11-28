@@ -163,6 +163,7 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 			assertThat(event.caption()).isEqualTo("sweeper test");
 			assertThat(event.createdAtMillis()).isEqualTo(post.getCreatedAt().toEpochMilli());
 			assertThat(event.mediaKey()).isEqualTo(post.getMediaKey());
+			assertThat(event.thumbnailKey()).as("media-service records it (ADR-0014)").isNotNull().isEqualTo(post.getThumbnailKey());
 		});
 	}
 

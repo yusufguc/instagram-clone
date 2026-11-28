@@ -10,7 +10,11 @@ package com.instaklon.events.post;
  * milliseconds. Every field after {@code postId} is null on messages written before it existed; moderation-service
  * skips a message without {@code mediaKey} and relies on the sweeper to ask again with full fields. The answer is a
  * {@link com.instaklon.events.moderation.PostModeratedEvent}.
+ *
+ * {@code thumbnailKey} was added for media-service (ADR-0014, step 2), which records who owns each photo and which post
+ * uses it: the thumbnail's object key, null on messages written before it existed and for a post without one.
+ * media-service reads {@code postId}, {@code authorId}, {@code mediaKey}, {@code thumbnailKey} and {@code createdAtMillis}.
  */
 public record PostUploadedEvent(Long postId, Long authorId, String mediaKey, String authorUsername, String caption,
-		Long createdAtMillis) {
+		Long createdAtMillis, String thumbnailKey) {
 }

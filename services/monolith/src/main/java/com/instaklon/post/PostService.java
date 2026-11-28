@@ -70,7 +70,7 @@ public class PostService {
 				String username = userRepository.findById(userId).map(User::getUsername).orElse(null);
 				outbox.publish(Topics.POST_UPLOADED, created.getId().toString(), new PostUploadedEvent(created.getId(),
 						created.getUserId(), created.getMediaKey(), username, created.getCaption(),
-						created.getCreatedAt().toEpochMilli()));
+						created.getCreatedAt().toEpochMilli(), created.getThumbnailKey()));
 				return created;
 			});
 		}
