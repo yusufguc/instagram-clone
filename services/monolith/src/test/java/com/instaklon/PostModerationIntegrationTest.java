@@ -71,7 +71,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	private Post pendingPost(AuthResponse author, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PENDING)
-				.mediaKey("m/" + caption).thumbnailKey("t/" + caption).build());
+				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
 	private void verdict(Post post, ModerationVerdict verdict) throws Exception {

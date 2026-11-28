@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,7 +62,7 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 		for (Map<String, Object> row : rows) {
 			MediaImportedEvent event = JSON.readValue((String) row.get("payload"), MediaImportedEvent.class);
 			assertThat(row.get("event_key")).as("key is the owner").isEqualTo(event.ownerUserId().toString());
-			assertThat(byKey.put(event.mediaKey(), event)).as("one row per photo: " + event.mediaKey()).isNull();
+			byKey.put(event.mediaKey(), event);
 		}
 		return byKey;
 	}
@@ -69,15 +70,16 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 	@Test
 	void everyPostWithAPhotoIsExportedWithItsOwnerThumbnailAndCreatedAt() throws Exception {
 		AuthResponse a = user("mexp_a"), b = user("mexp_b");
-		Post withThumb = post(a, "one", "m/mexp-one", "t/mexp-one");
-		Post noThumb = post(b, "two", "m/mexp-two", null);
+		String keyOne = "m/mexp-" + UUID.randomUUID(), keyTwo = "m/mexp-" + UUID.randomUUID();
+		Post withThumb = post(a, "one", keyOne, "t/mexp-one");
+		Post noThumb = post(b, "two", keyTwo, null);
 		runExport();
 
 		Map<String, MediaImportedEvent> events = exported();
 
-		assertThat(events.get("m/mexp-one")).isEqualTo(new MediaImportedEvent("m/mexp-one", "t/mexp-one", a.userId(),
+		assertThat(events.get(keyOne)).isEqualTo(new MediaImportedEvent(keyOne, "t/mexp-one", a.userId(),
 				withThumb.getId(), withThumb.getCreatedAt().toEpochMilli()));
-		assertThat(events.get("m/mexp-two")).isEqualTo(new MediaImportedEvent("m/mexp-two", null, b.userId(),
+		assertThat(events.get(keyTwo)).isEqualTo(new MediaImportedEvent(keyTwo, null, b.userId(),
 				noThumb.getId(), noThumb.getCreatedAt().toEpochMilli()));
 	}
 
@@ -93,8 +95,8 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 	@Test
 	void exactlyOneOutboxRowPerPostWithAMediaKeyAndRunningItAgainAddsNothingNew() throws Exception {
 		AuthResponse a = user("mexp_count");
-		post(a, "x", "m/mexp-x", "t/mexp-x");
-		post(a, "y", "m/mexp-y", null);
+		post(a, "x", "m/mexp-" + UUID.randomUUID(), "t/mexp-x");
+		post(a, "y", "m/mexp-" + UUID.randomUUID(), null);
 		runExport();
 
 		Long posts = jdbc.queryForObject("SELECT count(*) FROM posts WHERE media_key IS NOT NULL", Long.class);

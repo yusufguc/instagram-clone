@@ -76,9 +76,9 @@ class NotificationsTableIsArchiveIntegrationTest extends IntegrationTestBase {
 		AuthResponse author = register("arch_author");
 		AuthResponse fan = register("arch_fan");
 		Post post = posts.save(Post.builder().userId(author.userId()).caption("arch").status(PostStatus.PUBLISHED)
-				.mediaKey("m/arch").thumbnailKey("t/arch").build());
+				.mediaKey("m/arch-" + java.util.UUID.randomUUID()).thumbnailKey("t/arch").build());
 		Post pending = posts.save(Post.builder().userId(author.userId()).caption("arch pending").status(PostStatus.PENDING)
-				.mediaKey("m/arch2").thumbnailKey("t/arch2").build());
+				.mediaKey("m/arch2-" + java.util.UUID.randomUUID()).thumbnailKey("t/arch2").build());
 		Map<String, Object> before = archive();
 		long queuedBefore = queued();
 
