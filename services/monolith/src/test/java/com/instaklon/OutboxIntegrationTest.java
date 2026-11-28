@@ -267,9 +267,9 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	@Test
 	void aReplayedUploadEventNeverReopensAPostThatWasAlreadyDecided() {
 		AuthResponse author = register("ob5_author");
-		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("r").status(PostStatus.REJECTED).mediaKey("m/r").build());
-		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("f").status(PostStatus.FLAGGED).mediaKey("m/f").build());
-		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("p").status(PostStatus.PUBLISHED).mediaKey("m/p").build());
+		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("r").status(PostStatus.REJECTED).mediaKey("m/r-" + java.util.UUID.randomUUID()).build());
+		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("f").status(PostStatus.FLAGGED).mediaKey("m/f-" + java.util.UUID.randomUUID()).build());
+		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("p").status(PostStatus.PUBLISHED).mediaKey("m/p-" + java.util.UUID.randomUUID()).build());
 		for (Post post : List.of(rejected, flagged, published)) {
 			outboxPublisher.publish(Topics.POST_UPLOADED, post.getId().toString(), new PostUploadedEvent(post.getId(), null, null, null, null, null, null));
 		}
@@ -355,10 +355,10 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	@Test
 	void theBackfillQueuesAnEventForEveryPostThatIsStillPendingAndNoOtherPost() throws IOException {
 		AuthResponse author = register("ob8_author");
-		Post pending = postRepository.save(Post.builder().userId(author.userId()).caption("stuck").status(PostStatus.PENDING).mediaKey("m/s").build());
-		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("fine").status(PostStatus.PUBLISHED).mediaKey("m/f").build());
-		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("no").status(PostStatus.REJECTED).mediaKey("m/n").build());
-		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("wait").status(PostStatus.FLAGGED).mediaKey("m/w").build());
+		Post pending = postRepository.save(Post.builder().userId(author.userId()).caption("stuck").status(PostStatus.PENDING).mediaKey("m/s-" + java.util.UUID.randomUUID()).build());
+		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("fine").status(PostStatus.PUBLISHED).mediaKey("m/f-" + java.util.UUID.randomUUID()).build());
+		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("no").status(PostStatus.REJECTED).mediaKey("m/n-" + java.util.UUID.randomUUID()).build());
+		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("wait").status(PostStatus.FLAGGED).mediaKey("m/w-" + java.util.UUID.randomUUID()).build());
 		long before = eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getEventKey().equals(pending.getId().toString())).count();
 
 		String sql = new String(new org.springframework.core.io.ClassPathResource("db/migration/V13__backfill_outbox_for_pending_posts.sql")

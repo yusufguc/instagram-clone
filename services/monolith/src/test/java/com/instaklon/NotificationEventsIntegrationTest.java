@@ -94,7 +94,7 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 
 	private Post publishedPost(AuthResponse author, String caption) {
 		return posts.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED)
-				.mediaKey("m/" + caption).thumbnailKey("t/" + caption).build());
+				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
 	@Test

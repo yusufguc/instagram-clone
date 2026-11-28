@@ -38,7 +38,7 @@ class ReviewQueueSeedMigrationTest extends IntegrationTestBase {
 
 	private Post post(AuthResponse author, PostStatus status, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(status)
-				.mediaKey("m/" + caption).thumbnailKey("t/" + caption).build());
+				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
 	@Test
@@ -65,7 +65,7 @@ class ReviewQueueSeedMigrationTest extends IntegrationTestBase {
 				(String) rows.stream().filter(row -> row.get("event_key").equals(flagged.getId().toString())).findFirst().orElseThrow()
 						.get("payload"), ReviewItemSeededEvent.class);
 		assertThat(event).isEqualTo(new ReviewItemSeededEvent(flagged.getId(), author.userId(), "seed_author",
-				"seed \"flagged\" ü\n2nd line", "m/seed \"flagged\" ü\n2nd line",
+				"seed \"flagged\" ü\n2nd line", flagged.getMediaKey(),
 				postRepository.findById(flagged.getId()).orElseThrow().getCreatedAt().toEpochMilli(), ModerationVerdict.FLAGGED));
 	}
 

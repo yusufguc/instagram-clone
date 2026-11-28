@@ -79,4 +79,6 @@ today's thumbnail; no CDN.
   images instead of failing.
 - Ownership lives in two databases until step 6: the monolith's `posts` and media-service's `media_objects`, compared
   row by row in step 2.
+  One photo belongs to one post, enforced in the monolith by a unique index on `posts.media_key` (V24);
+  `media_objects.post_id` is one value per key and relies on it.
 - The benchmark's upload scenario changes to two requests; "upload to published" is still measured from the first one.

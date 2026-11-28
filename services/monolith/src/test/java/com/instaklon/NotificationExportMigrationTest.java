@@ -48,7 +48,7 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 
 	private Long post(AuthResponse author, String caption) {
 		return posts.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED)
-				.mediaKey("m/" + caption).thumbnailKey("t/" + caption).build()).getId();
+				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build()).getId();
 	}
 
 	// The table has no entity any more (it is an archive, ADR-0013 step 4): rows are written with SQL, as old ones were.

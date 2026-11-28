@@ -49,7 +49,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	private Post post(AuthResponse author, PostStatus status, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(status)
-				.mediaKey("m/" + caption).thumbnailKey("t/" + caption).build());
+				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
 	private void decide(Long postId, ReviewDecision decision) throws Exception {

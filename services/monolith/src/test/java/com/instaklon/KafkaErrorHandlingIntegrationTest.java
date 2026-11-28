@@ -74,7 +74,7 @@ class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 			producer.send(bad).get();
 		}
 		Post pending = postRepository.save(Post.builder().userId(user.userId()).caption("dlt").status(PostStatus.PENDING)
-				.mediaKey("m/dlt").thumbnailKey("t/dlt").build());
+				.mediaKey("m/dlt-" + java.util.UUID.randomUUID()).thumbnailKey("t/dlt").build());
 		deliverVerdict(pending.getId(), ModerationVerdict.SAFE);
 
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
