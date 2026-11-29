@@ -66,6 +66,10 @@ server:
   # loopback, so everything is trusted there; in production list only the gateway's address.
   forward-headers-strategy: native
   tomcat:
+    threads:
+      # The database pool has 30 connections (INSTAKLON_DB_POOL_SIZE); more request threads than that only wait for a
+      # connection. Measured under stress: 64 instead of the default 200 lowered p95 (ADR-0015).
+      max: ${INSTAKLON_TOMCAT_THREADS_MAX:64}
     remoteip:
       internal-proxies: '${INSTAKLON_TRUSTED_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+}'
 
