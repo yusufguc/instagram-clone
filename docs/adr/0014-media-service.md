@@ -49,6 +49,8 @@ from media-service. 5. Two-step upload, gateway route, frontend. 6. The monolith
 media-service's cleanup starts deleting. Step 7 is the benchmark.
 
 ### Budget for v4
+_Superseded: the memory column and the JVM settings changed in [ADR-0015](0015-memory-budget-without-swap.md) after it turned out the old limits had swap on top._
+
 | Container | CPUs | Memory |
 |-----------|------|--------|
 | monolith | 2.0 | 768 MiB |
