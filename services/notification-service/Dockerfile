@@ -27,4 +27,4 @@ USER notification
 COPY --from=build /build/services/notification-service/target/instaklon-notification-service-*.jar app.jar
 
 EXPOSE 8084
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

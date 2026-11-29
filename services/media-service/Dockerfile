@@ -29,4 +29,4 @@ USER media
 COPY --from=build /build/services/media-service/target/instaklon-media-service-*.jar app.jar
 
 EXPOSE 8085 9085
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]
