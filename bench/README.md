@@ -17,14 +17,15 @@ is only comparable across versions if everything else is the same, so the harnes
 The application under test gets **4 CPUs and 2 GiB in total**. In v0 that was one container; from v1 the same total is
 split across the application's services (the split is in the table). Infrastructure limits stay identical in every
 version. `summary.md` reports the sum over the application's containers (`instaklon-app`, `instaklon-moderation-service`,
-`instaklon-api-gateway`, `instaklon-notification-service`), so every version compares with v0's one.
+`instaklon-api-gateway`, `instaklon-notification-service`, `instaklon-media-service`), so every version compares with v0's one.
 
 | container | CPUs | memory | note |
 |---|---:|---:|---|
-| app (monolith) | 2.25 (v2: 2.75, v1: 3, v0: 4) | 896 MiB (v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | JVM heap = 75% of the limit (`-XX:MaxRAMPercentage=75`) |
-| moderation-service (from v1) | 0.5 (v1: 1) | 512 MiB | same JVM setting |
-| api-gateway (from v2) | 0.75 | 384 MiB | same JVM setting |
-| notification-service (from v3) | 0.5 | 256 MiB | same JVM setting; the four application containers add up to exactly 4 CPUs / 2 GiB (2.25 + 0.75 + 0.5 + 0.5, 896 + 384 + 512 + 256 MiB), as in v0 to v2 |
+| app (monolith) | 2 (v3: 2.25, v2: 2.75, v1: 3, v0: 4) | 632 MiB (v3: 896 MiB, v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | heap `-Xmx240m`, `MALLOC_ARENA_MAX=2`, Tomcat at most 64 threads (v3 and before: heap = 75% of the limit) |
+| moderation-service (from v1) | 0.25 (v3 and v2: 0.5, v1: 1) | 400 MiB (v3 and before: 512 MiB) | heap `-Xmx112m`, `MALLOC_ARENA_MAX=2` |
+| api-gateway (from v2) | 0.75 | 368 MiB (v3 and v2: 384 MiB) | heap `-Xmx144m`, `MALLOC_ARENA_MAX=2` |
+| notification-service (from v3) | 0.5 | 376 MiB (v3: 256 MiB) | heap `-Xmx128m`, `MALLOC_ARENA_MAX=2` |
+| media-service (from v4) | 0.5 | 272 MiB | heap `-Xmx128m`, `MALLOC_ARENA_MAX=2`; the five application containers add up to exactly 4 CPUs / 2 GiB (2 + 0.75 + 0.25 + 0.5 + 0.5, 632 + 368 + 400 + 376 + 272 MiB), as in v0 to v3 |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
@@ -48,6 +49,13 @@ numbers stay comparable ([ADR-0008](../docs/adr/0008-distributed-tracing.md)). `
 samples every request (1.0), starts Jaeger and writes to a folder with the suffix `-traced`, only to report what tracing
 costs. Never compare a `-traced` folder with the untraced ones as a version's result.
 
+## Swap
+
+In v0 to v3 swap was on: the overlay set no `memswap_limit`, and Docker then gives a container as much swap as its memory
+limit, so "896 MiB" really meant 896 MiB of RAM plus 896 MiB of swap. From v4 on swap is off: every container has
+`memswap_limit` equal to `mem_limit`. The memory numbers of v3 and earlier therefore cannot be compared directly with
+v4's. The reasoning and the measurements are in [ADR-0015](../docs/adr/0015-memory-budget-without-swap.md).
+
 ## How moderation-service is run (v1)
 
 `run.sh` builds and starts it next to the monolith, with its own state:
@@ -55,9 +63,9 @@ costs. Never compare a `-traced` folder with the untraced ones as a version's re
 * database `moderation_bench` on the same Postgres, dropped and recreated before every run (the dev database
   `moderation` is never touched); the monolith keeps `instaklon_bench`;
 * the bench bucket `instaklon-bench` with its read-only Garage key (it may download photos, not write them);
-* Kafka: before every run `run.sh` deletes the 14 topics of the application (the seven in `Topics.java` and their `.DLT`; one
-  list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`
-  and `notification-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
+* Kafka: before every run `run.sh` deletes the 16 topics of the application (the eight in `Topics.java` and their `.DLT`; one
+  list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`,
+  `notification-service` and `media-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
   `review-item-seeded` were missing, see the v3 report). The
   services declare the topics again when they start, and both groups start from `earliest` on an empty log, so a
   message left over from the previous run cannot reach this one (v0 relied on committed offsets only, which did not
@@ -73,6 +81,15 @@ Same pattern as moderation-service: database `notification_bench` (dropped and r
 `notification` is never touched), `NOTIFICATION_DB_NAME` in the overlay, consumer group `notification-service` reset with the
 Kafka topics, Prometheus job `notification-service` on its management port :8094 (not routed, no token), API on :8084 behind the
 gateway's `/api/notifications/**` route. All four application containers are restarted before every run.
+
+## How media-service is run (v4)
+
+Same pattern as the other services: database `media_bench` (dropped and recreated before every run; the dev database `media`
+is never touched), `MEDIA_DB_NAME` and `INSTAKLON_MEDIA_BUCKET=instaklon-bench` in the overlay, consumer group `media-service`
+reset with the Kafka topics (including `media-imports`), the bench bucket readable by its own Garage key (`run.sh` grants it),
+Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Until
+steps 3 to 5 of ADR-0014 nothing calls it: it only records photo ownership from Kafka. All five application containers are
+restarted before every run.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
@@ -104,7 +121,7 @@ Needs Docker, `k6` and `python3`. The script builds the application images from 
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
 All traffic (k6) goes through the api-gateway on :8080; the monolith listens on :8082 (actuator on :8083) and
-moderation-service on :8081 (actuator on :8091), notification-service on :8084 (actuator on :8094). It refuses to run when something else listens on one of these ports (for example a dev
+moderation-service on :8081 (actuator on :8091), notification-service on :8084 (actuator on :8094), media-service on :8085 (gRPC :9085, actuator :8095). It refuses to run when something else listens on one of these ports (for example a dev
 service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
 
@@ -122,5 +139,5 @@ With the stack up (during a run, or after `--keep`): Grafana http://localhost:30
 
 ## Never against the dev database
 
-The bench uses its own databases `instaklon_bench`, `moderation_bench` and `notification_bench` (dropped and recreated before each run),
+The bench uses its own databases `instaklon_bench`, `moderation_bench`, `notification_bench` and `media_bench` (dropped and recreated before each run),
 Redis database 1 and the bucket `instaklon-bench`; `run.sh` only ever drops or flushes those. Do not point `BASE_URL` at anything else.

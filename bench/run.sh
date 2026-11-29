@@ -38,6 +38,7 @@ BENCH_REDIS_DB=1
 BENCH_BUCKET="instaklon-bench"
 MOD_BENCH_DB="moderation_bench"
 NOTIF_BENCH_DB="notification_bench"
+MEDIA_BENCH_DB="media_bench"
 # The app's local dev Garage key, read from .env.example so the value lives in one place; the bench bucket is
 # granted to it.
 KEY_ID="$(sed -n 's/^INSTAKLON_MEDIA_ACCESS_KEY=//p' .env.example)"
@@ -80,9 +81,9 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
 fi
 
 # The harness owns the application containers; stop leftovers first so they are not mistaken for something else on their ports.
-APP_SERVICES=(api-gateway app moderation-service notification-service)
+APP_SERVICES=(api-gateway app moderation-service notification-service media-service)
 "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null 2>&1 || true
-for port in 8080 8081 8082 8083 8084 8090 8091 8094; do
+for port in 8080 8081 8082 8083 8084 8090 8091 8094 8095 8085 9085; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Something else is listening on :$port (a dev service started with mvnw?). Stop it first." >&2
     exit 1
@@ -141,6 +142,14 @@ fi
 # Granting again is harmless, so it is not guarded. The moderation-service key stays read-only.
 "${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$KEY_ID" >/dev/null
 "${DC[@]}" exec -T garage /garage bucket deny --write --owner "$BENCH_BUCKET" --key "$RO_KEY_ID" >/dev/null
+# media-service's own read-only key (ADR-0014; it is imported by scripts/setup-garage.sh, here only when missing).
+MEDIA_KEY_ID="$(sed -n 's/^MEDIA_SERVICE_MEDIA_ACCESS_KEY=//p' .env.example)"
+MEDIA_SECRET_KEY="$(sed -n 's/^MEDIA_SERVICE_MEDIA_SECRET_KEY=//p' .env.example)"
+[[ -n "$MEDIA_KEY_ID" && -n "$MEDIA_SECRET_KEY" ]] || { echo "media-service key not found in .env.example" >&2; exit 1; }
+if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$MEDIA_KEY_ID"; then
+  "${DC[@]}" exec -T garage /garage key import "$MEDIA_KEY_ID" "$MEDIA_SECRET_KEY" -n media-service --yes
+fi
+"${DC[@]}" exec -T garage /garage bucket allow --read "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
 "${DC[@]}" exec -T garage /garage bucket allow --read "$BENCH_BUCKET" --key "$RO_KEY_ID" >/dev/null
 
 # --- meta.json ---------------------------------------------------------------------------------------------------
@@ -191,11 +200,11 @@ KAFKA_BIN="/opt/kafka/bin"
 # review-item-seeded were in neither). The names are those of libs/events Topics.java; every topic the services declare
 # has a .DLT sibling in the list too, whether or not a service creates it (deleting a missing topic is harmless).
 # The groups are the ones the services use: instaklon-moderation is the monolith's default group (post-moderated,
-# post-reviewed), moderation-service and notification-service name theirs.
-BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports)
+# post-reviewed), moderation-service, notification-service and media-service name theirs.
+BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports)
 KAFKA_TOPICS=("${BASE_TOPICS[@]}")
-for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 14 in all
-KAFKA_GROUPS=(instaklon-moderation moderation-service notification-service)
+for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 16 in all
+KAFKA_GROUPS=(instaklon-moderation moderation-service notification-service media-service)
 # Kafka keeps them across runs, so a message a service had not read when the previous run ended (or a group's old
 # offset) would otherwise leak into the next run: the moderation-service would score photos of a database that no longer
 # exists. Deleting both makes every run start from an empty log; the services declare the topics again when they start.
@@ -226,7 +235,8 @@ reset_state() {
   "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 \
     -c "DROP DATABASE IF EXISTS ${BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${BENCH_DB}" \
     -c "DROP DATABASE IF EXISTS ${MOD_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MOD_BENCH_DB}" \
-    -c "DROP DATABASE IF EXISTS ${NOTIF_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${NOTIF_BENCH_DB}" >/dev/null
+    -c "DROP DATABASE IF EXISTS ${NOTIF_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${NOTIF_BENCH_DB}" \
+    -c "DROP DATABASE IF EXISTS ${MEDIA_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MEDIA_BENCH_DB}" >/dev/null
   "${DC[@]}" exec -T redis redis-cli -n "$BENCH_REDIS_DB" FLUSHDB >/dev/null
   reset_kafka
 }
@@ -246,10 +256,11 @@ wait_ready() {
 }
 
 start_app() {
-  "${DC[@]}" up -d --no-deps app moderation-service notification-service api-gateway >/dev/null
+  "${DC[@]}" up -d --no-deps app moderation-service notification-service media-service api-gateway >/dev/null
   wait_ready app 8083
   wait_ready moderation-service 8091
   wait_ready notification-service 8094
+  wait_ready media-service 8095
   wait_ready api-gateway 8090
 }
 
