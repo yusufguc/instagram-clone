@@ -4,21 +4,27 @@
 #
 # What it fixes (see bench/README.md for why):
 #   * a resource budget that stays identical across versions: the application under test gets 4 CPUs and 2 GiB IN
-#     TOTAL, divided among its services (v3: monolith 2.25 CPUs / 896 MiB + api-gateway 0.75 / 384 MiB +
-#     moderation-service 0.5 / 512 MiB + notification-service 0.5 / 256 MiB; v2: monolith 2.75 / 1152 MiB + the same
-#     gateway and moderation-service; v1: monolith 3 / 1536 MiB + moderation-service 1 / 512 MiB; v0: monolith 4 /
-#     2048 MiB), and the infrastructure gets fixed limits of its own;
-#   * separate databases (instaklon_bench, moderation_bench, notification_bench), Redis database 1 and bucket, so the
-#     developer's data is never touched.
+#     TOTAL, divided among its services (v4, ADR-0015: monolith 2 CPUs / 632 MiB + api-gateway 0.75 / 368 MiB +
+#     moderation-service 0.25 / 400 MiB + notification-service 0.5 / 376 MiB + media-service 0.5 / 272 MiB; v3: monolith
+#     2.25 / 896 MiB + gateway 0.75 / 384 MiB + moderation-service 0.5 / 512 MiB + notification-service 0.5 / 256 MiB;
+#     v2: monolith 2.75 / 1152 MiB + the same gateway and moderation-service; v1: monolith 3 / 1536 MiB +
+#     moderation-service 1 / 512 MiB; v0: monolith 4 / 2048 MiB), and the infrastructure gets fixed limits of its own;
+#   * no swap: every container has memswap_limit = mem_limit. Without memswap_limit Docker gives a container as much swap
+#     as its memory limit, so the limits of v0 to v3 were really "X RAM + X swap" (ADR-0015). From v4 on swap is off, and
+#     memory numbers of v3 and earlier cannot be compared with v4's directly;
+#   * separate databases (instaklon_bench, moderation_bench, notification_bench, media_bench), Redis database 1 and
+#     bucket, so the developer's data is never touched.
 # Limits are ceilings, not reservations, so the sum of the CPU limits may exceed the Docker VM's CPU count.
 services:
   postgres:
     cpus: 2
     mem_limit: 768m
+    memswap_limit: 768m
 
   kafka:
     cpus: 1
     mem_limit: 1g
+    memswap_limit: 1g
     environment:
       # The broker's JVM would otherwise size its heap from the host/VM, not from the container limit.
       KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m"
@@ -26,14 +32,17 @@ services:
   redis:
     cpus: 0.5
     mem_limit: 128m
+    memswap_limit: 128m
 
   garage:
     cpus: 1
     mem_limit: 256m
+    memswap_limit: 256m
 
   nsfw-model:
     cpus: 2
     mem_limit: 1g
+    memswap_limit: 1g
 
   # The benchmark runs without tracing, like the versions before it existed, so the numbers stay comparable
   # (ADR-0008): no collector here, and the services sample nothing. `run.sh --traced` sets BENCH_TRACING_SAMPLING=1.0
@@ -42,16 +51,21 @@ services:
     profiles: ["tracing"]
     cpus: 1
     mem_limit: 512m
+    memswap_limit: 512m
 
+  # The five application containers share the budget of 4 CPUs / 2048 MiB (ADR-0014 "A" split, ADR-0015 for the memory):
+  # 632 + 368 + 400 + 376 + 272 = 2048 MiB. Each limit is the measured peak of the service plus a margin of 3 to 5%, and
+  # the heap is fixed with -Xmx instead of a percentage of the limit. MALLOC_ARENA_MAX=2 stops glibc from keeping a
+  # malloc arena per thread (about 110 to 175 MiB per service when unset); no latency cost was seen.
   app:
-    # The budget of the application under test is 4 CPUs / 2 GiB in every version; with the gateway, moderation-service
-    # and notification-service this container gets 2.25 CPUs / 896 MiB (v3 split; v2 was 2.75 / 1152 MiB, v1 3 / 1536 MiB,
-    # v0 4 / 2048 MiB).
-    cpus: 2.25
-    mem_limit: 896m
+    # v4: 2 CPUs / 632 MiB (v3: 2.25 / 896 MiB, v2: 2.75 / 1152 MiB, v1: 3 / 1536 MiB, v0: 4 / 2048 MiB).
+    # Tomcat's thread maximum is the application's own default (64, INSTAKLON_TOMCAT_THREADS_MAX), so nothing is set here.
+    cpus: 2.0
+    mem_limit: 632m
+    memswap_limit: 632m
     environment:
-      # Heap = 75% of the container limit; without this the JVM would size itself from the whole VM.
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      MALLOC_ARENA_MAX: "2"
+      JAVA_TOOL_OPTIONS: "-Xmx240m"
       INSTAKLON_DB_NAME: instaklon_bench
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
       # Not an INSTAKLON_* variable: application.yml has no such setting, Spring Boot's own relaxed binding reads it.
@@ -61,22 +75,27 @@ services:
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
 
   api-gateway:
-    # Part of the application budget (see app above): 0.75 CPUs / 384 MiB.
+    # v4: 0.75 CPUs / 368 MiB (v3 and v2: 0.75 / 384 MiB). Heap 144 MiB is tight: under stress it spends a few seconds in
+    # full GCs (ADR-0015).
     cpus: 0.75
-    mem_limit: 384m
+    mem_limit: 368m
+    memswap_limit: 368m
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      MALLOC_ARENA_MAX: "2"
+      JAVA_TOOL_OPTIONS: "-Xmx144m"
       # The limiter's buckets live in the bench Redis database, which run.sh flushes before every run, like the monolith's.
       SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   moderation-service:
-    # The other part of the application budget (see app above). It only consumes and produces Kafka messages and, in
-    # v2, serves the admin review queue, so it needs less CPU than in v1 (1 CPU).
-    cpus: 0.5
-    mem_limit: 512m
+    # v4: 0.25 CPUs / 400 MiB (v3 and v2: 0.5 / 512 MiB, v1: 1 / 512 MiB). It only consumes and produces Kafka messages and
+    # serves the admin review queue.
+    cpus: 0.25
+    mem_limit: 400m
+    memswap_limit: 400m
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      MALLOC_ARENA_MAX: "2"
+      JAVA_TOOL_OPTIONS: "-Xmx112m"
       # Its own database, dropped and recreated every run like instaklon_bench; never the dev `moderation` database.
       MODERATION_DB_NAME: moderation_bench
       # The photos the monolith uploads during the benchmark live in the bench bucket (read-only key, see run.sh).
@@ -84,14 +103,30 @@ services:
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   notification-service:
-    # The last part of the application budget (see app above), ADR-0013: 0.5 CPUs / 256 MiB. It stores notifications and
-    # serves /api/notifications/**; whether 256 MiB is enough for a Spring Boot JVM is what the v3 measurement checks.
+    # v4: 0.5 CPUs / 376 MiB (v3: 0.5 / 256 MiB, ADR-0013). It stores notifications and serves /api/notifications/**.
     cpus: 0.5
-    mem_limit: 256m
+    mem_limit: 376m
+    memswap_limit: 376m
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      MALLOC_ARENA_MAX: "2"
+      JAVA_TOOL_OPTIONS: "-Xmx128m"
       # Its own database, dropped and recreated every run like instaklon_bench; never the dev `notification` database.
       NOTIFICATION_DB_NAME: notification_bench
+      INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
+
+  media-service:
+    # New in v4 (ADR-0014): 0.5 CPUs / 272 MiB. It takes no traffic until steps 3 to 5; it only records photo ownership
+    # from Kafka for now, so its numbers must be looked at again in the v4 measurement (ADR-0015).
+    cpus: 0.5
+    mem_limit: 272m
+    memswap_limit: 272m
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      JAVA_TOOL_OPTIONS: "-Xmx128m"
+      # Its own database, dropped and recreated every run like instaklon_bench; never the dev `media` database.
+      MEDIA_DB_NAME: media_bench
+      # The photos the monolith uploads during the benchmark live in the bench bucket (read-only key, see run.sh).
+      INSTAKLON_MEDIA_BUCKET: instaklon-bench
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   prometheus:
@@ -100,6 +135,7 @@ services:
     container_name: instaklon-prometheus
     cpus: 0.5
     mem_limit: 256m
+    memswap_limit: 256m
     ports:
       - "9090:9090"
     volumes:
@@ -109,6 +145,7 @@ services:
       - api-gateway
       - moderation-service
       - notification-service
+      - media-service
 
   grafana:
     profiles: ["bench"]
@@ -116,6 +153,7 @@ services:
     container_name: instaklon-grafana
     cpus: 0.5
     mem_limit: 256m
+    memswap_limit: 256m
     ports:
       - "3000:3000"
     environment:
