@@ -24,3 +24,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0012](0012-admin-review-in-moderation-service.md) | The admin review queue moves to moderation-service |
 | [0013](0013-notification-service.md) | Notifications move into notification-service |
 | [0014](0014-media-service.md) | Media moves into media-service, behind the first synchronous service call |
+| [0015](0015-memory-budget-without-swap.md) | Memory budget without swap |
