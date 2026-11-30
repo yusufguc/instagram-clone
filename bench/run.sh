@@ -44,10 +44,6 @@ MEDIA_BENCH_DB="media_bench"
 KEY_ID="$(sed -n 's/^INSTAKLON_MEDIA_ACCESS_KEY=//p' .env.example)"
 SECRET_KEY="$(sed -n 's/^INSTAKLON_MEDIA_SECRET_KEY=//p' .env.example)"
 [[ -n "$KEY_ID" && -n "$SECRET_KEY" ]] || { echo "Garage dev key not found in .env.example" >&2; exit 1; }
-# moderation-service's read-only key (it may only download the photos; same values as scripts/setup-garage.sh).
-RO_KEY_ID="$(sed -n 's/^MODERATION_MEDIA_ACCESS_KEY=//p' .env.example)"
-RO_SECRET_KEY="$(sed -n 's/^MODERATION_MEDIA_SECRET_KEY=//p' .env.example)"
-[[ -n "$RO_KEY_ID" && -n "$RO_SECRET_KEY" ]] || { echo "moderation-service key not found in .env.example" >&2; exit 1; }
 
 # Measured runs are untraced (sampling 0, no Jaeger) so they stay comparable with versions before tracing existed.
 # --traced samples everything and starts Jaeger, to report what tracing costs; the compose overlay reads the variable.
@@ -136,12 +132,9 @@ fi
 if ! "${DC[@]}" exec -T garage /garage bucket list 2>/dev/null | grep -q "$BENCH_BUCKET"; then
   "${DC[@]}" exec -T garage /garage bucket create "$BENCH_BUCKET"
 fi
-if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$RO_KEY_ID"; then
-  "${DC[@]}" exec -T garage /garage key import "$RO_KEY_ID" "$RO_SECRET_KEY" -n moderation-service --yes
-fi
-# Granting again is harmless, so it is not guarded. The moderation-service key stays read-only.
+# Granting again is harmless, so it is not guarded. moderation-service has no Garage key any more (ADR-0014): it reads
+# the photos from media-service, which holds the read-only key below.
 "${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$KEY_ID" >/dev/null
-"${DC[@]}" exec -T garage /garage bucket deny --write --owner "$BENCH_BUCKET" --key "$RO_KEY_ID" >/dev/null
 # media-service's own read-only key (ADR-0014; it is imported by scripts/setup-garage.sh, here only when missing).
 MEDIA_KEY_ID="$(sed -n 's/^MEDIA_SERVICE_MEDIA_ACCESS_KEY=//p' .env.example)"
 MEDIA_SECRET_KEY="$(sed -n 's/^MEDIA_SERVICE_MEDIA_SECRET_KEY=//p' .env.example)"
@@ -150,7 +143,6 @@ if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$MEDIA_KE
   "${DC[@]}" exec -T garage /garage key import "$MEDIA_KEY_ID" "$MEDIA_SECRET_KEY" -n media-service --yes
 fi
 "${DC[@]}" exec -T garage /garage bucket allow --read "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
-"${DC[@]}" exec -T garage /garage bucket allow --read "$BENCH_BUCKET" --key "$RO_KEY_ID" >/dev/null
 
 # --- meta.json ---------------------------------------------------------------------------------------------------
 

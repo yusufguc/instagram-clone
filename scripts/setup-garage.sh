@@ -9,11 +9,11 @@ BUCKET="instaklon-media"
 KEY_ID="GKe81be038c656c93a3a01f83e"
 SECRET_KEY="c3e8ccd20011251f5a73dcbe838af65043dd2c3c2497817c25859ba0aaa0e4fe"
 
-# moderation-service downloads the photos it scores with a key of its own that can only READ the bucket (ADR-0007;
-# temporary, until media-service owns the photos). The same values are the defaults in
-# services/moderation-service/src/main/resources/application.yml.
-RO_KEY_ID="GK2f1b0a7c9d3e5a6b8c4d7e1f"
-RO_SECRET_KEY="5d7a2c91e4b83f60a1c9d2e7b4f8036a5c1e9d7b3a2f4c6e8d0b1a3c5e7f9d2b"
+# moderation-service used to download the photos with a read-only key of its own (ADR-0007). Since ADR-0014 step 3 it gets
+# them from media-service over gRPC and has no Garage key: this script no longer creates one. A key that an earlier run
+# created (named moderation-service, GK2f1b0a7c9d3e5a6b8c4d7e1f) is deliberately NOT deleted, so going back to the
+# previous version of the service still works; remove it by hand when that is no longer wanted:
+#   docker compose exec garage /garage key delete --yes GK2f1b0a7c9d3e5a6b8c4d7e1f
 
 # media-service reads the photos with a key of its own that can only READ the bucket (ADR-0014). Write permission is
 # added when the upload moves into it (step 5), not before. The same values are the defaults in
@@ -44,14 +44,6 @@ if ! docker compose exec -T garage /garage key list 2>/dev/null | grep -q "$KEY_
   docker compose exec -T garage /garage bucket allow --read --write "$BUCKET" --key "$KEY_ID"
 fi
 
-if ! docker compose exec -T garage /garage key list 2>/dev/null | grep -q "$RO_KEY_ID"; then
-  echo "Importing read-only access key for moderation-service..."
-  docker compose exec -T garage /garage key import "$RO_KEY_ID" "$RO_SECRET_KEY" -n moderation-service --yes
-fi
-# Idempotent, and also repairs a key that was ever given more than read access.
-docker compose exec -T garage /garage bucket deny --write --owner "$BUCKET" --key "$RO_KEY_ID" >/dev/null
-docker compose exec -T garage /garage bucket allow --read "$BUCKET" --key "$RO_KEY_ID" >/dev/null
-
 if ! docker compose exec -T garage /garage key list 2>/dev/null | grep -q "$MEDIA_KEY_ID"; then
   echo "Importing read-only access key for media-service..."
   docker compose exec -T garage /garage key import "$MEDIA_KEY_ID" "$MEDIA_SECRET_KEY" -n media-service --yes
@@ -60,4 +52,4 @@ fi
 docker compose exec -T garage /garage bucket deny --write --owner "$BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
 docker compose exec -T garage /garage bucket allow --read "$BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
 
-echo "Garage ready: bucket=$BUCKET key=$KEY_ID (read/write), read-only keys: moderation-service=$RO_KEY_ID, media-service=$MEDIA_KEY_ID"
+echo "Garage ready: bucket=$BUCKET key=$KEY_ID (read/write), read-only key: media-service=$MEDIA_KEY_ID"
