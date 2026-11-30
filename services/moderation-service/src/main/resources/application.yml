@@ -81,16 +81,14 @@ management:
     tags:
       application: moderation-service
 
-# The photo is downloaded from the monolith's bucket with a READ-ONLY key (accepted debt until media-service, ADR-0007).
-media:
-  endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}
-  # The address the browser loads the admin queue's images from (links are signed for it), as in the monolith.
-  public-endpoint: ${INSTAKLON_MEDIA_PUBLIC_ENDPOINT:${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}}
-  bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
-  access-key: ${MODERATION_MEDIA_ACCESS_KEY:GK2f1b0a7c9d3e5a6b8c4d7e1f}
-  secret-key: ${MODERATION_MEDIA_SECRET_KEY:5d7a2c91e4b83f60a1c9d2e7b4f8036a5c1e9d7b3a2f4c6e8d0b1a3c5e7f9d2b}
-
 moderation:
+  media:
+    # media-service's gRPC address (ADR-0014): internal network, plain text, never routed. The photo to score comes from
+    # here, and so do the addresses the review queue's images are loaded from. Deadlines: download 2 s (one retry), signed
+    # addresses 300 ms (none); the circuit breakers are in GrpcMediaStorage.
+    grpc-target: ${MODERATION_MEDIA_GRPC_TARGET:localhost:9085}
+    download-timeout: PT2S
+    signed-urls-timeout: PT0.3S
   auth:
     # Where the monolith publishes its public keys (ADR-0010); the admin API accepts the access tokens it signed (ADR-0012).
     jwks-uri: ${MODERATION_JWKS_URI:http://localhost:8082/.well-known/jwks.json}

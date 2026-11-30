@@ -4,59 +4,27 @@ import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.moderationservice.nsfw.NsfwAssessment;
 import com.instaklon.moderationservice.nsfw.NsfwChecker;
 import com.instaklon.moderationservice.nsfw.RealNsfwChecker;
-import com.instaklon.moderationservice.storage.MediaStorage;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Stand-ins for the two outside systems, so the tests need neither Garage nor the model. An "image" here is a byte
- * array whose first byte is the score in percent; the verdict comes from the same threshold mapping as production.
+ * Stand-ins for the two outside systems, so the tests need neither media-service nor the model. The model is replaced
+ * in the code; media-service is a real gRPC server ({@link FakeMediaServer}) that the real client talks to. An "image"
+ * here is a byte array whose first byte is the score in percent; the verdict comes from the same threshold mapping as production.
  */
 @TestConfiguration(proxyBeanMethods = false)
 class TestBeans {
 
-	static final FakeStorage STORAGE = new FakeStorage();
+	static final FakeMediaServer STORAGE = new FakeMediaServer();
 	static final ScriptedChecker CHECKER = new ScriptedChecker();
-
-	@Bean
-	@Primary
-	MediaStorage fakeStorage() {
-		return STORAGE;
-	}
 
 	@Bean
 	@Primary
 	NsfwChecker scriptedChecker() {
 		return CHECKER;
-	}
-
-	static class FakeStorage implements MediaStorage {
-
-		private final Map<String, byte[]> objects = new ConcurrentHashMap<>();
-
-		void put(String key, int scorePercent) {
-			objects.put(key, new byte[] { (byte) scorePercent });
-		}
-
-		@Override
-		public String presignedUrl(String key) {
-			return "http://garage.test/instaklon-media/" + key + "?signature=fake";
-		}
-
-		@Override
-		public byte[] download(String key) {
-			byte[] bytes = objects.get(key);
-			if (bytes == null) {
-				throw new IllegalStateException("no such object: " + key);
-			}
-			return bytes;
-		}
-
 	}
 
 	static class ScriptedChecker implements NsfwChecker {

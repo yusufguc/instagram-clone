@@ -35,6 +35,8 @@
 		<grpc-java.version>1.80.0</grpc-java.version>
 		<protobuf-java.version>4.34.2</protobuf-java.version>
 		<protobuf-maven-plugin.version>5.1.4</protobuf-maven-plugin.version>
+		<!-- Circuit breaker and retry for moderation-service's calls to media-service (ADR-0014). Not managed by Spring Boot's BOM. -->
+		<resilience4j.version>2.4.0</resilience4j.version>
 	</properties>
 
 	<dependencyManagement>

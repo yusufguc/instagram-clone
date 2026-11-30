@@ -69,7 +69,7 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-opentelemetry</artifactId>
 			<exclusions>
-				<!-- okhttp 5 and minio's okhttp 4 contain the same packages and clash on okio; the JDK sender below has no such dependency. -->
+				<!-- okhttp 5 clashed with the okhttp 4 of the MinIO client this service used to have; the JDK sender below has no such dependency and stays. -->
 				<exclusion>
 					<groupId>io.opentelemetry</groupId>
 					<artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
@@ -80,10 +80,26 @@
 			<groupId>io.opentelemetry</groupId>
 			<artifactId>opentelemetry-exporter-sender-jdk</artifactId>
 		</dependency>
+		<!-- The calls to media-service (ADR-0014): the generated stubs, the Netty transport for the channel, and the core
+		     Resilience4j libraries, wired by hand (see GrpcMediaStorage). -->
 		<dependency>
-			<groupId>io.minio</groupId>
-			<artifactId>minio</artifactId>
-			<version>8.5.17</version>
+			<groupId>com.instaklon</groupId>
+			<artifactId>instaklon-contracts</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-netty</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-circuitbreaker</artifactId>
+			<version>${resilience4j.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-retry</artifactId>
+			<version>${resilience4j.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
