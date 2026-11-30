@@ -48,6 +48,27 @@ pattern). 3. moderation-service reads from media-service; its Garage key is remo
 from media-service. 5. Two-step upload, gateway route, frontend. 6. The monolith's media code is deleted and
 media-service's cleanup starts deleting. Step 7 is the benchmark.
 
+#### Step 3 as built: an outage is skipped, not dead-lettered
+The sentence under "Failure handling" that says moderation-service treats an unreachable media-service "like an
+unreachable model" is about the skip only: a model error is not skipped, it is retried and then dead-lettered, and that
+did not change. For media-service the rule is:
+- `UNAVAILABLE`, `DEADLINE_EXCEEDED` or an open circuit: the `post-uploaded` message is acknowledged, not retried and not
+  dead-lettered. The service logs a warning and counts `instaklon.moderation.skipped{reason=media_unavailable}`. The post
+  stays PENDING and the monolith's sweeper asks again after five minutes.
+- `NOT_FOUND` and every other status: the message goes to the error handler like any failure (4 attempts, then
+  `post-uploaded.DLT`). A missing photo says something about the message, an outage does not.
+- The admin queue is not a message: when `GetSignedUrls` fails or its circuit is open it answers 200 without `imageUrl`.
+
+Resilience4j's core libraries (circuit breaker, retry 2.4.0) are wired by hand in `GrpcMediaStorage`, one breaker per call
+(window of the last 20 calls, 50% failure threshold judged once 10 calls were seen, 10 s open, 3 probe calls half-open); the
+Download retry sits inside its breaker, so an open circuit is never retried and a retried message is one call for the breaker.
+On Download only `UNAVAILABLE` and `DEADLINE_EXCEEDED` count as failures (`NOT_FOUND` is an answer). On GetSignedUrls
+every status is turned into "unavailable" and counts, so any failure makes the queue answer without images; media-service
+only answers `UNAVAILABLE` on GetSignedUrls today.
+
+Trace context travels on the gRPC call: the channel has Micrometer's client interceptor, which sends `traceparent`, so a
+trace continues from moderation-service into media-service instead of starting again there.
+
 ### Budget for v4
 _Superseded: the memory column and the JVM settings changed in [ADR-0015](0015-memory-budget-without-swap.md) after it turned out the old limits had swap on top._
 _Superseded again: from v4 the application has 3 GiB, and the memory limits are those of [ADR-0016](0016-memory-budget-3-gib.md)._
