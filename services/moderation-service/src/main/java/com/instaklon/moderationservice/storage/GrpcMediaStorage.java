@@ -21,7 +21,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.concurrent.TimeUnit;
 
@@ -86,8 +88,12 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 	}
 
 	@Override
-	public String presignedUrl(String key) {
-		Supplier<String> call = () -> callSignedUrls(key);
+	public Map<String, String> presignedUrls(Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Map.of();
+		}
+		List<String> distinct = keys.stream().distinct().toList();
+		Supplier<Map<String, String>> call = () -> callSignedUrls(distinct);
 		return guarded(signedUrlsBreaker, call);
 	}
 
@@ -116,10 +122,10 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 		}
 	}
 
-	private String callSignedUrls(String key) {
+	private Map<String, String> callSignedUrls(List<String> keys) {
 		try {
 			return stub.withDeadlineAfter(signedUrlsTimeout.toMillis(), TimeUnit.MILLISECONDS)
-					.getSignedUrls(SignedUrlsRequest.newBuilder().addAllKeys(List.of(key)).build()).getUrlsMap().get(key);
+					.getSignedUrls(SignedUrlsRequest.newBuilder().addAllKeys(keys).build()).getUrlsMap();
 		}
 		catch (StatusRuntimeException e) {
 			// Whatever went wrong, the queue is better served without images than not at all.
