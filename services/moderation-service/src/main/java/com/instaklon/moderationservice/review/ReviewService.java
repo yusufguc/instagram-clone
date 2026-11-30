@@ -4,13 +4,18 @@ import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.PostReviewedEvent;
 import com.instaklon.events.moderation.ReviewDecision;
 import com.instaklon.moderationservice.storage.MediaStorage;
+import com.instaklon.moderationservice.storage.MediaUnavailableException;
 import com.instaklon.outbox.OutboxPublisher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * The admin review queue. This service decides whether a decision is allowed, against its own state, and records it with
@@ -19,6 +24,8 @@ import java.util.List;
  */
 @Service
 public class ReviewService {
+
+	private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
 
 	// Same bounds as the monolith's list endpoints had.
 	static final int MAX_LIMIT = 100;
@@ -83,10 +90,23 @@ public class ReviewService {
 		return PageRequest.of(0, Math.max(1, Math.min(limit, MAX_LIMIT)));
 	}
 
+	/** One call to media-service for the whole page. Without its answer the page is still returned, just without images. */
 	private List<ReviewItemResponse> respond(List<ReviewItem> found) {
+		Map<String, String> urls = signedUrls(found);
 		return found.stream()
-				.map(item -> ReviewItemResponse.of(item, item.getMediaKey() == null ? null : storage.presignedUrl(item.getMediaKey())))
+				.map(item -> ReviewItemResponse.of(item, item.getMediaKey() == null ? null : urls.get(item.getMediaKey())))
 				.toList();
+	}
+
+	private Map<String, String> signedUrls(List<ReviewItem> found) {
+		List<String> keys = found.stream().map(ReviewItem::getMediaKey).filter(Objects::nonNull).toList();
+		try {
+			return storage.presignedUrls(keys);
+		}
+		catch (MediaUnavailableException e) {
+			log.warn("media unavailable, the review queue goes without images: {}", e.getMessage());
+			return Map.of();
+		}
 	}
 
 }
