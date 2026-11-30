@@ -43,6 +43,7 @@ admin --> gateway --> moderation-service --(one transaction: decision + outbox r
   pages do not show them; `thumbnailUrl` was already optional and is omitted. `imageUrl` is a presigned GET made by
   moderation-service with its existing read-only Garage key, for `INSTAKLON_MEDIA_PUBLIC_ENDPOINT` (the address the browser
   uses, as in the monolith), valid for 3600 s.
+  _Superseded: since [ADR-0014](0014-media-service.md) step 3 the address comes from media-service (GetSignedUrls, one call per page); moderation-service has no Garage key._
 - **Decision flow.** `POST .../approve|reject|restore` checks the transition against the service's own state (approve and
   reject only a FLAGGED item, restore only a REJECTED one) and, in one transaction, moves the item, appends the decision and
   writes a `post-reviewed` outbox row `{postId, decision, adminId, decidedAtMillis}` (key = post id, DLT like the others).
