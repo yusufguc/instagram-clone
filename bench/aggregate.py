@@ -33,7 +33,7 @@ def k6_metric(summary, name, field):
     return metric.get("values", metric).get(field)
 
 
-# The containers that share the application budget (4 CPUs / 2 GiB in total in every version); v0 had only the first,
+# The containers that share the application budget (4 CPUs in every version; 2 GiB in total up to v3, 3 GiB from v4); v0 had only the first,
 # v1 added moderation-service, v2 the api-gateway, v3 notification-service, v4 media-service.
 APP_BUDGET = ("instaklon-app", "instaklon-moderation-service", "instaklon-api-gateway",
               "instaklon-notification-service", "instaklon-media-service")
@@ -157,7 +157,7 @@ LABELS = [
     ("like_to_notification_p99_ms", "like_to_notification p99 (ms)"),
     ("notification_timeouts", "notification timeouts"),
     ("max_memory_total_mib", "max memory, all containers summed (MiB)"),
-    ("max_memory_app_budget_mib", "max memory, application containers summed (MiB; budget 2048)"),
+    ("max_memory_app_budget_mib", "max memory, application containers summed (MiB; budget 2048 up to v3, 3072 from v4)"),
     ("max_cpu_percent_app_budget", "max CPU, application containers summed (% of one core; budget 400)"),
     ("max_outbox_unsent_events", "max outbox unsent events (monolith)"),
     ("max_moderation_outbox_unsent_events", "max outbox unsent events (moderation-service)"),

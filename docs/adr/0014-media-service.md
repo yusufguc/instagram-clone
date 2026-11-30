@@ -50,6 +50,7 @@ media-service's cleanup starts deleting. Step 7 is the benchmark.
 
 ### Budget for v4
 _Superseded: the memory column and the JVM settings changed in [ADR-0015](0015-memory-budget-without-swap.md) after it turned out the old limits had swap on top._
+_Superseded again: from v4 the application has 3 GiB, and the memory limits are those of [ADR-0016](0016-memory-budget-3-gib.md)._
 
 | Container | CPUs | Memory |
 |-----------|------|--------|
