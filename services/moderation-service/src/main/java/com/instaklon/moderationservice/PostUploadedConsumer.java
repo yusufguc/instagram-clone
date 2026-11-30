@@ -5,6 +5,7 @@ import com.instaklon.events.post.PostUploadedEvent;
 import com.instaklon.moderationservice.nsfw.NsfwAssessment;
 import com.instaklon.moderationservice.nsfw.NsfwChecker;
 import com.instaklon.moderationservice.storage.MediaStorage;
+import com.instaklon.moderationservice.storage.MediaUnavailableException;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
@@ -19,8 +20,17 @@ import java.util.Optional;
  *
  * Delivery is at least once and the monolith's sweeper asks again for posts whose answer it never saw, so the same
  * question arrives more than once: a post that already has a result is answered from it, with no second model call.
- * Failures of the model or of object storage are not caught: the error handler (libs/outbox) retries and then
- * dead-letters the message, and the monolith's sweeper asks again later.
+ *
+ * Two kinds of failure, treated differently:
+ * <ul>
+ * <li>media-service cannot be reached (down, too slow, circuit open): the message is skipped and finishes normally, with
+ * a warning and the counter instaklon.moderation.skipped{reason=media_unavailable}. It is not retried and not
+ * dead-lettered: retrying would only hold the listener thread while media is down, and the monolith's sweeper asks again
+ * after five minutes (ADR-0014).</li>
+ * <li>Everything else is not caught, and neither are the model's failures: a photo media-service says does not exist,
+ * a model error. The error handler (libs/outbox) retries and then dead-letters the message, and the monolith's sweeper
+ * asks again later.</li>
+ * </ul>
  */
 @Component
 public class PostUploadedConsumer {
@@ -71,7 +81,15 @@ public class PostUploadedConsumer {
 			return;
 		}
 
-		byte[] image = storage.download(event.mediaKey());
+		byte[] image;
+		try {
+			image = storage.download(event.mediaKey());
+		}
+		catch (MediaUnavailableException e) {
+			log.warn("media unavailable, skipped post {} (the sweeper asks again): {}", event.postId(), e.getMessage());
+			metrics.counter("instaklon.moderation.skipped", "reason", "media_unavailable").increment();
+			return;
+		}
 		NsfwAssessment assessment = timedCheck(image);
 
 		ModerationResult stored = recorder.record(event, assessment);

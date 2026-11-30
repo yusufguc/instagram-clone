@@ -275,7 +275,7 @@ class ModerationServiceIntegrationTest extends ServiceTestBase {
 	}
 
 	@Test
-	void storageFailureIsDeadLetteredToo() throws Exception {
+	void aPhotoMediaServiceDoesNotHaveIsDeadLetteredToo() throws Exception {
 		PostUploadedEvent missing = new PostUploadedEvent(IDS.incrementAndGet(), 7L, "posts/never-uploaded.png", "ayse", "never", 1_700_000_000_000L, null);
 
 		send(missing);
