@@ -1,7 +1,7 @@
 # ADR-0015: Memory budget without swap
 
 ## Status
-Accepted
+Accepted; the total and the limits are superseded by [ADR-0016](0016-memory-budget-3-gib.md)
 
 ## Date
 2026-11-30
