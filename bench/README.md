@@ -64,7 +64,8 @@ v4's. The reasoning and the measurements are in [ADR-0015](../docs/adr/0015-memo
 
 * database `moderation_bench` on the same Postgres, dropped and recreated before every run (the dev database
   `moderation` is never touched); the monolith keeps `instaklon_bench`;
-* the bench bucket `instaklon-bench` with its read-only Garage key (it may download photos, not write them);
+* no Garage key since v4 step 3 (ADR-0014): it gets the photos from media-service over gRPC (`MODERATION_MEDIA_GRPC_TARGET=media-service:9085`),
+  which reads the bench bucket with its own read-only key; `run.sh` no longer imports a moderation-service key;
 * Kafka: before every run `run.sh` deletes the 16 topics of the application (the eight in `Topics.java` and their `.DLT`; one
   list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`,
   `notification-service` and `media-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
@@ -89,9 +90,9 @@ gateway's `/api/notifications/**` route. All four application containers are res
 Same pattern as the other services: database `media_bench` (dropped and recreated before every run; the dev database `media`
 is never touched), `MEDIA_DB_NAME` and `INSTAKLON_MEDIA_BUCKET=instaklon-bench` in the overlay, consumer group `media-service`
 reset with the Kafka topics (including `media-imports`), the bench bucket readable by its own Garage key (`run.sh` grants it),
-Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Until
-steps 3 to 5 of ADR-0014 nothing calls it: it only records photo ownership from Kafka. All five application containers are
-restarted before every run.
+Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Since
+step 3 of ADR-0014 moderation-service calls it for every photo it scores (the monolith and the browser do not yet, steps 4 and 5); it
+also records photo ownership from Kafka. All five application containers are restarted before every run.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 

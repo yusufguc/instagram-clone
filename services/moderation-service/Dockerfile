@@ -8,7 +8,9 @@ COPY libs/events/pom.xml libs/events/pom.xml
 COPY libs/events/src libs/events/src
 COPY libs/outbox/pom.xml libs/outbox/pom.xml
 COPY libs/outbox/src libs/outbox/src
+# The .proto is compiled here: moderation-service calls media-service through the generated stubs (ADR-0014).
 COPY libs/contracts/pom.xml libs/contracts/pom.xml
+COPY libs/contracts/src libs/contracts/src
 # Maven reads every module the root pom lists, so the other service's pom must be present (its sources need not be).
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml

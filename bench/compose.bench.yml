@@ -99,8 +99,7 @@ services:
       JAVA_TOOL_OPTIONS: "-Xmx112m"
       # Its own database, dropped and recreated every run like instaklon_bench; never the dev `moderation` database.
       MODERATION_DB_NAME: moderation_bench
-      # The photos the monolith uploads during the benchmark live in the bench bucket (read-only key, see run.sh).
-      INSTAKLON_MEDIA_BUCKET: instaklon-bench
+      # The photos come from media-service over gRPC (ADR-0014), which reads the bench bucket; no Garage key here.
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   notification-service:

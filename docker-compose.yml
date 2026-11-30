@@ -130,9 +130,9 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
-  # Scores uploaded photos (ADR-0007) and serves the admin review queue (ADR-0012). Needs the 'moderation' database (scripts/setup.sh creates it) and the read-only
-  # Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Without it, uploaded posts
-  # stay PENDING. Start with scripts/setup.sh --with-app.
+  # Scores uploaded photos (ADR-0007) and serves the admin review queue (ADR-0012). Needs the 'moderation' database (scripts/setup.sh creates it).
+  # It gets the photos and the review queue's image addresses from media-service over gRPC (ADR-0014): it has no Garage key.
+  # Without it, uploaded posts stay PENDING. Start with scripts/setup.sh --with-app.
   moderation-service:
     profiles: ["app"]
     build:
@@ -143,7 +143,7 @@ services:
     depends_on:
       - postgres
       - kafka
-      - garage
+      - media-service
       - nsfw-model
     # :8081 is the admin review API, reached through the gateway (it checks the same access tokens itself); published on the
     # loopback only. Actuator is on :8091, which is not routed (loopback only; Prometheus reaches it inside the network).
@@ -154,11 +154,10 @@ services:
       MODERATION_DB_HOST: postgres
       # The monolith's public keys (ADR-0010), for the access tokens of the admin API.
       MODERATION_JWKS_URI: http://app:8082/.well-known/jwks.json
-      # The address the browser loads the review queue's images from (links are signed for it).
-      INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
       MODERATION_DB_PORT: 5432
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
+      # media-service's gRPC port, inside the compose network (ADR-0014).
+      MODERATION_MEDIA_GRPC_TARGET: media-service:9085
       INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
@@ -189,7 +188,7 @@ services:
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # Owns the photos (ADR-0014): reads Garage with a key of its own that can only read, signs image addresses, and answers
-  # gRPC on :9085, and records who owns each photo from the post-uploaded and media-imports topics (step 2). Nothing calls it yet. Needs the 'media' database (scripts/setup.sh creates it) and the
+  # gRPC on :9085, and records who owns each photo from the post-uploaded and media-imports topics (step 2). moderation-service calls it (step 3). Needs the 'media' database (scripts/setup.sh creates it) and the
   # read-only Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Start with
   # scripts/setup.sh --with-app, or: docker compose --profile app up -d --build media-service
   media-service:
