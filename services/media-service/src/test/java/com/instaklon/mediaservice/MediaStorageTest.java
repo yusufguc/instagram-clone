@@ -76,4 +76,17 @@ class MediaStorageTest extends ServiceTestBase {
 		assertThat(url).contains("X-Amz-Signature=").contains("X-Amz-Expires=3600").doesNotContain("garage:3900");
 	}
 
+	@Test
+	void theSigningWarmUpRunsWithoutError() {
+		storage.warmUpSigning();
+	}
+
+	@Test
+	void aFailingSigningWarmUpIsIgnored() {
+		// No fixed region and an address nobody listens on: signing has to ask the server, which fails.
+		MinioClient unreachable = MinioClient.builder().endpoint("http://127.0.0.1:1").credentials("access", "secret").build();
+
+		new MediaStorage(readOnly(), unreachable, BUCKET).warmUpSigning();
+	}
+
 }

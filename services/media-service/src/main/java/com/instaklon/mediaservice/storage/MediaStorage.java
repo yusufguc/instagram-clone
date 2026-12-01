@@ -78,6 +78,23 @@ public class MediaStorage {
 		}
 	}
 
+	/**
+	 * Signs one dummy key once the application is ready. Measured on the benchmark, the first {@code GetSignedUrls} after a
+	 * start took 198 ms inside this service (the monolith's first call 278 ms, against a 300 ms deadline) and the second
+	 * 7.7 ms: the signing code is cold. Presigning is a local computation (the region is fixed, so the client never
+	 * connects), so this needs no storage. A failure is only logged.
+	 */
+	@EventListener(ApplicationReadyEvent.class)
+	public void warmUpSigning() {
+		try {
+			presignedUrl("warmup");
+			log.info("Signing path warmed up");
+		}
+		catch (RuntimeException e) {
+			log.info("Signing path warm-up failed, ignored: {}", e.toString());
+		}
+	}
+
 	/** Only says so when the bucket is missing: creating it is the monolith's job, and this service must not write. */
 	@EventListener(ApplicationReadyEvent.class)
 	void warnIfBucketIsMissing() {
