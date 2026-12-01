@@ -86,6 +86,11 @@ of posts (every photo and thumbnail key of the page, each once), whether the pag
   `GetSignedUrls` with a dummy key on a background thread once the application is ready (it waits up to 60 s for media-service to come up, since the monolith is ready in about 7 s and media-service in about 13 s; outside the circuit
   breaker, not counted as a skipped image, a failure is only logged), and media-service signs one dummy key itself. The
   monolith starts whether media-service is running or not; gRPC keeps trying in the background.
+- Recovery after an outage: with media-service down about 25 s, images came back 38 s after it restarted (19 s after it was
+  ready). The cause was gRPC's reconnect backoff: the half-open probes arrived while the channel was in
+  TRANSIENT_FAILURE and were rejected at once without a connection attempt. The fix is to reset the channel's connect
+  backoff when the circuit goes half-open, so the probes find a connecting channel, and a probe waits for the channel to be ready (within its 300 ms deadline) instead of failing fast. The first call after the reconnect can
+  still be slow (media-service's gRPC path is cold; one probe hit the 300 ms deadline), and that is accepted.
 - The trace continues into media-service: the channel has Micrometer's client interceptor, which sends `traceparent`.
 - The target is `INSTAKLON_MEDIA_GRPC_TARGET` (`media-service:9085` in compose and in the benchmark).
 

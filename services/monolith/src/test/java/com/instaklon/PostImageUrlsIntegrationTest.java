@@ -272,4 +272,41 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 		}
 	}
 
+	@Test
+	void halfOpenProbesFindAChannelThatReconnectedAtOnce() throws Exception {
+		int port;
+		try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+			port = socket.getLocalPort();
+		}
+		FakeMediaServer first = new FakeMediaServer();
+		first.start(port);
+		GrpcMediaUrls urls = new GrpcMediaUrls(io.micrometer.observation.ObservationRegistry.NOOP,
+				new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), "127.0.0.1:" + port,
+				java.time.Duration.ofMillis(300), java.time.Duration.ofSeconds(1));
+		FakeMediaServer second = new FakeMediaServer();
+		try {
+			assertThat(urls.signedUrls(List.of("a"))).containsKey("a");
+			first.stop();
+			// Failing calls make the channel retry and back off; the pauses let it go through several attempts.
+			for (int i = 0; i < 6; i++) {
+				urls.signedUrls(List.of("a"));
+				Thread.sleep(700);
+			}
+			urls.breaker().transitionToOpenState();
+			second.start(port);
+			urls.breaker().transitionToHalfOpenState();
+
+			long started = System.nanoTime();
+			var result = urls.signedUrls(List.of("b"));
+
+			assertThat(result).containsKey("b");
+			assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(500);
+		}
+		finally {
+			urls.destroy();
+			first.stop();
+			second.stop();
+		}
+	}
+
 }
