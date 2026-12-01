@@ -12,7 +12,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /** Stands in for the monolith and records what reached it, so a test can tell "rejected" from "forwarded". */
 final class UpstreamStub {
 
-	record Seen(String method, String uri, HttpHeaders headers) {
+	/** bodyBytes: how many bytes of request body arrived. */
+	record Seen(String method, String uri, HttpHeaders headers, long bodyBytes) {
 	}
 
 	private final List<Seen> seen = new CopyOnWriteArrayList<>();
@@ -28,7 +29,8 @@ final class UpstreamStub {
 			server.createContext("/", exchange -> {
 				HttpHeaders headers = new HttpHeaders();
 				exchange.getRequestHeaders().forEach(headers::addAll);
-				seen.add(new Seen(exchange.getRequestMethod(), exchange.getRequestURI().toString(), headers));
+				long bodyBytes = exchange.getRequestBody().transferTo(java.io.OutputStream.nullOutputStream());
+				seen.add(new Seen(exchange.getRequestMethod(), exchange.getRequestURI().toString(), headers, bodyBytes));
 				byte[] body = (name + ":" + exchange.getRequestURI()).getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().add("Set-Cookie", "refresh_token=abc; Path=/api/auth; HttpOnly");
 				exchange.sendResponseHeaders(200, body.length);
