@@ -20,6 +20,9 @@ const png = (name = 'photo.png', size?: number) => {
   return file
 }
 
+// What media-service answers to the first step.
+const uploadedFixture = (mediaKey = 'posts/abc.png') => json(201, { mediaKey, thumbnailKey: 'posts/thumbnails/abc.jpg' })
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -66,39 +69,48 @@ describe('NewPostPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('görsel dosyası')
   })
 
-  it('uploads as multipart with the caption and the image', async () => {
+  it('uploads the photo as multipart to the media service, then creates the post from the key it returned', async () => {
     // jsdom's File cannot be read back out of a Request, so the fields are
     // observed as they are put into the form; the real wire format is covered by
     // the browser run against the real backend.
     const append = vi.spyOn(FormData.prototype, 'append')
-    const api = mockApi({ 'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })) })
+    const api = mockApi({
+      'POST /api/media': () => uploadedFixture('posts/abc.png'),
+      'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })),
+    })
     renderPage()
     await fill()
     await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
 
     expect(await screen.findByText('Gönderin yayınlandı.')).toBeInTheDocument()
-    expect(api.to('POST /api/posts')[0].request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
-    expect(append).toHaveBeenCalledWith('caption', 'gün batımı')
+    expect(api.to('POST /api/media')[0].request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
     const image = append.mock.calls.find(([name]) => name === 'image')?.[1] as File
     expect(image.name).toBe('photo.png')
+    expect(append).not.toHaveBeenCalledWith('caption', expect.anything())
+    const create = api.to('POST /api/posts')[0].request
+    expect(create.headers.get('content-type')).toMatch(/^application\/json/)
+    expect(await create.json()).toEqual({ mediaKey: 'posts/abc.png', caption: 'gün batımı' })
+    expect(api.calls.map((call) => call.key)).toEqual(['POST /api/media', 'POST /api/posts'])
     expect(screen.getByRole('link', { name: 'Gönderiyi aç' })).toHaveAttribute('href', '/gonderi/7')
     append.mockRestore()
   })
 
   it('sends the caption without surrounding spaces', async () => {
-    const append = vi.spyOn(FormData.prototype, 'append')
-    mockApi({ 'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })) })
+    const api = mockApi({
+      'POST /api/media': () => uploadedFixture(),
+      'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })),
+    })
     renderPage()
     await fill(png(), '  gün batımı  ')
     await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
     await screen.findByText('Gönderin yayınlandı.')
-    expect(append).toHaveBeenCalledWith('caption', 'gün batımı')
-    append.mockRestore()
+    expect(await api.to('POST /api/posts')[0].request.json()).toMatchObject({ caption: 'gün batımı' })
   })
 
   it('stops asking about the verdict once the page is left', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const api = mockApi({
+      'POST /api/media': () => uploadedFixture(),
       'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PENDING' })),
       'GET /api/posts/7': () => json(200, postFixture({ id: 7, status: 'PENDING' })),
     })
@@ -115,7 +127,7 @@ describe('NewPostPage', () => {
     ['FLAGGED', 'bir moderatör tarafından incelenecek'],
     ['REJECTED', 'reddedildi'],
   ])('tells the user when moderation ends %s', async (status, text) => {
-    mockApi({ 'POST /api/posts': () => json(201, postFixture({ id: 7, status })) })
+    mockApi({ 'POST /api/media': () => uploadedFixture(), 'POST /api/posts': () => json(201, postFixture({ id: 7, status })) })
     renderPage()
     await fill()
     await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
@@ -126,6 +138,7 @@ describe('NewPostPage', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let verdict = 'PENDING'
     const api = mockApi({
+      'POST /api/media': () => uploadedFixture(),
       'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PENDING' })),
       'GET /api/posts/7': () => json(200, postFixture({ id: 7, status: verdict })),
     })
@@ -149,6 +162,7 @@ describe('NewPostPage', () => {
   it('shows a rejection that arrives while waiting', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     mockApi({
+      'POST /api/media': () => uploadedFixture(),
       'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PENDING' })),
       'GET /api/posts/7': () => json(200, postFixture({ id: 7, status: 'REJECTED' })),
     })
@@ -163,6 +177,7 @@ describe('NewPostPage', () => {
   it('stops waiting after a while and says the review is slow', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const api = mockApi({
+      'POST /api/media': () => uploadedFixture(),
       'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PENDING' })),
       'GET /api/posts/7': () => json(200, postFixture({ id: 7, status: 'PENDING' })),
     })
@@ -176,18 +191,77 @@ describe('NewPostPage', () => {
     expect(api.count('GET /api/posts/7')).toBe(30)
   })
 
-  it('explains a server rejection and keeps the form filled', async () => {
-    mockApi({ 'POST /api/posts': () => json(413) })
+  it('explains a rejected upload, keeps the form filled and does not create a post', async () => {
+    const api = mockApi({ 'POST /api/media': () => json(413) })
     renderPage()
     await fill()
     await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Dosya çok büyük')
     expect(screen.getByLabelText('Açıklama')).toHaveValue('gün batımı')
     expect(screen.getByRole('button', { name: 'Paylaş' })).toBeEnabled()
+    expect(api.count('POST /api/posts')).toBe(0)
+  })
+
+  it('explains a rejected post and keeps the form filled', async () => {
+    mockApi({ 'POST /api/media': () => uploadedFixture(), 'POST /api/posts': () => json(409, { error: 'this photo already has a post' }) })
+    renderPage()
+    await fill()
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu işlem şu an yapılamıyor.')
+    expect(screen.getByLabelText('Açıklama')).toHaveValue('gün batımı')
+  })
+
+  it('asks the user to try again when the photo service is down, and then sends the same key without uploading again', async () => {
+    let postAnswers = [503, 201]
+    const api = mockApi({
+      'POST /api/media': () => uploadedFixture('posts/abc.png'),
+      'POST /api/posts': () => {
+        const status = postAnswers.shift()
+        return status === 503 ? json(503, { error: 'photo service is unavailable, try again' }) : json(201, postFixture({ id: 7, status: 'PUBLISHED' }))
+      },
+    })
+    renderPage()
+    await fill()
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Biraz sonra tekrar dene')
+    expect(screen.getByLabelText('Açıklama')).toHaveValue('gün batımı')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+    expect(await screen.findByText('Gönderin yayınlandı.')).toBeInTheDocument()
+    expect(api.count('POST /api/media')).toBe(1)
+    expect(api.count('POST /api/posts')).toBe(2)
+    expect(await api.to('POST /api/posts')[1].request.json()).toEqual({ mediaKey: 'posts/abc.png', caption: 'gün batımı' })
+    postAnswers = []
+  })
+
+  it('uploads again after another photo is chosen, and after a post answer that is not "try again"', async () => {
+    let upload = 0
+    const api = mockApi({
+      'POST /api/media': () => uploadedFixture(`posts/${(upload += 1)}.png`),
+      'POST /api/posts': () => json(400, { error: 'mediaKey is not valid' }),
+    })
+    renderPage()
+    await fill()
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+    await screen.findByRole('alert')
+
+    expect(api.count('POST /api/media')).toBe(2)
+    expect(await api.to('POST /api/posts')[1].request.json()).toMatchObject({ mediaKey: 'posts/2.png' })
+  })
+
+  it('says so when the photo service is down at the first step', async () => {
+    const api = mockApi({ 'POST /api/media': () => json(503, { error: 'media storage is unavailable' }) })
+    renderPage()
+    await fill()
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Biraz sonra tekrar dene')
+    expect(api.count('POST /api/posts')).toBe(0)
   })
 
   it('lets the user start over after a post', async () => {
-    mockApi({ 'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })) })
+    mockApi({ 'POST /api/media': () => uploadedFixture(), 'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })) })
     renderPage()
     await fill()
     await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
