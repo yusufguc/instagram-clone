@@ -69,6 +69,25 @@ only answers `UNAVAILABLE` on GetSignedUrls today.
 Trace context travels on the gRPC call: the channel has Micrometer's client interceptor, which sends `traceparent`, so a
 trace continues from moderation-service into media-service instead of starting again there.
 
+#### Step 4 as built: the feed answers without images
+The monolith no longer signs image addresses: `GrpcMediaUrls` asks media-service for them, one `GetSignedUrls` call per page
+of posts (every photo and thumbnail key of the page, each once), whether the page is the feed, a profile or one post.
+- The deadline is 300 ms and there is no retry. A page that waits for a second try is slow for everybody, and an answer
+  without images is acceptable.
+- One circuit breaker, with the settings of moderation-service's (window of the last 20 calls, 50% failure threshold judged
+  once 10 calls were seen, 10 s open, 3 probe calls half-open). Every gRPC failure counts, whatever its status. An open
+  circuit makes no call.
+- Every failure (unavailable, too slow, circuit open) has the same result: the response is still 200, the cards have no
+  `imageUrl` and no `thumbnailUrl`, one warning is logged and `instaklon.posts.images_skipped{reason=media_unavailable}`
+  is counted. The class never throws, so a media-service outage cannot fail the feed.
+- The channel is asked to connect at startup, so the first request does not spend its 300 ms on opening the connection. The
+  monolith starts whether media-service is running or not; gRPC keeps trying in the background.
+- The trace continues into media-service: the channel has Micrometer's client interceptor, which sends `traceparent`.
+- The target is `INSTAKLON_MEDIA_GRPC_TARGET` (`media-service:9085` in compose and in the benchmark).
+
+The monolith's signing code (`MediaService.presignedUrl`, the second MinIO client and `INSTAKLON_MEDIA_PUBLIC_ENDPOINT`) is
+removed in this step, not in step 6, because nothing calls it any more. Upload, download, list and delete stay until step 6.
+
 ### Budget for v4
 _Superseded: the memory column and the JVM settings changed in [ADR-0015](0015-memory-budget-without-swap.md) after it turned out the old limits had swap on top._
 _Superseded again: from v4 the application has 3 GiB, and the memory limits are those of [ADR-0016](0016-memory-budget-3-gib.md)._
