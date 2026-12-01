@@ -97,6 +97,41 @@ of posts (every photo and thumbnail key of the page, each once), whether the pag
 The monolith's signing code (`MediaService.presignedUrl`, the second MinIO client and `INSTAKLON_MEDIA_PUBLIC_ENDPOINT`) is
 removed in this step, not in step 6, because nothing calls it any more. Upload, download, list and delete stay until step 6.
 
+#### Step 5 as built: the photo no longer passes through the monolith
+The browser sends the photo to media-service and creates the post from the key it gets back.
+- `POST /api/media` (multipart part `image`, 10 MB per file and 11 MB per request, the monolith's limits) answers 201
+  `{mediaKey, thumbnailKey}`. The validation, the 300 px JPEG thumbnail and the keys (`posts/<uuid><ext>`,
+  `posts/thumbnails/<uuid>.jpg`) are the monolith's code, ported. A non-image is 400, a file over 10 MB is 413, a storage or
+  database failure is 503 with a generic message. The `media_objects` row is written with `post_id` null and the token's
+  user as owner; the `post-uploaded` event that follows fills `post_id` and no longer changes the owner (the first owner stays).
+- Authentication: media-service is an OAuth2 resource server like notification-service (RS256 against the monolith's JWKS,
+  `MEDIA_JWKS_URI`, the owner is the token's `sub`). Only `/api/media/**` and the API document need it to be answered;
+  actuator stays on 8095 and gRPC (9085) stays unauthenticated, so Spring gRPC's own security auto-configuration is excluded.
+- The gateway routes `/api/media/**` to media-service before the catch-all (`/api/mediax` stays the monolith's), and
+  `/v3/api-docs/media` to its API document, which `gen:api` joins with the others. The gateway streams the body and reads none of
+  it, so there is no size limit of its own in the way (tested with a 10.5 MB body).
+- Garage: media-service's key now has read and write (never owner) in `scripts/setup-garage.sh` and the benchmark; the monolith
+  keeps its own key until step 6. It still never creates the bucket.
+- `POST /api/posts` takes JSON `{mediaKey, caption}` and, before saving, calls `CheckOwner`: deadline 1 s, no retry, a circuit
+  breaker of its own with the settings of the signed-URLs one (window of 20, 50% judged after 10 calls, 10 s open, 3 probes),
+  the same single channel, connect backoff reset when it half-opens. `GrpcMediaUrls` became `MediaServiceClient` for this.
+  "Not owned" and "no such key" are one answer, 400 `mediaKey is not valid`, and not a failure for the breaker. Unavailable, too
+  slow or circuit open is a `MediaUnavailableException`, mapped to 503 in the global handler and counted as
+  `instaklon.posts.create_unavailable{reason=media_unavailable}`; nothing is saved on a key nobody could check. A key that
+  already has a post (V24) is 409, answered only after the ownership check. The post stores the reply's thumbnail key and the
+  rest (outbox event, response) is as before. A failed save deletes nothing: the upload stays valid, and the frontend retries
+  with the same key after a 503 instead of uploading again.
+- The multipart `POST /api/posts` stays until step 6 and is marked deprecated (on its request body in the API document, as
+  the two variants are one operation). Nothing in the frontend or the benchmark calls it.
+- The benchmark makes two requests in `setup()` and in `uploadPipeline`; `upload_to_published` starts at the first.
+- Uploads that are never posted are now normal. media-service deletes nothing before step 6. The monolith's own cleaner is
+  still running, though, and it lists the whole bucket: it removes any object no post points to once it is older than 24 hours,
+  so an unposted upload is gone after a day while its `media_objects` row stays (a key posted after more than a day would pass
+  `CheckOwner` and point to nothing). Step 6 has to settle that, by moving the cleanup into media-service together with its rows.
+- Memory: media-service now holds an upload in memory (the 10 MB file and, while the thumbnail is made, a decoded image), in
+  a heap of 128 MiB. The decoder is asked for at most four times the thumbnail's width (a whole number of pixels skipped), so a
+  48-megapixel photo is not decoded at full size. Concurrent uploads are not limited beyond Tomcat's thread pool.
+
 ### Budget for v4
 _Superseded: the memory column and the JVM settings changed in [ADR-0015](0015-memory-budget-without-swap.md) after it turned out the old limits had swap on top._
 _Superseded again: from v4 the application has 3 GiB, and the memory limits are those of [ADR-0016](0016-memory-budget-3-gib.md)._
