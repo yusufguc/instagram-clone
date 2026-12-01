@@ -72,6 +72,8 @@ services:
       # Not an INSTAKLON_* variable: application.yml has no such setting, Spring Boot's own relaxed binding reads it.
       SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_MEDIA_BUCKET: instaklon-bench
+      # The feed's image addresses come from media-service over gRPC (ADR-0014).
+      INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
       # The bench registers 50 users from one address; the default allows 10 per hour.
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
 

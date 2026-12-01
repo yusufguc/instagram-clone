@@ -29,10 +29,6 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -105,11 +101,9 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 		assertThat(response.getBody().status()).isEqualTo(PostStatus.PENDING);
 		assertThat(response.getBody().imageUrl()).isNotBlank();
 		assertThat(response.getBody().thumbnailUrl()).isNotBlank();
-		// the presigned URL must actually serve the uploaded bytes back
-		HttpResponse<byte[]> imageResponse = HttpClient.newHttpClient().send(
-				HttpRequest.newBuilder(URI.create(response.getBody().imageUrl())).GET().build(),
-				HttpResponse.BodyHandlers.ofByteArray());
-		assertThat(imageResponse.statusCode()).isEqualTo(200);
+		// the addresses come from media-service (here a fake), which signs them; the monolith only passes them on
+		assertThat(response.getBody().imageUrl()).isEqualTo(FakeMediaServer.urlFor(
+				postRepository.findById(response.getBody().id()).orElseThrow().getMediaKey()));
 		// nothing in this application decides on its own
 		Thread.sleep(2000);
 		assertThat(postRepository.findById(response.getBody().id()).orElseThrow().getStatus()).isEqualTo(PostStatus.PENDING);

@@ -82,6 +82,7 @@ services:
       - kafka
       - redis
       - garage
+      - media-service
     # The monolith is only meant to be reached through api-gateway (ADR-0009: it trusts the gateway's forwarded
     # headers). It is published on the host's loopback only, for health checks, the benchmark and Swagger while developing;
     # never on the network. Actuator (health, metrics, prometheus) is on :8083, which is not routed and needs no token
@@ -97,6 +98,8 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
+      # media-service's gRPC port, inside the compose network (ADR-0014): the feed's image addresses come from there.
+      INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # The single entry point for the browser (ADR-0009): CORS, routing, token validation and the request limiter

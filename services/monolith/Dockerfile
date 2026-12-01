@@ -8,7 +8,9 @@ COPY libs/events/pom.xml libs/events/pom.xml
 COPY libs/events/src libs/events/src
 COPY libs/outbox/pom.xml libs/outbox/pom.xml
 COPY libs/outbox/src libs/outbox/src
+# The gRPC stubs are generated from the .proto files while building (ADR-0014): the sources must be in the image.
 COPY libs/contracts/pom.xml libs/contracts/pom.xml
+COPY libs/contracts/src libs/contracts/src
 # Maven reads every module the root pom lists, so the other service's pom must be present (its sources need not be).
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
 COPY services/notification-service/pom.xml services/notification-service/pom.xml

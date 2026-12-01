@@ -1,0 +1,137 @@
+package com.instaklon.media;
+
+import com.instaklon.contracts.media.MediaGrpc;
+import com.instaklon.contracts.media.SignedUrlsRequest;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.grpc.ManagedChannel;
+import io.grpc.ManagedChannelBuilder;
+import io.grpc.StatusRuntimeException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.grpc.ObservationGrpcClientInterceptor;
+import io.micrometer.observation.ObservationRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Asks media-service for the browser's addresses of a page's images (ADR-0014): one {@code GetSignedUrls} call per page of
+ * posts, however many posts it has.
+ *
+ * The feed must not depend on media-service being up, so this class never throws: when the call fails, is too slow or the
+ * circuit is open, it logs one warning, counts {@code instaklon.posts.images_skipped{reason=media_unavailable}} and returns
+ * an empty map. The caller then builds the cards without {@code imageUrl} and {@code thumbnailUrl}, which the frontend
+ * already shows as a missing image.
+ *
+ * <ul>
+ * <li>Deadline 300 ms and no retry: a page that waits for a second try is a page that is slow for everybody.</li>
+ * <li>One circuit breaker with the settings of moderation-service's (the last 20 calls, 50% failures once 10 calls were
+ * seen, 10 s open, then 3 probe calls half open). Every gRPC failure counts, whatever its status; an open circuit makes no
+ * call at all, so a media-service that is down costs the feed nothing after the first few requests.</li>
+ * <li>The trace continues into media-service: the channel carries Micrometer's client interceptor, which sends the
+ * {@code traceparent} header. The channel is built by hand, so Spring's interceptors do not apply to it.</li>
+ * <li>The channel is asked to connect at startup, so the first feed request does not spend its 300 ms on opening the
+ * connection. Startup does not wait for it and does not fail when media-service is not running: gRPC keeps trying in the
+ * background.</li>
+ * </ul>
+ */
+@Component
+public class GrpcMediaUrls implements DisposableBean {
+
+	private static final Logger log = LoggerFactory.getLogger(GrpcMediaUrls.class);
+
+	private final ManagedChannel channel;
+	private final MediaGrpc.MediaBlockingStub stub;
+	private final Duration timeout;
+	private final CircuitBreaker breaker;
+	private final MeterRegistry meters;
+
+	public GrpcMediaUrls(ObservationRegistry observationRegistry, MeterRegistry meters,
+			@Value("${app.media.grpc-target}") String target,
+			@Value("${app.media.signed-urls-timeout}") Duration timeout) {
+		// Plain text: media-service is on the internal network and nothing authenticates gRPC there (ADR-0014).
+		this.channel = ManagedChannelBuilder.forTarget(target).usePlaintext()
+				.intercept(new ObservationGrpcClientInterceptor(observationRegistry)).build();
+		this.stub = MediaGrpc.newBlockingStub(channel);
+		this.timeout = timeout;
+		this.meters = meters;
+		this.breaker = newBreaker();
+		channel.getState(true);
+	}
+
+	/**
+	 * The address of each key, signed for the browser. A key that is missing from the map has no address (media-service
+	 * did not answer): the caller leaves that image out. Empty input makes no call.
+	 */
+	public Map<String, String> signedUrls(Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Map.of();
+		}
+		List<String> distinct = keys.stream().distinct().toList();
+		try {
+			return CircuitBreaker.decorateSupplier(breaker, () -> call(distinct)).get();
+		}
+		catch (CallNotPermittedException e) {
+			return skipped("circuit " + breaker.getName() + " is open, no call made");
+		}
+		catch (MediaUnavailableException e) {
+			return skipped(e.getMessage());
+		}
+	}
+
+	/** The circuit breaker, for tests that need to start from a closed circuit or to look at its state. */
+	public CircuitBreaker breaker() {
+		return breaker;
+	}
+
+	private Map<String, String> call(List<String> keys) {
+		try {
+			return stub.withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
+					.getSignedUrls(SignedUrlsRequest.newBuilder().addAllKeys(keys).build()).getUrlsMap();
+		}
+		catch (StatusRuntimeException e) {
+			// Whatever went wrong, the feed is better served without images than not at all.
+			throw new MediaUnavailableException("media-service " + e.getStatus().getCode() + " on GetSignedUrls", e);
+		}
+	}
+
+	private Map<String, String> skipped(String reason) {
+		log.warn("posts are answered without images: {}", reason);
+		meters.counter("instaklon.posts.images_skipped", "reason", "media_unavailable").increment();
+		return Map.of();
+	}
+
+	private static CircuitBreaker newBreaker() {
+		CircuitBreaker breaker = CircuitBreaker.of("media-signed-urls", CircuitBreakerConfig.custom()
+				.slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED).slidingWindowSize(20)
+				.minimumNumberOfCalls(10).failureRateThreshold(50)
+				.waitDurationInOpenState(Duration.ofSeconds(10)).permittedNumberOfCallsInHalfOpenState(3)
+				.recordExceptions(MediaUnavailableException.class).build());
+		breaker.getEventPublisher().onStateTransition(
+				event -> log.warn("circuit {} changed state: {}", event.getCircuitBreakerName(), event.getStateTransition()));
+		return breaker;
+	}
+
+	@Override
+	public void destroy() throws InterruptedException {
+		channel.shutdown().awaitTermination(2, TimeUnit.SECONDS);
+	}
+
+	private static class MediaUnavailableException extends RuntimeException {
+
+		MediaUnavailableException(String message, Throwable cause) {
+			super(message, cause);
+		}
+
+	}
+
+}
