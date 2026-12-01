@@ -55,6 +55,14 @@ spring:
                 - Path=/v3/api-docs/moderation
               filters:
                 - RewritePath=/v3/api-docs/moderation,/v3/api-docs
+            # The photo upload lives in media-service (ADR-0014 step 5): the browser sends the photo here and gets a mediaKey,
+            # then creates the post at the monolith. Before the catch-all, like the routes above. Only /api/media and what is
+            # under it: /api/mediax stays the monolith's. The body is streamed to the service, the gateway reads none of it,
+            # so a photo of up to 10 MB passes without any size limit here (the service enforces its own).
+            - id: media-service
+              uri: ${GATEWAY_MEDIA_URI:http://localhost:8085}
+              predicates:
+                - Path=/api/media/**
             # The upload API's own OpenAPI document (ADR-0014 step 5), like the two above: rewritten to the service's
             # /v3/api-docs, exact path, so /v3/api-docs/mediax stays the monolith's.
             - id: media-service-api-docs

@@ -114,6 +114,7 @@ services:
       - app
       - moderation-service
       - notification-service
+      - media-service
       - redis
     # Actuator (health, metrics, prometheus) is on :8090, which is not routed; published on loopback only for readiness
     # checks. Prometheus reaches it inside the compose network.

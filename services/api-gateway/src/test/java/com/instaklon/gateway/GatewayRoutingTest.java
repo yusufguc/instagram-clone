@@ -70,9 +70,38 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
+	void theUploadPathGoesToMediaServiceAndNotToTheMonolith() {
+		for (String path : List.of("/api/media", "/api/media/")) {
+			client.post().uri(path).header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
+					.expectBody(String.class).isEqualTo("media:" + path);
+		}
+
+		assertThat(MEDIA.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/api/media", "/api/media/");
+		assertThat(UPSTREAM.seen()).as("the monolith sees none of them").isEmpty();
+	}
+
+	@Test
+	void aPhotoOfTenMegabytesPassesThroughTheGatewayUntouched() {
+		byte[] body = new byte[10 * 1024 * 1024 + 512 * 1024];
+		new java.util.Random(3).nextBytes(body);
+
+		client.post().uri("/api/media").header(HttpHeaders.AUTHORIZATION, AUTH).header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=x")
+				.bodyValue(body).exchange().expectStatus().isOk();
+
+		assertThat(MEDIA.seen()).singleElement().satisfies(seen -> assertThat(seen.bodyBytes()).isEqualTo(body.length));
+	}
+
+	@Test
+	void theUploadNeedsATokenAtTheEdge() {
+		client.post().uri("/api/media").exchange().expectStatus().isUnauthorized();
+
+		assertThat(MEDIA.seen()).isEmpty();
+	}
+
+	@Test
 	void theCatchAllStillSendsOtherPathsToTheMonolith() {
-		// Paths that look close to the notification ones, and ordinary ones: none may leave for notification-service.
-		String[] others = { "/api/notification", "/api/notificationsx", "/api/users/me", "/api/feed", "/api/posts/3/like" };
+		// Paths that look close to the notification and media ones, and ordinary ones: none may leave for another service.
+		String[] others = { "/api/notification", "/api/notificationsx", "/api/mediax", "/api/medias/1", "/api/users/me", "/api/feed", "/api/posts/3/like" };
 		for (String path : others) {
 			client.get().uri(path).header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
 					.expectBody(String.class).isEqualTo("upstream:" + path);
@@ -80,6 +109,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 
 		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(others);
 		assertThat(NOTIFICATION.seen()).isEmpty();
+		assertThat(MEDIA.seen()).isEmpty();
 	}
 
 	@Test
