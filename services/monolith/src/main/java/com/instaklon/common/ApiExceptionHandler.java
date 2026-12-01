@@ -1,5 +1,6 @@
 package com.instaklon.common;
 
+import com.instaklon.media.MediaUnavailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -43,6 +44,12 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(BadRequestException.class)
 	public ResponseEntity<Map<String, String>> handleBadRequest(BadRequestException ex) {
 		return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+	}
+
+	/** media-service could not confirm the photo (ADR-0014 step 5): nothing is wrong with the request, so the client may retry. */
+	@ExceptionHandler(MediaUnavailableException.class)
+	public ResponseEntity<Map<String, String>> handleMediaUnavailable(MediaUnavailableException ex) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "photo service is unavailable, try again"));
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)

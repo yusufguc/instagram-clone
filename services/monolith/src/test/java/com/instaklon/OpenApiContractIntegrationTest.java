@@ -84,4 +84,22 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 				.as("a protected endpoint inherits the document's requirement").isFalse();
 	}
 
+	// Step 5 of ADR-0014: POST /api/posts takes JSON (a media key) and, until step 6, still the multipart upload.
+	@Test
+	void postsCanBeCreatedFromAMediaKeyAndTheMultipartUploadIsMarkedDeprecated() throws Exception {
+		JsonNode document = new ObjectMapper().readTree(restTemplate.getForObject("/v3/api-docs", String.class));
+
+		JsonNode operation = document.path("paths").path("/api/posts").path("post");
+		assertThat(operation.path("operationId").asText()).isEqualTo("createPost");
+		assertThat(operation.path("deprecated").asBoolean()).as("the JSON way is the current one").isFalse();
+		JsonNode content = operation.path("requestBody").path("content");
+		assertThat(content.has("application/json")).isTrue();
+		assertThat(content.path("multipart/form-data").path("schema").path("deprecated").asBoolean()).isTrue();
+		assertThat(content.path("application/json").path("schema").path("deprecated").asBoolean()).isFalse();
+		JsonNode request = document.path("components").path("schemas").path("CreatePostRequest");
+		List<String> required = new ArrayList<>();
+		request.path("required").forEach(node -> required.add(node.asText()));
+		assertThat(required).containsExactlyInAnyOrder("mediaKey", "caption");
+	}
+
 }

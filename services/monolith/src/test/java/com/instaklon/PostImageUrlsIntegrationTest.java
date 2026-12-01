@@ -1,6 +1,6 @@
 package com.instaklon;
 
-import com.instaklon.media.GrpcMediaUrls;
+import com.instaklon.media.MediaServiceClient;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
@@ -40,7 +40,7 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 	PostRepository postRepository;
 
 	@Autowired
-	GrpcMediaUrls mediaUrls;
+	MediaServiceClient mediaUrls;
 
 	@Autowired
 	MeterRegistry metrics;
@@ -253,9 +253,9 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 		try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
 			port = socket.getLocalPort();
 		}
-		GrpcMediaUrls late = new GrpcMediaUrls(io.micrometer.observation.ObservationRegistry.NOOP,
+		MediaServiceClient late = new MediaServiceClient(io.micrometer.observation.ObservationRegistry.NOOP,
 				new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), "127.0.0.1:" + port,
-				java.time.Duration.ofMillis(300), java.time.Duration.ofSeconds(5));
+				java.time.Duration.ofMillis(300), java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(5));
 		FakeMediaServer lateServer = new FakeMediaServer();
 		try {
 			Thread warmUp = new Thread(late::warmUp);
@@ -280,9 +280,9 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 		}
 		FakeMediaServer first = new FakeMediaServer();
 		first.start(port);
-		GrpcMediaUrls urls = new GrpcMediaUrls(io.micrometer.observation.ObservationRegistry.NOOP,
+		MediaServiceClient urls = new MediaServiceClient(io.micrometer.observation.ObservationRegistry.NOOP,
 				new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), "127.0.0.1:" + port,
-				java.time.Duration.ofMillis(300), java.time.Duration.ofSeconds(1));
+				java.time.Duration.ofMillis(300), java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1));
 		FakeMediaServer second = new FakeMediaServer();
 		try {
 			assertThat(urls.signedUrls(List.of("a"))).containsKey("a");

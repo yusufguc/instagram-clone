@@ -161,9 +161,12 @@ app:
     cleanup-dry-run: false
     # media-service's gRPC address (ADR-0014): internal network, plain text, never routed. The addresses of a page's images
     # come from there in one call, with a deadline of signed-urls-timeout and no retry; the circuit breaker is in
-    # GrpcMediaUrls. While media-service is out of reach the feed answers without images.
+    # MediaServiceClient. While media-service is out of reach the feed answers without images.
     grpc-target: ${INSTAKLON_MEDIA_GRPC_TARGET:localhost:9085}
     signed-urls-timeout: PT0.3S
+    # CheckOwner, asked before a post is created from a media key (ADR-0014 step 5): no retry, its own circuit breaker; a
+    # failure is a 503, not a post without a check.
+    check-owner-timeout: PT1S
     # The one call made in the background once the application is ready, so that the first page does not pay for cold code
     # (first call measured at 278 ms against a 300 ms deadline). It waits for the channel to be ready, so this is how long it
     # waits for media-service to come up (it starts later than the monolith). Its failure is only logged.
