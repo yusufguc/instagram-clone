@@ -69,7 +69,9 @@ if command -v caffeinate >/dev/null; then
 fi
 # Low Power Mode lowers CPU performance, so results taken with it are not comparable; battery alone is not a problem
 # on Apple silicon. Record both and refuse Low Power Mode.
-POWER_SOURCE="$(pmset -g batt 2>/dev/null | head -n 1 | sed -E "s/.*'(.*)'.*/\1/")"
+# awk reads the whole output: with head, pmset can get SIGPIPE when it prints more lines (a low-battery warning), and
+# under pipefail that ended the script silently with status 141.
+POWER_SOURCE="$(pmset -g batt 2>/dev/null | awk 'NR == 1' | sed -E "s/.*'(.*)'.*/\1/")"
 LOW_POWER_MODE="$(pmset -g 2>/dev/null | awk '/lowpowermode/ {print $2}')"
 if [[ "$LOW_POWER_MODE" == "1" ]]; then
   echo "Low Power Mode is on; it slows the CPU and makes results incomparable. Turn it off first." >&2
