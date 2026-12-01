@@ -133,16 +133,19 @@ if ! "${DC[@]}" exec -T garage /garage bucket list 2>/dev/null | grep -q "$BENCH
   "${DC[@]}" exec -T garage /garage bucket create "$BENCH_BUCKET"
 fi
 # Granting again is harmless, so it is not guarded. moderation-service has no Garage key any more (ADR-0014): it reads
-# the photos from media-service, which holds the read-only key below.
+# the photos from media-service, which holds the key below.
 "${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$KEY_ID" >/dev/null
-# media-service's own read-only key (ADR-0014; it is imported by scripts/setup-garage.sh, here only when missing).
+# media-service's own key (ADR-0014; it is imported by scripts/setup-garage.sh, here only when missing).
 MEDIA_KEY_ID="$(sed -n 's/^MEDIA_SERVICE_MEDIA_ACCESS_KEY=//p' .env.example)"
 MEDIA_SECRET_KEY="$(sed -n 's/^MEDIA_SERVICE_MEDIA_SECRET_KEY=//p' .env.example)"
 [[ -n "$MEDIA_KEY_ID" && -n "$MEDIA_SECRET_KEY" ]] || { echo "media-service key not found in .env.example" >&2; exit 1; }
 if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$MEDIA_KEY_ID"; then
   "${DC[@]}" exec -T garage /garage key import "$MEDIA_KEY_ID" "$MEDIA_SECRET_KEY" -n media-service --yes
 fi
-"${DC[@]}" exec -T garage /garage bucket allow --read "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
+# Read and write, not owner: the upload is written by media-service since ADR-0014 step 5. The monolith keeps its own key
+# until step 6.
+"${DC[@]}" exec -T garage /garage bucket deny --owner "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
+"${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
 
 # --- meta.json ---------------------------------------------------------------------------------------------------
 

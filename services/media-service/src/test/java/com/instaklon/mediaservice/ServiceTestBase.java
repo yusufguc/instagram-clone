@@ -1,5 +1,6 @@
 package com.instaklon.mediaservice;
 
+import com.nimbusds.jose.jwk.RSAKey;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +35,10 @@ abstract class ServiceTestBase {
 
 	static final int GRPC_PORT = freePort();
 
+	// The monolith's key set, for the access tokens of the upload.
+	static final RSAKey KEY = Tokens.newKey();
+	static final JwksStub JWKS = new JwksStub(KEY);
+
 	static {
 		postgres.start();
 		kafka.start();
@@ -42,13 +47,15 @@ abstract class ServiceTestBase {
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
-		// The service runs with the read-only key, as it does in production.
+		// The service runs with a key that can read and write the bucket but does not own it, as it does in production
+		// (ADR-0014 step 5: the upload is written here).
 		registry.add("media.endpoint", garage::s3Url);
 		registry.add("media.public-endpoint", garage::s3Url);
 		registry.add("media.bucket", () -> BUCKET);
-		registry.add("media.access-key", () -> GarageContainer.READ_KEY_ID);
-		registry.add("media.secret-key", () -> GarageContainer.READ_SECRET);
+		registry.add("media.access-key", () -> GarageContainer.WRITE_KEY_ID);
+		registry.add("media.secret-key", () -> GarageContainer.WRITE_SECRET);
 		registry.add("spring.grpc.server.port", () -> GRPC_PORT);
+		registry.add("media.auth.jwks-uri", JWKS::uri);
 	}
 
 	static MinioClient admin() {
@@ -56,7 +63,7 @@ abstract class ServiceTestBase {
 				.credentials(GarageContainer.WRITE_KEY_ID, GarageContainer.WRITE_SECRET).region("garage").build();
 	}
 
-	/** Writes straight to the bucket with the read-write key (the service itself has no write path yet). */
+	/** Writes straight to the bucket, the way a photo that is already there got there. */
 	static void putObject(String key, byte[] content, String contentType) {
 		try (ByteArrayInputStream stream = new ByteArrayInputStream(content)) {
 			admin().putObject(PutObjectArgs.builder().bucket(BUCKET).object(key)

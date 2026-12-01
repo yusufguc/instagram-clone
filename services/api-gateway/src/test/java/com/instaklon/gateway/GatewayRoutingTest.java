@@ -125,15 +125,29 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
+	void theMediaApiDocumentIsServedByMediaServiceAtItsOwnPathWithoutAToken() {
+		client.get().uri("/v3/api-docs/media").exchange().expectStatus().isOk()
+				.expectBody(String.class).isEqualTo("media:/v3/api-docs");
+
+		assertThat(MEDIA.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
+		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+		assertThat(NOTIFICATION.seen()).isEmpty();
+		assertThat(MODERATION.seen()).isEmpty();
+	}
+
+	@Test
 	void theMonolithsApiDocumentStaysWhereItWas() {
-		for (String path : List.of("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx")) {
+		for (String path : List.of("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx",
+				"/v3/api-docs/mediax")) {
 			client.get().uri(path).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("upstream:" + path);
 		}
 
 		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri)
-				.containsExactly("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx");
+				.containsExactly("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx",
+						"/v3/api-docs/mediax");
 		assertThat(NOTIFICATION.seen()).isEmpty();
 		assertThat(MODERATION.seen()).isEmpty();
+		assertThat(MEDIA.seen()).isEmpty();
 	}
 
 	@Test

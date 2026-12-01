@@ -5,6 +5,8 @@ import io.minio.GetObjectArgs;
 import io.minio.GetObjectResponse;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import io.minio.http.Method;
 import org.slf4j.Logger;
@@ -15,12 +17,14 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Reads photos from Garage and signs their addresses. Read only on purpose: this service never creates the bucket
- * and has no write permission yet (ADR-0014; the write key arrives with the upload, step 5).
+ * Reads photos from Garage, signs their addresses and, since the upload moved here (ADR-0014 step 5), writes them. The
+ * key may read and write the bucket but does not own it, and this service never creates the bucket.
  */
 @Component
 public class MediaStorage {
@@ -63,6 +67,27 @@ public class MediaStorage {
 		}
 	}
 
+	/** @throws StorageUnavailableException the object could not be written */
+	public void put(String key, byte[] content, String contentType) {
+		try (InputStream stream = new ByteArrayInputStream(content)) {
+			client.putObject(PutObjectArgs.builder().bucket(bucket).object(key).stream(stream, content.length, -1)
+					.contentType(contentType).build());
+		}
+		catch (Exception e) {
+			throw new StorageUnavailableException("unable to upload " + key, e);
+		}
+	}
+
+	/** @throws StorageUnavailableException the object could not be removed */
+	public void delete(String key) {
+		try {
+			client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key).build());
+		}
+		catch (Exception e) {
+			throw new StorageUnavailableException("unable to delete " + key, e);
+		}
+	}
+
 	/**
 	 * A one-hour address the browser can load the object from. Whether the object exists is not checked.
 	 *
@@ -95,7 +120,7 @@ public class MediaStorage {
 		}
 	}
 
-	/** Only says so when the bucket is missing: creating it is the monolith's job, and this service must not write. */
+	/** Only says so when the bucket is missing: creating it is the monolith's job (until step 6), not this service's. */
 	@EventListener(ApplicationReadyEvent.class)
 	void warnIfBucketIsMissing() {
 		try {

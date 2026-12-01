@@ -26,6 +26,7 @@ abstract class GatewayTestBase {
 	static final UpstreamStub UPSTREAM = new UpstreamStub();
 	static final UpstreamStub MODERATION = new UpstreamStub("moderation");
 	static final UpstreamStub NOTIFICATION = new UpstreamStub("notification");
+	static final UpstreamStub MEDIA = new UpstreamStub("media");
 	static final JwksStub JWKS = new JwksStub(KEY);
 
 	@DynamicPropertySource
@@ -33,6 +34,7 @@ abstract class GatewayTestBase {
 		registry.add("GATEWAY_MONOLITH_URI", UPSTREAM::uri);
 		registry.add("GATEWAY_MODERATION_URI", MODERATION::uri);
 		registry.add("GATEWAY_NOTIFICATION_URI", NOTIFICATION::uri);
+		registry.add("GATEWAY_MEDIA_URI", MEDIA::uri);
 	}
 
 	// Not in stubs(): a property a subclass registers does not override one registered here.
@@ -53,6 +55,7 @@ abstract class GatewayTestBase {
 		UPSTREAM.forget();
 		MODERATION.forget();
 		NOTIFICATION.forget();
+		MEDIA.forget();
 	}
 
 	static String bearer(String token) {

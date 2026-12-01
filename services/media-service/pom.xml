@@ -41,10 +41,22 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-kafka</artifactId>
 		</dependency>
-		<!-- The HTTP port (8085). Nothing is served on it yet; the browser's upload arrives in ADR-0014 step 5. -->
+		<!-- The HTTP port (8085): the browser's upload (ADR-0014 step 5) and the actuator endpoints. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+		<!-- Checks the monolith's access tokens itself (RS256, key set over HTTP), as notification-service does. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+		</dependency>
+		<!-- Publishes this service's own API document at /v3/api-docs (the document only, no Swagger UI), as
+		     notification-service does; the frontend's types are generated from it and the others together. -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+			<version>2.8.6</version>
 		</dependency>
 		<!-- The gRPC server (9085): Spring Boot 4.1's own starter (Spring gRPC, grpc-java 1.80 from Boot's BOM). -->
 		<dependency>

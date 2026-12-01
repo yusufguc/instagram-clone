@@ -126,6 +126,8 @@ services:
       GATEWAY_MODERATION_URI: http://moderation-service:8081
       # The notification API (/api/notifications/**) is answered by notification-service (ADR-0013).
       GATEWAY_NOTIFICATION_URI: http://notification-service:8084
+      # The upload (/api/media/**, step 5) and media-service's API document are answered by media-service (ADR-0014).
+      GATEWAY_MEDIA_URI: http://media-service:8085
       # The keys that verify access tokens, fetched from the monolith's container (never through a route).
       GATEWAY_JWKS_URI: http://app:8082/.well-known/jwks.json
       INSTAKLON_REDIS_HOST: redis
@@ -189,9 +191,11 @@ services:
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
-  # Owns the photos (ADR-0014): reads Garage with a key of its own that can only read, signs image addresses, and answers
-  # gRPC on :9085, and records who owns each photo from the post-uploaded and media-imports topics (step 2). moderation-service calls it (step 3). Needs the 'media' database (scripts/setup.sh creates it) and the
-  # read-only Garage key (scripts/setup-garage.sh; its dev values are the defaults of the service). Start with
+  # Owns the photos (ADR-0014): takes the browser's upload (POST /api/media, step 5), reads and writes Garage with a key of its
+  # own (read and write, not owner), signs image addresses, answers gRPC on :9085, and records who owns each photo (from the
+  # upload, and from the post-uploaded and media-imports topics). moderation-service and the monolith call it. Needs the
+  # 'media' database (scripts/setup.sh creates it) and its Garage key (scripts/setup-garage.sh; its dev values are the
+  # defaults of the service). Start with
   # scripts/setup.sh --with-app, or: docker compose --profile app up -d --build media-service
   media-service:
     profiles: ["app"]
@@ -210,7 +214,7 @@ services:
     cpus: 0.5
     mem_limit: 352m
     memswap_limit: 352m
-    # :8085 (HTTP, nothing served yet) and :9085 (gRPC, internal: the gateway never routes it) are published on the
+    # :8085 (HTTP, the upload: it checks the same access tokens itself) and :9085 (gRPC, internal: the gateway never routes it) are published on the
     # loopback only, for development tools such as grpcurl. Other containers reach them inside the network. Actuator is on
     # :8095, which is not routed either.
     ports:
@@ -223,6 +227,8 @@ services:
       MALLOC_ARENA_MAX: "2"
       MEDIA_DB_HOST: postgres
       MEDIA_DB_PORT: 5432
+      # The monolith's public keys (ADR-0010), for the access tokens of the upload.
+      MEDIA_JWKS_URI: http://app:8082/.well-known/jwks.json
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       # The address the browser loads images from (links are signed for it).
