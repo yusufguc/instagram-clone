@@ -1,8 +1,9 @@
 package com.instaklon.post;
 
 import com.instaklon.common.BadRequestException;
+import com.instaklon.common.ConflictException;
 import com.instaklon.common.NotFoundException;
-import com.instaklon.media.GrpcMediaUrls;
+import com.instaklon.media.MediaServiceClient;
 import com.instaklon.media.MediaService;
 import com.instaklon.media.OrphanMediaCleaner;
 import com.instaklon.media.UploadedMedia;
@@ -12,6 +13,7 @@ import com.instaklon.events.post.PostUploadedEvent;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
 import com.instaklon.outbox.OutboxPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
@@ -37,13 +39,13 @@ public class PostService {
 	private final PostEngagementStats engagementStats;
 	private final PostAccessPolicy accessPolicy;
 	private final OrphanMediaCleaner orphanMedia;
-	private final GrpcMediaUrls mediaUrls;
+	private final MediaServiceClient mediaClient;
 
 	public PostService(PostRepository postRepository, OutboxPublisher outbox, PlatformTransactionManager transactionManager,
 			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats,
-			PostAccessPolicy accessPolicy, OrphanMediaCleaner orphanMedia, GrpcMediaUrls mediaUrls) {
+			PostAccessPolicy accessPolicy, OrphanMediaCleaner orphanMedia, MediaServiceClient mediaClient) {
 		this.orphanMedia = orphanMedia;
-		this.mediaUrls = mediaUrls;
+		this.mediaClient = mediaClient;
 		this.postRepository = postRepository;
 		this.outbox = outbox;
 		this.transaction = new TransactionTemplate(transactionManager);
@@ -53,31 +55,46 @@ public class PostService {
 		this.accessPolicy = accessPolicy;
 	}
 
+	/**
+	 * Step 5 of ADR-0014: the photo is already in storage, uploaded to media-service by this user. Asks media-service whether
+	 * the caller owns the key, with one answer for "not yours" and "no such key" (a 400, so the response does not say which
+	 * keys exist). An outage of media-service is a {@link MediaUnavailableException} (503): a post is never accepted on a key
+	 * nobody could check.
+	 *
+	 * A failed save does not delete anything: the upload stays valid and the user may try again; an upload that is never
+	 * posted is cleaned up later (ADR-0014).
+	 */
+	public PostResponse createPostFromKey(Long userId, String mediaKey, String caption) {
+		validateCaption(caption);
+		if (mediaKey == null || mediaKey.isBlank()) {
+			throw new BadRequestException("mediaKey must not be blank");
+		}
+		MediaServiceClient.OwnedMedia owned = mediaClient.checkOwner(mediaKey, userId)
+				.orElseThrow(() -> new BadRequestException("mediaKey is not valid"));
+
+		Post saved;
+		try {
+			saved = save(userId, caption, mediaKey, owned.thumbnailKey());
+		}
+		catch (DataIntegrityViolationException e) {
+			// V24: one photo, one post. Only the owner gets here (the check above), so this does not leak anything.
+			if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("idx_posts_media_key_unique")) {
+				throw new ConflictException("this photo already has a post");
+			}
+			throw e;
+		}
+		return toResponse(saved, userId);
+	}
+
+	/** @deprecated the photo goes to {@code POST /api/media}; removed in ADR-0014 step 6 */
+	@Deprecated
 	public PostResponse createPost(Long userId, String caption, MultipartFile image) {
 		validateCaption(caption);
 		UploadedMedia media = mediaService.upload(image);
 
-		// The post and the "post uploaded" event are saved together or not at all, and Kafka is never waited on:
-		// the outbox relay sends the event once Kafka is reachable, so an outage cannot orphan a PENDING post
-		// or fail the request after the post already exists.
 		Post saved;
 		try {
-			saved = transaction.execute(status -> {
-				Post created = postRepository.save(Post.builder()
-						.userId(userId)
-						.caption(caption)
-						.status(PostStatus.PENDING)
-						.mediaKey(media.mediaKey())
-						.thumbnailKey(media.thumbnailKey())
-						.build());
-				// The username and caption travel with the question so the admin queue (moderation-service) can show the
-				// post without asking back (ADR-0012).
-				String username = userRepository.findById(userId).map(User::getUsername).orElse(null);
-				outbox.publish(Topics.POST_UPLOADED, created.getId().toString(), new PostUploadedEvent(created.getId(),
-						created.getUserId(), created.getMediaKey(), username, created.getCaption(),
-						created.getCreatedAt().toEpochMilli(), created.getThumbnailKey()));
-				return created;
-			});
+			saved = save(userId, caption, media.mediaKey(), media.thumbnailKey());
 		}
 		catch (RuntimeException e) {
 			// The files are already in storage, which cannot be rolled back with the transaction.
@@ -86,6 +103,30 @@ public class PostService {
 		}
 
 		return toResponse(saved, userId);
+	}
+
+	/**
+	 * The post and the "post uploaded" event are saved together or not at all, and Kafka is never waited on: the outbox relay
+	 * sends the event once Kafka is reachable, so an outage cannot orphan a PENDING post or fail the request after the post
+	 * already exists.
+	 */
+	private Post save(Long userId, String caption, String mediaKey, String thumbnailKey) {
+		return transaction.execute(status -> {
+			Post created = postRepository.save(Post.builder()
+					.userId(userId)
+					.caption(caption)
+					.status(PostStatus.PENDING)
+					.mediaKey(mediaKey)
+					.thumbnailKey(thumbnailKey)
+					.build());
+			// The username and caption travel with the question so the admin queue (moderation-service) can show the
+			// post without asking back (ADR-0012).
+			String username = userRepository.findById(userId).map(User::getUsername).orElse(null);
+			outbox.publish(Topics.POST_UPLOADED, created.getId().toString(), new PostUploadedEvent(created.getId(),
+					created.getUserId(), created.getMediaKey(), username, created.getCaption(),
+					created.getCreatedAt().toEpochMilli(), created.getThumbnailKey()));
+			return created;
+		});
 	}
 
 	public PostResponse getPost(Long id, Long viewerId) {
@@ -129,7 +170,7 @@ public class PostService {
 
 		// One call for the whole page. An address that did not come back (media-service is out of reach) is null, and the
 		// card is built without that image.
-		Map<String, String> imageUrls = mediaUrls.signedUrls(posts.stream()
+		Map<String, String> imageUrls = mediaClient.signedUrls(posts.stream()
 				.flatMap(post -> Stream.of(post.getMediaKey(), post.getThumbnailKey())).filter(Objects::nonNull).toList());
 
 		return posts.stream()

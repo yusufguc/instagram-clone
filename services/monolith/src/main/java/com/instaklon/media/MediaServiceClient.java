@@ -1,5 +1,7 @@
 package com.instaklon.media;
 
+import com.instaklon.contracts.media.CheckOwnerReply;
+import com.instaklon.contracts.media.CheckOwnerRequest;
 import com.instaklon.contracts.media.MediaGrpc;
 import com.instaklon.contracts.media.SignedUrlsRequest;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -23,16 +25,28 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Asks media-service for the browser's addresses of a page's images (ADR-0014): one {@code GetSignedUrls} call per page of
- * posts, however many posts it has.
+ * The monolith's one connection to media-service (ADR-0014): one channel, two calls with their own deadline and circuit
+ * breaker each. Called {@code GrpcMediaUrls} until step 5 added the second call.
  *
- * The feed must not depend on media-service being up, so this class never throws: when the call fails, is too slow or the
- * circuit is open, it logs one warning, counts {@code instaklon.posts.images_skipped{reason=media_unavailable}} and returns
- * an empty map. The caller then builds the cards without {@code imageUrl} and {@code thumbnailUrl}, which the frontend
- * already shows as a missing image.
+ * <b>{@link #signedUrls}</b> asks for the browser's addresses of a page's images: one {@code GetSignedUrls} call per page of
+ * posts, however many posts it has. The feed must not depend on media-service being up, so this call never throws: when it
+ * fails, is too slow or the circuit is open, it logs one warning, counts
+ * {@code instaklon.posts.images_skipped{reason=media_unavailable}} and returns an empty map. The caller then builds the
+ * cards without {@code imageUrl} and {@code thumbnailUrl}, which the frontend already shows as a missing image.
+ *
+ * <b>{@link #checkOwner}</b> asks, before a post is created from a media key (step 5), whether this user uploaded that
+ * photo. Here a failure cannot be hidden: nobody may post a photo whose owner is unknown, so the call throws
+ * {@link MediaUnavailableException} (the API answers 503) after logging and counting
+ * {@code instaklon.posts.create_unavailable{reason=media_unavailable}}. Deadline 1 s, no retry, a circuit breaker of its
+ * own with the same settings as the other one (so an outage of the feed's call does not open this one, and the other way
+ * round); an open circuit makes no call. "Not owned" and "no such key" are answers, not failures: they are
+ * {@code Optional.empty()}, and they do not count against the breaker.
+ *
+ * Everything below describes the signed-URLs call and the channel they share:
  *
  * <ul>
  * <li>Deadline 300 ms and no retry: a page that waits for a second try is a page that is slow for everybody.</li>
@@ -61,9 +75,9 @@ import java.util.concurrent.TimeUnit;
  * </ul>
  */
 @Component
-public class GrpcMediaUrls implements DisposableBean {
+public class MediaServiceClient implements DisposableBean {
 
-	private static final Logger log = LoggerFactory.getLogger(GrpcMediaUrls.class);
+	private static final Logger log = LoggerFactory.getLogger(MediaServiceClient.class);
 
 	/** Not a real object: media-service signs any key. */
 	static final String WARMUP_KEY = "warmup";
@@ -71,28 +85,35 @@ public class GrpcMediaUrls implements DisposableBean {
 	private final ManagedChannel channel;
 	private final MediaGrpc.MediaBlockingStub stub;
 	private final Duration timeout;
+	private final Duration checkOwnerTimeout;
 	private final CircuitBreaker breaker;
+	private final CircuitBreaker ownerBreaker;
 	private final MeterRegistry meters;
 	private final Duration warmupTimeout;
 
-	public GrpcMediaUrls(ObservationRegistry observationRegistry, MeterRegistry meters,
+	public MediaServiceClient(ObservationRegistry observationRegistry, MeterRegistry meters,
 			@Value("${app.media.grpc-target}") String target,
 			@Value("${app.media.signed-urls-timeout}") Duration timeout,
+			@Value("${app.media.check-owner-timeout:PT1S}") Duration checkOwnerTimeout,
 			@Value("${app.media.warmup-timeout:PT60S}") Duration warmupTimeout) {
 		// Plain text: media-service is on the internal network and nothing authenticates gRPC there (ADR-0014).
 		this.channel = ManagedChannelBuilder.forTarget(target).usePlaintext()
 				.intercept(new ObservationGrpcClientInterceptor(observationRegistry)).build();
 		this.stub = MediaGrpc.newBlockingStub(channel);
 		this.timeout = timeout;
+		this.checkOwnerTimeout = checkOwnerTimeout;
 		this.meters = meters;
 		this.warmupTimeout = warmupTimeout;
-		this.breaker = newBreaker();
+		this.breaker = newBreaker("media-signed-urls");
+		this.ownerBreaker = newBreaker("media-check-owner");
 		// A circuit that half-opens lets probes through: they must find a channel that is connecting, not one sleeping in backoff.
-		breaker.getEventPublisher().onStateTransition(event -> {
-			if (event.getStateTransition().getToState() == CircuitBreaker.State.HALF_OPEN) {
-				channel.resetConnectBackoff();
-			}
-		});
+		for (CircuitBreaker each : List.of(breaker, ownerBreaker)) {
+			each.getEventPublisher().onStateTransition(event -> {
+				if (event.getStateTransition().getToState() == CircuitBreaker.State.HALF_OPEN) {
+					channel.resetConnectBackoff();
+				}
+			});
+		}
 		channel.getState(true);
 	}
 
@@ -116,6 +137,48 @@ public class GrpcMediaUrls implements DisposableBean {
 		}
 	}
 
+	/**
+	 * The thumbnail key of the photo (null when it has none) if {@code userId} uploaded {@code mediaKey}; empty when the key is
+	 * unknown or belongs to someone else (media-service does not tell which, and neither does this).
+	 *
+	 * @throws MediaUnavailableException media-service is unreachable, too slow, failed, or the circuit is open
+	 */
+	public Optional<OwnedMedia> checkOwner(String mediaKey, long userId) {
+		try {
+			CheckOwnerReply reply = CircuitBreaker.decorateSupplier(ownerBreaker, () -> callCheckOwner(mediaKey, userId)).get();
+			if (!reply.getOwned()) {
+				return Optional.empty();
+			}
+			return Optional.of(new OwnedMedia(reply.getThumbnailKey().isEmpty() ? null : reply.getThumbnailKey()));
+		}
+		catch (CallNotPermittedException e) {
+			throw unavailableForCreate("circuit " + ownerBreaker.getName() + " is open, no call made", e);
+		}
+		catch (MediaUnavailableException e) {
+			throw unavailableForCreate(e.getMessage(), e);
+		}
+	}
+
+	/** What media-service said about a key that the user owns. */
+	public record OwnedMedia(String thumbnailKey) {
+	}
+
+	private CheckOwnerReply callCheckOwner(String mediaKey, long userId) {
+		try {
+			return waitingWhenProbing(ownerBreaker).withDeadlineAfter(checkOwnerTimeout.toMillis(), TimeUnit.MILLISECONDS)
+					.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey(mediaKey).setUserId(userId).build());
+		}
+		catch (StatusRuntimeException e) {
+			throw new MediaUnavailableException("media-service " + e.getStatus().getCode() + " on CheckOwner", e);
+		}
+	}
+
+	private MediaUnavailableException unavailableForCreate(String reason, Throwable cause) {
+		log.warn("post not created, media-service cannot confirm the photo: {}", reason);
+		meters.counter("instaklon.posts.create_unavailable", "reason", "media_unavailable").increment();
+		return cause instanceof MediaUnavailableException unavailable ? unavailable : new MediaUnavailableException(reason, cause);
+	}
+
 	/** Starts the warm-up call on a daemon thread, so that startup does not wait for it. */
 	@EventListener(ApplicationReadyEvent.class)
 	void warmUpInBackground() {
@@ -135,21 +198,34 @@ public class GrpcMediaUrls implements DisposableBean {
 		}
 		catch (RuntimeException e) {
 			log.info("GetSignedUrls warm-up skipped, media-service is not ready: {}", e.toString());
+			return;
+		}
+		// The same for CheckOwner (its first call reaches the database): the first post created after a start must not
+		// spend its one second on cold code. A key nobody owns, user 0: the answer is "not owned".
+		started = System.nanoTime();
+		try {
+			stub.withWaitForReady().withDeadlineAfter(warmupTimeout.toMillis(), TimeUnit.MILLISECONDS)
+					.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey(WARMUP_KEY).setUserId(0).build());
+			log.info("CheckOwner warm-up took {} ms", (System.nanoTime() - started) / 1_000_000);
+		}
+		catch (RuntimeException e) {
+			log.info("CheckOwner warm-up skipped: {}", e.toString());
 		}
 	}
 
-	/** The circuit breaker, for tests that need to start from a closed circuit or to look at its state. */
+	/** The signed-URLs circuit breaker, for tests that need to start from a closed circuit or to look at its state. */
 	public CircuitBreaker breaker() {
 		return breaker;
 	}
 
+	/** The CheckOwner circuit breaker, for the same. */
+	public CircuitBreaker ownerBreaker() {
+		return ownerBreaker;
+	}
+
 	private Map<String, String> call(List<String> keys) {
 		try {
-			// A probe waits for the reconnect (within its deadline) instead of being rejected by a channel that has not yet
-			// left TRANSIENT_FAILURE; other calls stay fail-fast so that a down media-service costs the feed nothing.
-			MediaGrpc.MediaBlockingStub callStub = breaker.getState() == CircuitBreaker.State.HALF_OPEN
-					? stub.withWaitForReady() : stub;
-			return callStub.withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
+			return waitingWhenProbing(breaker).withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
 					.getSignedUrls(SignedUrlsRequest.newBuilder().addAllKeys(keys).build()).getUrlsMap();
 		}
 		catch (StatusRuntimeException e) {
@@ -158,14 +234,22 @@ public class GrpcMediaUrls implements DisposableBean {
 		}
 	}
 
+	/**
+	 * A probe waits for the reconnect (within its deadline) instead of being rejected by a channel that has not yet left
+	 * TRANSIENT_FAILURE; other calls stay fail-fast so that a down media-service costs the caller nothing.
+	 */
+	private MediaGrpc.MediaBlockingStub waitingWhenProbing(CircuitBreaker circuit) {
+		return circuit.getState() == CircuitBreaker.State.HALF_OPEN ? stub.withWaitForReady() : stub;
+	}
+
 	private Map<String, String> skipped(String reason) {
 		log.warn("posts are answered without images: {}", reason);
 		meters.counter("instaklon.posts.images_skipped", "reason", "media_unavailable").increment();
 		return Map.of();
 	}
 
-	private static CircuitBreaker newBreaker() {
-		CircuitBreaker breaker = CircuitBreaker.of("media-signed-urls", CircuitBreakerConfig.custom()
+	private static CircuitBreaker newBreaker(String name) {
+		CircuitBreaker breaker = CircuitBreaker.of(name, CircuitBreakerConfig.custom()
 				.slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED).slidingWindowSize(20)
 				.minimumNumberOfCalls(10).failureRateThreshold(50)
 				.waitDurationInOpenState(Duration.ofSeconds(10)).permittedNumberOfCallsInHalfOpenState(3)
@@ -178,14 +262,6 @@ public class GrpcMediaUrls implements DisposableBean {
 	@Override
 	public void destroy() throws InterruptedException {
 		channel.shutdown().awaitTermination(2, TimeUnit.SECONDS);
-	}
-
-	private static class MediaUnavailableException extends RuntimeException {
-
-		MediaUnavailableException(String message, Throwable cause) {
-			super(message, cause);
-		}
-
 	}
 
 }
