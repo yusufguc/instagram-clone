@@ -51,6 +51,13 @@ import java.util.concurrent.TimeUnit;
  * default), because the monolith is ready in about 7 s and media-service in about 13 s: without waiting, the call would
  * usually fail at once on a channel that is still reconnecting and warm nothing. It does not use the circuit breaker and is not
  * counted as a skipped image, and its failure is only logged: media-service may simply not be up yet.</li>
+ * <li>Recovery after an outage was slow: with media-service down about 25 s and back, images returned 38 s after it
+ * restarted (19 s after it was ready). The half-open probes still failed at once with UNAVAILABLE, because the channel
+ * was in gRPC's reconnect backoff, where calls are rejected without a connection attempt. When the circuit half-opens
+ * the channel's backoff is reset, so it reconnects immediately and the probes find a connecting channel; a probe also waits for
+ * the channel to be ready (within its deadline) instead of being rejected in the instant before it leaves
+ * TRANSIENT_FAILURE. The first call after the reconnect can still be slow, as
+ * media-service's gRPC path is cold (one probe hit the 300 ms deadline); that is accepted.</li>
  * </ul>
  */
 @Component
@@ -80,6 +87,12 @@ public class GrpcMediaUrls implements DisposableBean {
 		this.meters = meters;
 		this.warmupTimeout = warmupTimeout;
 		this.breaker = newBreaker();
+		// A circuit that half-opens lets probes through: they must find a channel that is connecting, not one sleeping in backoff.
+		breaker.getEventPublisher().onStateTransition(event -> {
+			if (event.getStateTransition().getToState() == CircuitBreaker.State.HALF_OPEN) {
+				channel.resetConnectBackoff();
+			}
+		});
 		channel.getState(true);
 	}
 
@@ -132,7 +145,11 @@ public class GrpcMediaUrls implements DisposableBean {
 
 	private Map<String, String> call(List<String> keys) {
 		try {
-			return stub.withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
+			// A probe waits for the reconnect (within its deadline) instead of being rejected by a channel that has not yet
+			// left TRANSIENT_FAILURE; other calls stay fail-fast so that a down media-service costs the feed nothing.
+			MediaGrpc.MediaBlockingStub callStub = breaker.getState() == CircuitBreaker.State.HALF_OPEN
+					? stub.withWaitForReady() : stub;
+			return callStub.withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
 					.getSignedUrls(SignedUrlsRequest.newBuilder().addAllKeys(keys).build()).getUrlsMap();
 		}
 		catch (StatusRuntimeException e) {
