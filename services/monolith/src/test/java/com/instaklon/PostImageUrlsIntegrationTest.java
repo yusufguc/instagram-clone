@@ -214,4 +214,62 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 		assertThat(media.traceparents.get(0)).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]");
 	}
 
+	@Test
+	void theStartUpWarmUpReachedMediaServiceWithTheDummyKey() throws InterruptedException {
+		for (int i = 0; i < 100 && media.warmupCalls.get() == 0; i++) {
+			Thread.sleep(50);
+		}
+		assertThat(media.warmupCalls.get()).isGreaterThanOrEqualTo(1);
+	}
+
+	@Test
+	void aWarmUpCallIsOutsideTheCircuitBreakerAndTheSkippedCounter() {
+		int callsBefore = media.warmupCalls.get();
+		double skippedBefore = skipped();
+
+		mediaUrls.warmUp();
+
+		assertThat(media.warmupCalls.get()).isEqualTo(callsBefore + 1);
+		assertThat(media.signedUrlsCalls.get()).isZero();
+		assertThat(mediaUrls.breaker().getMetrics().getNumberOfBufferedCalls()).isZero();
+		assertThat(skipped()).isEqualTo(skippedBefore);
+	}
+
+	@Test
+	void aFailingWarmUpIsSwallowed() {
+		media.failWith = Status.UNAVAILABLE;
+		double skippedBefore = skipped();
+
+		mediaUrls.warmUp();
+
+		assertThat(mediaUrls.breaker().getMetrics().getNumberOfBufferedCalls()).isZero();
+		assertThat(mediaUrls.breaker().getMetrics().getNumberOfFailedCalls()).isZero();
+		assertThat(skipped()).isEqualTo(skippedBefore);
+	}
+
+	@Test
+	void theWarmUpWaitsForAMediaServiceThatIsNotListeningYet() throws Exception {
+		int port;
+		try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+			port = socket.getLocalPort();
+		}
+		GrpcMediaUrls late = new GrpcMediaUrls(io.micrometer.observation.ObservationRegistry.NOOP,
+				new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), "127.0.0.1:" + port,
+				java.time.Duration.ofMillis(300), java.time.Duration.ofSeconds(5));
+		FakeMediaServer lateServer = new FakeMediaServer();
+		try {
+			Thread warmUp = new Thread(late::warmUp);
+			warmUp.start();
+			Thread.sleep(1000);
+			lateServer.start(port);
+			warmUp.join(10_000);
+
+			assertThat(lateServer.warmupCalls.get()).isEqualTo(1);
+		}
+		finally {
+			late.destroy();
+			lateServer.stop();
+		}
+	}
+
 }

@@ -3,6 +3,8 @@ package com.instaklon;
 import com.instaklon.contracts.media.MediaGrpc;
 import com.instaklon.contracts.media.SignedUrlsReply;
 import com.instaklon.contracts.media.SignedUrlsRequest;
+import io.grpc.Context;
+import io.grpc.Contexts;
 import io.grpc.Metadata;
 import io.grpc.Server;
 import io.grpc.ServerCall;
@@ -26,6 +28,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 class FakeMediaServer extends MediaGrpc.MediaImplBase {
 
 	final AtomicInteger signedUrlsCalls = new AtomicInteger();
+	/**
+	 * Requests for the start-up warm-up key. They are counted here and nowhere else (and never reset), because the warm-up is
+	 * asynchronous and may land after a test's {@link #reset()}.
+	 */
+	final AtomicInteger warmupCalls = new AtomicInteger();
 	/** The keys of each GetSignedUrls request, in the order the requests arrived. */
 	final List<List<String>> requestedKeys = new CopyOnWriteArrayList<>();
 	/** The {@code traceparent} header of each call (null when the call had none), in the order they arrived. */
@@ -36,19 +43,32 @@ class FakeMediaServer extends MediaGrpc.MediaImplBase {
 	/** Every call waits this long before it answers. */
 	volatile long delayMillis;
 
+	private static final Context.Key<String> TRACEPARENT = Context.key("traceparent");
+
 	private Server server;
 
 	int start() throws IOException {
+		return start(0);
+	}
+
+	int start(int port) throws IOException {
 		ServerInterceptor recordTraceparent = new ServerInterceptor() {
 			@Override
 			public <Q, R> ServerCall.Listener<Q> interceptCall(ServerCall<Q, R> call, Metadata headers, ServerCallHandler<Q, R> next) {
-				traceparents.add(headers.get(Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER)));
-				return next.startCall(call, headers);
+				// Recorded by the handler, which knows whether this is the warm-up call.
+				String traceparent = headers.get(Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER));
+				return Contexts.interceptCall(Context.current().withValue(TRACEPARENT, traceparent), call, headers, next);
 			}
 		};
-		server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+		server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", port))
 				.addService(ServerInterceptors.intercept(this, recordTraceparent)).build().start();
 		return server.getPort();
+	}
+
+	void stop() {
+		if (server != null) {
+			server.shutdownNow();
+		}
 	}
 
 	void reset() {
@@ -65,8 +85,14 @@ class FakeMediaServer extends MediaGrpc.MediaImplBase {
 
 	@Override
 	public void getSignedUrls(SignedUrlsRequest request, StreamObserver<SignedUrlsReply> out) {
-		signedUrlsCalls.incrementAndGet();
-		requestedKeys.add(List.copyOf(request.getKeysList()));
+		if (request.getKeysList().equals(List.of("warmup"))) {
+			warmupCalls.incrementAndGet();
+		}
+		else {
+			signedUrlsCalls.incrementAndGet();
+			requestedKeys.add(List.copyOf(request.getKeysList()));
+			traceparents.add(TRACEPARENT.get());
+		}
 		if (delayMillis > 0) {
 			try {
 				Thread.sleep(delayMillis);

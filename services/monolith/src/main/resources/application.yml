@@ -164,6 +164,10 @@ app:
     # GrpcMediaUrls. While media-service is out of reach the feed answers without images.
     grpc-target: ${INSTAKLON_MEDIA_GRPC_TARGET:localhost:9085}
     signed-urls-timeout: PT0.3S
+    # The one call made in the background once the application is ready, so that the first page does not pay for cold code
+    # (first call measured at 278 ms against a 300 ms deadline). It waits for the channel to be ready, so this is how long it
+    # waits for media-service to come up (it starts later than the monolith). Its failure is only logged.
+    warmup-timeout: PT60S
   trending:
     # The Discover ranking (Redis) is rebuilt from the likes table at start and then every reconcile-interval, so it
     # recovers from Redis losing its data or from likes made while Redis was down.
