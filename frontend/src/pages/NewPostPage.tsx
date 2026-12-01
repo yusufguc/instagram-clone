@@ -12,6 +12,14 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024
 const POLL_INTERVAL_MS = 2000
 const POLL_ATTEMPTS = 30
 
+const UNAVAILABLE_TEXT = 'Fotoğraf servisi şu an yanıt vermiyor. Biraz sonra tekrar dene.'
+
+// openapi-fetch has already read the body of an error answer and hands it over as `error` (the document does not declare it).
+function failureMessage(response: Response, error: unknown): string {
+  if (response.status === 503) return UNAVAILABLE_TEXT
+  return toApiError(response.status, error).message
+}
+
 const STATUS_TEXT: Record<Post['status'], string> = {
   PENDING: 'Gönderin inceleniyor…',
   PUBLISHED: 'Gönderin yayınlandı.',
@@ -34,6 +42,11 @@ export default function NewPostPage() {
   const [sending, setSending] = useState(false)
   const [created, setCreated] = useState<Post | null>(null)
   const [gaveUp, setGaveUp] = useState(false)
+
+  // Two steps (ADR-0014): the photo goes to the media service and comes back as a key, then the post is created from the
+  // key. When the second step fails because the service is out of reach, the photo is already uploaded: the next try
+  // sends the same key instead of uploading the photo again.
+  const uploadedRef = useRef<{ file: File; mediaKey: string } | null>(null)
 
   // The preview URL is made in the event handler that picks the file and freed
   // when the file changes or the page goes away.
@@ -83,6 +96,7 @@ export default function NewPostPage() {
 
   function chooseFile(next: File | null) {
     setError(null)
+    uploadedRef.current = null
     if (next && !next.type.startsWith('image/')) {
       setFile(null)
       setPreview(null)
@@ -106,20 +120,32 @@ export default function NewPostPage() {
     setSending(true)
     setError(null)
     try {
-      const { data, response } = await api.POST('/api/posts', {
-        body: { caption: text, image: '' },
-        bodySerializer: () => {
-          const form = new FormData()
-          form.append('caption', text)
-          form.append('image', file)
-          return form
-        },
-      })
+      let mediaKey = uploadedRef.current?.file === file ? uploadedRef.current.mediaKey : undefined
+      if (!mediaKey) {
+        const { data: uploaded, error: uploadError, response } = await api.POST('/api/media', {
+          body: { image: '' },
+          bodySerializer: () => {
+            const form = new FormData()
+            form.append('image', file)
+            return form
+          },
+        })
+        if (!uploaded) {
+          setError(failureMessage(response, uploadError))
+          return
+        }
+        mediaKey = uploaded.mediaKey
+        uploadedRef.current = { file, mediaKey }
+      }
+      const { data, error: createError, response } = await api.POST('/api/posts', { body: { mediaKey, caption: text } })
       if (data) {
+        uploadedRef.current = null
         setGaveUp(false)
         setCreated(data)
       } else {
-        setError(toApiError(response.status, await response.clone().json().catch(() => undefined)).message)
+        // Only "try again" keeps the uploaded photo; any other answer means the key will not work.
+        if (response.status !== 503) uploadedRef.current = null
+        setError(failureMessage(response, createError))
       }
     } catch {
       setError('Gönderi yüklenemedi. Bağlantını kontrol edip tekrar dene.')
@@ -129,6 +155,7 @@ export default function NewPostPage() {
   }
 
   function reset() {
+    uploadedRef.current = null
     setCreated(null)
     setFile(null)
     setPreview(null)

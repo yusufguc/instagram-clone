@@ -516,6 +516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a photo; the returned mediaKey is what POST /api/posts takes */
+        post: operations["uploadMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -548,6 +565,11 @@ export interface components {
             thumbnailUrl?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        CreatePostRequest: {
+            /** @description The mediaKey that POST /api/media returned */
+            mediaKey: string;
+            caption: string;
         };
         LikeResponse: {
             liked: boolean;
@@ -668,6 +690,10 @@ export interface components {
             /** Format: int64 */
             count: number;
         };
+        UploadResponse: {
+            mediaKey: string;
+            thumbnailKey: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -733,6 +759,7 @@ export interface operations {
                     /** Format: binary */
                     image: string;
                 };
+                "application/json": components["schemas"]["CreatePostRequest"];
             };
         };
         responses: {
@@ -1448,6 +1475,33 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FlaggedCountResponse"];
+                };
+            };
+        };
+    };
+    uploadMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    image: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored; the key to create the post with */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UploadResponse"];
                 };
             };
         };
