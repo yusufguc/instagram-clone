@@ -142,9 +142,6 @@ jwt:
 
 media:
   endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}
-  # Address embedded in presigned URLs (what the browser will call). Falls back
-  # to the internal endpoint; differs from it when the API runs in docker-compose.
-  public-endpoint: ${INSTAKLON_MEDIA_PUBLIC_ENDPOINT:${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}}
   bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
   access-key: ${INSTAKLON_MEDIA_ACCESS_KEY:GKe81be038c656c93a3a01f83e}
   secret-key: ${INSTAKLON_MEDIA_SECRET_KEY:c3e8ccd20011251f5a73dcbe838af65043dd2c3c2497817c25859ba0aaa0e4fe}

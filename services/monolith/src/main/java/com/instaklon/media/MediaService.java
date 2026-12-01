@@ -3,13 +3,10 @@ package com.instaklon.media;
 import com.instaklon.common.BadRequestException;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
-import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
-import io.minio.http.Method;
 import jakarta.annotation.PostConstruct;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,22 +20,18 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 @Service
 public class MediaService {
 
 	private static final int THUMBNAIL_WIDTH = 300;
-	private static final int PRESIGNED_URL_EXPIRY_SECONDS = 3600;
 
 	private final MinioClient minioClient;
-	private final MinioClient presignClient;
 	private final String bucket;
 
-	public MediaService(MinioClient minioClient, @Qualifier("presignMinioClient") MinioClient presignClient,
+	public MediaService(MinioClient minioClient,
 			@Value("${media.bucket}") String bucket) {
 		this.minioClient = minioClient;
-		this.presignClient = presignClient;
 		this.bucket = bucket;
 	}
 
@@ -108,20 +101,6 @@ public class MediaService {
 		}
 		catch (Exception e) {
 			throw new IllegalStateException("unable to delete media: " + key, e);
-		}
-	}
-
-	public String presignedUrl(String key) {
-		try {
-			return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
-					.method(Method.GET)
-					.bucket(bucket)
-					.object(key)
-					.expiry(PRESIGNED_URL_EXPIRY_SECONDS, TimeUnit.SECONDS)
-					.build());
-		}
-		catch (Exception e) {
-			throw new IllegalStateException("unable to generate presigned URL for: " + key, e);
 		}
 	}
 

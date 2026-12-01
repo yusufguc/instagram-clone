@@ -97,7 +97,6 @@ services:
       INSTAKLON_REDIS_HOST: redis
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
-      INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
       # media-service's gRPC port, inside the compose network (ADR-0014): the feed's image addresses come from there.
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces

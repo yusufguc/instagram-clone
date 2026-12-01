@@ -30,19 +30,4 @@ public class MediaConfig {
 				java.time.Duration.ofSeconds(30).toMillis());
 	}
 
-	// Signs URLs for the address the *client* will use. S3 signatures cover the
-	// Host header, so the URL can't just be rewritten afterwards. Presigning is
-	// a local computation (region is fixed), so this client never connects.
-	@Bean
-	public MinioClient presignMinioClient(
-			@Value("${media.public-endpoint}") String publicEndpoint,
-			@Value("${media.access-key}") String accessKey,
-			@Value("${media.secret-key}") String secretKey) {
-		return MinioClient.builder()
-				.endpoint(publicEndpoint)
-				.credentials(accessKey, secretKey)
-				.region("garage")
-				.build();
-	}
-
 }
