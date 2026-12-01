@@ -162,6 +162,11 @@ app:
     orphan-grace: PT24H
     max-orphan-share: 0.5
     cleanup-dry-run: false
+    # media-service's gRPC address (ADR-0014): internal network, plain text, never routed. The addresses of a page's images
+    # come from there in one call, with a deadline of signed-urls-timeout and no retry; the circuit breaker is in
+    # GrpcMediaUrls. While media-service is out of reach the feed answers without images.
+    grpc-target: ${INSTAKLON_MEDIA_GRPC_TARGET:localhost:9085}
+    signed-urls-timeout: PT0.3S
   trending:
     # The Discover ranking (Redis) is rebuilt from the likes table at start and then every reconcile-interval, so it
     # recovers from Redis losing its data or from likes made while Redis was down.

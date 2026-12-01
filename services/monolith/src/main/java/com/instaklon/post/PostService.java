@@ -2,6 +2,7 @@ package com.instaklon.post;
 
 import com.instaklon.common.BadRequestException;
 import com.instaklon.common.NotFoundException;
+import com.instaklon.media.GrpcMediaUrls;
 import com.instaklon.media.MediaService;
 import com.instaklon.media.OrphanMediaCleaner;
 import com.instaklon.media.UploadedMedia;
@@ -18,8 +19,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class PostService {
@@ -34,11 +37,13 @@ public class PostService {
 	private final PostEngagementStats engagementStats;
 	private final PostAccessPolicy accessPolicy;
 	private final OrphanMediaCleaner orphanMedia;
+	private final GrpcMediaUrls mediaUrls;
 
 	public PostService(PostRepository postRepository, OutboxPublisher outbox, PlatformTransactionManager transactionManager,
 			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats,
-			PostAccessPolicy accessPolicy, OrphanMediaCleaner orphanMedia) {
+			PostAccessPolicy accessPolicy, OrphanMediaCleaner orphanMedia, GrpcMediaUrls mediaUrls) {
 		this.orphanMedia = orphanMedia;
+		this.mediaUrls = mediaUrls;
 		this.postRepository = postRepository;
 		this.outbox = outbox;
 		this.transaction = new TransactionTemplate(transactionManager);
@@ -122,16 +127,22 @@ public class PostService {
 		Set<Long> likedByViewer = engagementStats.likedByViewer(viewerId, postIds);
 		Map<Long, Long> commentCounts = engagementStats.commentCounts(postIds);
 
+		// One call for the whole page. An address that did not come back (media-service is out of reach) is null, and the
+		// card is built without that image.
+		Map<String, String> imageUrls = mediaUrls.signedUrls(posts.stream()
+				.flatMap(post -> Stream.of(post.getMediaKey(), post.getThumbnailKey())).filter(Objects::nonNull).toList());
+
 		return posts.stream()
 				.map(post -> new PostResponse(post.getId(), post.getUserId(), usernames.get(post.getUserId()),
 						post.getCaption(), post.getStatus(), likeCounts.getOrDefault(post.getId(), 0L),
 						likedByViewer.contains(post.getId()), commentCounts.getOrDefault(post.getId(), 0L),
-						presign(post.getMediaKey()), presign(post.getThumbnailKey()), post.getCreatedAt()))
+						urlOf(imageUrls, post.getMediaKey()), urlOf(imageUrls, post.getThumbnailKey()), post.getCreatedAt()))
 				.toList();
 	}
 
-	private String presign(String key) {
-		return key != null ? mediaService.presignedUrl(key) : null;
+	// Map.get(null) throws on the maps this works with, and a post without a thumbnail has a null key.
+	private static String urlOf(Map<String, String> imageUrls, String key) {
+		return key != null ? imageUrls.get(key) : null;
 	}
 
 }

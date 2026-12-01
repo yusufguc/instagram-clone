@@ -11,6 +11,8 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.kafka.KafkaContainer;
@@ -45,10 +47,26 @@ abstract class IntegrationTestBase {
 	static final GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
 			.withExposedPorts(6379);
 
+	/** Plays media-service (ADR-0014): the feed's image addresses come from it over gRPC, and here it answers on a random port. */
+	static final FakeMediaServer media = new FakeMediaServer();
+
+	private static final int MEDIA_PORT;
+
 	static {
 		postgres.start();
 		kafka.start();
 		redis.start();
+		try {
+			MEDIA_PORT = media.start();
+		}
+		catch (java.io.IOException e) {
+			throw new IllegalStateException("could not start the fake media-service", e);
+		}
+	}
+
+	@DynamicPropertySource
+	static void fakeMediaService(DynamicPropertyRegistry registry) {
+		registry.add("app.media.grpc-target", () -> "127.0.0.1:" + MEDIA_PORT);
 	}
 
 	@Autowired
