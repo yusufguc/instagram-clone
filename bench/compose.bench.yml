@@ -128,7 +128,7 @@ services:
       JAVA_TOOL_OPTIONS: "-Xmx128m"
       # Its own database, dropped and recreated every run like instaklon_bench; never the dev `media` database.
       MEDIA_DB_NAME: media_bench
-      # The photos the monolith uploads during the benchmark live in the bench bucket (read-only key, see run.sh).
+      # The photos the monolith uploads during the benchmark live in the bench bucket (read and write key, see run.sh).
       INSTAKLON_MEDIA_BUCKET: instaklon-bench
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 

@@ -30,8 +30,12 @@ public class OwnershipRepository {
 	 * <li>{@code created_at = least(old, new)}: the photo was created once, whichever message is read first. The
 	 * events carry the post's own creation time; the time this service first heard of it (now(), used when a message has
 	 * no time) must never replace an earlier, truer one.</li>
-	 * <li>{@code owner_user_id}: always the new value, there is only ever one owner (the post's author).</li>
+	 * <li>{@code owner_user_id}: the first value stays. There is only ever one owner: the user who uploaded the photo
+	 * (recorded by the upload, step 5, with no post yet) is the one the {@code post-uploaded} event names as author, because
+	 * the monolith checked that before it accepted the key; a later message must not be able to hand the photo to anyone
+	 * else.</li>
 	 * </ul>
+	 * A {@code null} post id is the upload itself: the photo exists, no post uses it yet.
 	 */
 	public void record(String mediaKey, String thumbnailKey, long ownerUserId, Long postId, Long createdAtMillis) {
 		Instant createdAt = createdAtMillis == null ? Instant.now() : Instant.ofEpochMilli(createdAtMillis);
@@ -39,7 +43,6 @@ public class OwnershipRepository {
 				INSERT INTO media_objects (media_key, thumbnail_key, owner_user_id, post_id, created_at)
 				VALUES (:key, :thumbnail, :owner, :post, :createdAt)
 				ON CONFLICT (media_key) DO UPDATE SET
-				    owner_user_id = EXCLUDED.owner_user_id,
 				    post_id = coalesce(EXCLUDED.post_id, media_objects.post_id),
 				    thumbnail_key = coalesce(EXCLUDED.thumbnail_key, media_objects.thumbnail_key),
 				    created_at = least(media_objects.created_at, EXCLUDED.created_at)

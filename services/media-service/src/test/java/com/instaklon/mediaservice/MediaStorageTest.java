@@ -29,11 +29,24 @@ class MediaStorageTest extends ServiceTestBase {
 	}
 
 	@Test
-	void theReadOnlyKeyCannotWrite() {
-		assertThatThrownBy(() -> readOnly().putObject(io.minio.PutObjectArgs.builder().bucket(BUCKET)
-				.object("posts/" + UUID.randomUUID() + ".png").stream(new java.io.ByteArrayInputStream(new byte[] { 1 }), 1, -1)
-				.build())).isInstanceOfSatisfying(io.minio.errors.ErrorResponseException.class,
-						e -> assertThat(e.errorResponse().code()).isEqualTo("AccessDenied"));
+	void putStoresTheBytesWithTheirContentTypeAndDeleteRemovesThem() {
+		String key = "posts/" + UUID.randomUUID() + ".png";
+
+		storage.put(key, new byte[] { 1, 2, 3 }, "image/png");
+		StoredObject object = storage.download(key);
+		assertThat(object.content()).containsExactly(1, 2, 3);
+		assertThat(object.contentType()).isEqualTo("image/png");
+
+		storage.delete(key);
+		assertThatThrownBy(() -> storage.download(key)).isInstanceOf(ObjectMissingException.class);
+	}
+
+	@Test
+	void aWriteToAStorageThatCannotBeWrittenIsAStorageFailure() {
+		MediaStorage readOnlyStorage = new MediaStorage(readOnly(), readOnly(), BUCKET);
+
+		assertThatThrownBy(() -> readOnlyStorage.put("posts/" + UUID.randomUUID() + ".png", new byte[] { 1 }, "image/png"))
+				.isInstanceOf(StorageUnavailableException.class);
 	}
 
 	@Test

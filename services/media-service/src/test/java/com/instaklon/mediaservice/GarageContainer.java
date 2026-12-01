@@ -10,8 +10,8 @@ import java.time.Duration;
 
 /**
  * The same Garage image the compose stack runs, with one bucket and two keys, set up the way scripts/setup-garage.sh
- * does it: a read-write key (the tests use it to put objects there) and a read-only key (the one media-service runs
- * with, so the tests prove it needs nothing more).
+ * does it: a read-write key (the one media-service runs with, and the tests use it to put objects there) and a read-only
+ * key (for the tests that need a client that cannot write).
  */
 final class GarageContainer extends GenericContainer<GarageContainer> {
 

@@ -55,6 +55,14 @@ spring:
                 - Path=/v3/api-docs/moderation
               filters:
                 - RewritePath=/v3/api-docs/moderation,/v3/api-docs
+            # The upload API's own OpenAPI document (ADR-0014 step 5), like the two above: rewritten to the service's
+            # /v3/api-docs, exact path, so /v3/api-docs/mediax stays the monolith's.
+            - id: media-service-api-docs
+              uri: ${GATEWAY_MEDIA_URI:http://localhost:8085}
+              predicates:
+                - Path=/v3/api-docs/media
+              filters:
+                - RewritePath=/v3/api-docs/media,/v3/api-docs
             - id: monolith
               uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
               predicates:
