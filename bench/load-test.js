@@ -41,7 +41,7 @@ const sampleImage = open('./assets/sample.jpg', 'b');
 // for request.)
 randomSeed(SEED + __VU);
 
-// Time from the upload request starting until the post is first read as something other than PENDING: how long the
+// Time from the first upload request (the photo, since v4 step 5 two requests) starting until the post is first read as something other than PENDING: how long the
 // outbox -> Kafka -> moderation -> status update chain takes. This is what splitting out the moderation service (v1)
 // changes.
 const uploadToPublished = new Trend('upload_to_published', true);
@@ -137,6 +137,20 @@ function auth(user) {
   return { Authorization: `Bearer ${user.accessToken}` };
 }
 
+// A post is made in two requests since ADR-0014 step 5: the photo goes to media-service (POST /api/media, through the
+// gateway) and comes back as a mediaKey, then the post is created from that key. Returns the response of whichever
+// request ended it: the first one that failed, or the post's.
+function uploadPost(user, caption) {
+  const uploaded = http.post(`${BASE_URL}/api/media`, {
+    image: http.file(sampleImage, 'sample.jpg', 'image/jpeg'),
+  }, { headers: auth(user) });
+  if (uploaded.status !== 201) {
+    return uploaded;
+  }
+  return http.post(`${BASE_URL}/api/posts`, JSON.stringify({ mediaKey: uploaded.json('mediaKey'), caption }),
+    { headers: { ...auth(user), 'Content-Type': 'application/json' } });
+}
+
 // setup() runs once, before any VU starts iterating. It uses the real API (not tools/seeder, which writes to a
 // separate database) so the data is the same kind the app produces itself.
 export function setup() {
@@ -164,10 +178,7 @@ export function setup() {
   const allPosts = []; // { id, ownerIndex } of everything uploaded, for the readiness wait below
   posters.forEach((poster, ownerIndex) => {
     for (let i = 0; i < READ_POSTS_PER_POSTER + NOTIFY_POSTS_PER_POSTER; i++) {
-      const res = http.post(`${BASE_URL}/api/posts`, {
-        caption: `bench post ${i}`,
-        image: http.file(sampleImage, 'sample.jpg', 'image/jpeg'),
-      }, { headers: auth(poster) });
+      const res = uploadPost(poster, `bench post ${i}`);
 
       if (!check(res, { 'post created': (r) => r.status === 201 })) {
         exec.test.abort(`upload failed with ${res.status}: ${res.body}`);
@@ -257,11 +268,9 @@ export function mixedTraffic(data) {
 // One user uploads a picture; then the post is read every 200 ms until moderation has let it out of PENDING.
 export function uploadPipeline(data) {
   const poster = data.users[exec.scenario.iterationInTest % POSTERS];
+  // From the start of the FIRST request (the photo's upload), as in v3: the second request is part of what the user waits for.
   const started = Date.now();
-  const res = http.post(`${BASE_URL}/api/posts`, {
-    caption: 'bench upload',
-    image: http.file(sampleImage, 'sample.jpg', 'image/jpeg'),
-  }, { headers: auth(poster) });
+  const res = uploadPost(poster, 'bench upload');
   if (!check(res, { 'upload ok': (r) => r.status === 201 })) {
     uploadTimeouts.add(1); // nothing to wait for: counted with the timeouts so it cannot go unnoticed
     return;

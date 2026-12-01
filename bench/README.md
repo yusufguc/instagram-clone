@@ -98,7 +98,8 @@ also records photo ownership from Kafka. All five application containers are res
 
 * `mixed` (the comparable numbers): 12 iterations/s for 2 min, ramp to 150/s over 30 s, hold 60 s, ramp back over
   30 s. Feed 50%, discover 25%, like+unlike 15%, comment 10%, 1 s think time.
-* `upload_pipeline`: 1 upload/s for 4 min; polls the post every 200 ms until it is no longer `PENDING`. Metric
+* `upload_pipeline`: 1 upload/s for 4 min (two requests since v4: the photo to media-service, then the post from its key; the
+  clock starts at the first); polls the post every 200 ms until it is no longer `PENDING`. Metric
   `upload_to_published`: how long upload -> outbox -> Kafka -> moderation -> status update takes. It changes when
   moderation becomes its own service (v1).
 * `notify_pipeline`: 2 likes/s for 4 min, each on a never-liked (actor, post) pair; the post's author polls the
