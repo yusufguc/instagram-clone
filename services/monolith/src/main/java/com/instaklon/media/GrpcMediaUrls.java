@@ -15,6 +15,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -42,6 +44,13 @@ import java.util.concurrent.TimeUnit;
  * <li>The channel is asked to connect at startup, so the first feed request does not spend its 300 ms on opening the
  * connection. Startup does not wait for it and does not fail when media-service is not running: gRPC keeps trying in the
  * background.</li>
+ * <li>An open connection was not enough: measured on the benchmark, the first {@code GetSignedUrls} after a start took
+ * 278 ms (198 ms of it inside media-service), so it hit the deadline and the first page was answered without images; the
+ * second call took 61 ms and the median settled at 1.3 ms. Once the application is ready, one warm-up call with a dummy
+ * key and a generous deadline pays that price on a background thread. The call waits for the channel to be ready (up to 60 s by
+ * default), because the monolith is ready in about 7 s and media-service in about 13 s: without waiting, the call would
+ * usually fail at once on a channel that is still reconnecting and warm nothing. It does not use the circuit breaker and is not
+ * counted as a skipped image, and its failure is only logged: media-service may simply not be up yet.</li>
  * </ul>
  */
 @Component
@@ -49,21 +58,27 @@ public class GrpcMediaUrls implements DisposableBean {
 
 	private static final Logger log = LoggerFactory.getLogger(GrpcMediaUrls.class);
 
+	/** Not a real object: media-service signs any key. */
+	static final String WARMUP_KEY = "warmup";
+
 	private final ManagedChannel channel;
 	private final MediaGrpc.MediaBlockingStub stub;
 	private final Duration timeout;
 	private final CircuitBreaker breaker;
 	private final MeterRegistry meters;
+	private final Duration warmupTimeout;
 
 	public GrpcMediaUrls(ObservationRegistry observationRegistry, MeterRegistry meters,
 			@Value("${app.media.grpc-target}") String target,
-			@Value("${app.media.signed-urls-timeout}") Duration timeout) {
+			@Value("${app.media.signed-urls-timeout}") Duration timeout,
+			@Value("${app.media.warmup-timeout:PT60S}") Duration warmupTimeout) {
 		// Plain text: media-service is on the internal network and nothing authenticates gRPC there (ADR-0014).
 		this.channel = ManagedChannelBuilder.forTarget(target).usePlaintext()
 				.intercept(new ObservationGrpcClientInterceptor(observationRegistry)).build();
 		this.stub = MediaGrpc.newBlockingStub(channel);
 		this.timeout = timeout;
 		this.meters = meters;
+		this.warmupTimeout = warmupTimeout;
 		this.breaker = newBreaker();
 		channel.getState(true);
 	}
@@ -85,6 +100,28 @@ public class GrpcMediaUrls implements DisposableBean {
 		}
 		catch (MediaUnavailableException e) {
 			return skipped(e.getMessage());
+		}
+	}
+
+	/** Starts the warm-up call on a daemon thread, so that startup does not wait for it. */
+	@EventListener(ApplicationReadyEvent.class)
+	void warmUpInBackground() {
+		Thread.ofPlatform().daemon().name("media-warmup").start(this::warmUp);
+	}
+
+	/**
+	 * One {@code GetSignedUrls} call for a dummy key (media-service signs keys without checking that they exist), with the
+	 * generous warm-up deadline, waiting for the channel to be ready. Outside the circuit breaker and the skipped-images counter; never throws.
+	 */
+	public void warmUp() {
+		long started = System.nanoTime();
+		try {
+			stub.withWaitForReady().withDeadlineAfter(warmupTimeout.toMillis(), TimeUnit.MILLISECONDS)
+					.getSignedUrls(SignedUrlsRequest.newBuilder().addKeys(WARMUP_KEY).build());
+			log.info("GetSignedUrls warm-up took {} ms", (System.nanoTime() - started) / 1_000_000);
+		}
+		catch (RuntimeException e) {
+			log.info("GetSignedUrls warm-up skipped, media-service is not ready: {}", e.toString());
 		}
 	}
 

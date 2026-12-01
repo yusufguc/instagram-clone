@@ -80,7 +80,11 @@ of posts (every photo and thumbnail key of the page, each once), whether the pag
 - Every failure (unavailable, too slow, circuit open) has the same result: the response is still 200, the cards have no
   `imageUrl` and no `thumbnailUrl`, one warning is logged and `instaklon.posts.images_skipped{reason=media_unavailable}`
   is counted. The class never throws, so a media-service outage cannot fail the feed.
-- The channel is asked to connect at startup, so the first request does not spend its 300 ms on opening the connection. The
+- The channel is asked to connect at startup, but that alone was not enough: the first call after a start took 278 ms (198 ms
+  of it inside media-service), hit the 300 ms deadline and the first page was answered without images (the second call
+  took 61 ms, then the median was 1.3 ms). So both sides make one warm-up call at startup: the monolith calls
+  `GetSignedUrls` with a dummy key on a background thread once the application is ready (it waits up to 60 s for media-service to come up, since the monolith is ready in about 7 s and media-service in about 13 s; outside the circuit
+  breaker, not counted as a skipped image, a failure is only logged), and media-service signs one dummy key itself. The
   monolith starts whether media-service is running or not; gRPC keeps trying in the background.
 - The trace continues into media-service: the channel has Micrometer's client interceptor, which sends `traceparent`.
 - The target is `INSTAKLON_MEDIA_GRPC_TARGET` (`media-service:9085` in compose and in the benchmark).
