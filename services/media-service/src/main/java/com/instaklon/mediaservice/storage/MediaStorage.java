@@ -4,8 +4,11 @@ import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
 import io.minio.GetObjectResponse;
 import io.minio.GetPresignedObjectUrlArgs;
+import io.minio.ListObjectsArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.Result;
+import io.minio.messages.Item;
 import io.minio.RemoveObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import io.minio.http.Method;
@@ -19,6 +22,9 @@ import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -91,7 +97,34 @@ public class MediaStorage {
 		}
 	}
 
-	/** @throws StorageUnavailableException the object could not be removed */
+	/** One stored object: its key and when it was written. */
+	public record Listed(String key, Instant lastModified) {
+	}
+
+	/**
+	 * Every stored post photo and thumbnail (prefix {@code posts/}), with its age.
+	 *
+	 * @throws StorageUnavailableException the bucket could not be listed
+	 */
+	public List<Listed> list() {
+		List<Listed> objects = new ArrayList<>();
+		try {
+			for (Result<Item> result : client.listObjects(ListObjectsArgs.builder().bucket(bucket).prefix("posts/").recursive(true).build())) {
+				Item item = result.get();
+				objects.add(new Listed(item.objectName(), item.lastModified().toInstant()));
+			}
+		}
+		catch (Exception e) {
+			throw unavailable("unable to list " + bucket, e);
+		}
+		return objects;
+	}
+
+	/**
+	 * Removes the object. One that is already gone counts as removed (S3 answers success for a missing key).
+	 *
+	 * @throws StorageUnavailableException the object could not be removed
+	 */
 	public void delete(String key) {
 		try {
 			client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key).build());
@@ -133,7 +166,7 @@ public class MediaStorage {
 		}
 	}
 
-	/** Only says so when the bucket is missing: creating it is the monolith's job (until step 6), not this service's. */
+	/** Only says so when the bucket is missing: scripts/setup-garage.sh creates it, not this service. */
 	@EventListener(ApplicationReadyEvent.class)
 	void warnIfBucketIsMissing() {
 		try {

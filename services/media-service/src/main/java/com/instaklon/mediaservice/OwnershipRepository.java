@@ -53,10 +53,25 @@ public class OwnershipRepository {
 
 	/**
 	 * The thumbnail key (empty string when it has none) of the object, when it exists and belongs to this user; empty
-	 * when there is no such row or it belongs to someone else.
+	 * when there is no such row or it belongs to someone else. Reads only; the gRPC call uses {@link #claimIfOwnedBy}.
 	 */
 	public Optional<String> thumbnailKeyIfOwnedBy(String mediaKey, long userId) {
 		return jdbc.sql("SELECT coalesce(thumbnail_key, '') FROM media_objects WHERE media_key = :key AND owner_user_id = :userId")
+				.param("key", mediaKey).param("userId", userId).query(String.class).optional();
+	}
+
+	/**
+	 * Same answer as {@link #thumbnailKeyIfOwnedBy}, and an owner's answer also claims the photo
+	 * ({@code claimed_at = now()}, ADR-0014 step 6): the caller is about to post it, and the post id reaches this service
+	 * only later, by event, so the claim is what keeps the orphan cleanup away from it in between. One statement, one
+	 * round trip; a row that is not the caller's is not touched.
+	 */
+	public Optional<String> claimIfOwnedBy(String mediaKey, long userId) {
+		return jdbc.sql("""
+				UPDATE media_objects SET claimed_at = now()
+				WHERE media_key = :key AND owner_user_id = :userId
+				RETURNING coalesce(thumbnail_key, '')
+				""")
 				.param("key", mediaKey).param("userId", userId).query(String.class).optional();
 	}
 
