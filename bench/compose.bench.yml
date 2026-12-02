@@ -71,7 +71,6 @@ services:
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
       # Not an INSTAKLON_* variable: application.yml has no such setting, Spring Boot's own relaxed binding reads it.
       SPRING_DATA_REDIS_DATABASE: "1"
-      INSTAKLON_MEDIA_BUCKET: instaklon-bench
       # The feed's image addresses come from media-service over gRPC (ADR-0014).
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
       # The bench registers 50 users from one address; the default allows 10 per hour.
@@ -129,7 +128,7 @@ services:
       JAVA_TOOL_OPTIONS: "-Xmx128m -Djdk.nio.maxCachedBufferSize=262144"
       # Its own database, dropped and recreated every run like instaklon_bench; never the dev `media` database.
       MEDIA_DB_NAME: media_bench
-      # The photos the monolith uploads during the benchmark live in the bench bucket (read and write key, see run.sh).
+      # The photos uploaded during the benchmark live in the bench bucket (read and write key, see run.sh).
       INSTAKLON_MEDIA_BUCKET: instaklon-bench
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 

@@ -112,8 +112,8 @@ flowchart LR
   S --> PG2[("PostgreSQL<br/>moderation")]
   M --> R[("Redis")]
   GW --> R
-  M --> G[("Garage S3")]
-  S -->|read-only key| G
+  MS["media-service :8085"] --> G[("Garage S3")]
+  MS --> PG4[("PostgreSQL<br/>media")]
   S1 -->|HTTP| N["NudeNet model"]
 ```
 
@@ -200,7 +200,7 @@ it reads `post-uploaded` from Kafka, scores the photo with the NSFW model and an
 monolith applies (see [ADR-0007](docs/adr/0007-extract-moderation-service.md)). Start both services for the upload ->
 `PUBLISHED` flow; if moderation-service is down, posts simply wait (and are asked about again by the sweeper) and get
 their verdict once it is back. moderation-service has its own database `moderation` on the same Postgres server
-(`scripts/setup.sh` creates it) and a read-only Garage key (`scripts/setup-garage.sh`). Its health is at
+(`scripts/setup.sh` creates it); it has no Garage key, the photos come from media-service. Its health is at
 `http://localhost:8091/actuator/health` (the management port; :8081 serves the admin review API, see below). Messages neither service could process end up in `<topic>.DLT`.
 
 **Access tokens** are RS256 JWTs (15 minutes; claims `sub` = user id, `email`, `role`, `iss` = `instaklon`) and the monolith
@@ -406,4 +406,4 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
 | notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the monolith's access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
-| media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, the monolith's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own (read and write, not owner); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |
+| media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, the monolith's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own, the only Garage key (read and write, not owner; `scripts/setup-garage.sh`); removes photos that were uploaded and never posted, after 24 hours (`instaklon.media.cleanup.*`, ADR-0014 step 6); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |
