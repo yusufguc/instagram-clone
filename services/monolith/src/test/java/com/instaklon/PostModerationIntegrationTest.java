@@ -25,10 +25,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,9 +35,6 @@ import static org.awaitility.Awaitility.await;
  * until moderation-service's verdict arrives as a {@code post-moderated} message, and this test plays that service
  * by publishing the messages itself. (The full path through both services is exercised by hand and by the
  * moderation-service tests; each service is tested against the contract between them.)
- *
- * Object storage is NOT Testcontainers-managed here; the upload tests rely on the local dev Garage container
- * (./scripts/setup.sh) being up, since Spring Boot has no built-in @ServiceConnection for a generic S3-compatible store.
  */
 class PostModerationIntegrationTest extends IntegrationTestBase {
 
@@ -95,7 +88,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 	void anUploadedPostStaysPendingUntilAVerdictArrives() throws Exception {
 		AuthResponse author = registerUser("mod_upload");
 
-		ResponseEntity<PostResponse> response = upload(author.accessToken(), tinyPngBytes(), PostResponse.class);
+		ResponseEntity<PostResponse> response = createPost(author.accessToken(), PostResponse.class);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		assertThat(response.getBody().status()).isEqualTo(PostStatus.PENDING);
@@ -174,63 +167,34 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 		awaitHandled(author, "marker for unknown");
 	}
 
+	/** The monolith no longer takes the photo itself (ADR-0014 step 6): a multipart request has no handler. */
 	@Test
-	void photoLargerThanTheSpringDefaultIsAccepted() throws IOException {
-		byte[] photo = noisePngBytes(800);
-		assertThat(photo.length).isGreaterThan(1024 * 1024);
+	void aMultipartUploadToPostsIsRejectedWith415() {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(register("multipart_try"));
+		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+		body.add("caption", "old way");
+		body.add("image", new ByteArrayResource(new byte[] { 1, 2, 3 }) {
+			@Override
+			public String getFilename() {
+				return "photo.png";
+			}
+		});
 
-		ResponseEntity<PostResponse> response = upload(register("bigphoto"), photo, PostResponse.class);
+		ResponseEntity<String> response = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
 
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-	}
-
-	@Test
-	void uploadOverTheLimitIsRejectedWith413() {
-		byte[] tooBig = new byte[11 * 1024 * 1024];
-
-		ResponseEntity<String> response = upload(register("hugefile"), tooBig, String.class);
-
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
 	}
 
 	private String register(String username) {
 		return registerUser(username).accessToken();
 	}
 
-	private <T> ResponseEntity<T> upload(String accessToken, byte[] image, Class<T> type) {
+	private <T> ResponseEntity<T> createPost(String accessToken, Class<T> type) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(accessToken);
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", "size test");
-		body.add("image", new ByteArrayResource(image) {
-			@Override
-			public String getFilename() {
-				return "photo.png";
-			}
-		});
-		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), type);
-	}
-
-	// Random pixels do not compress, so this stands in for a real photo's size.
-	private byte[] noisePngBytes(int side) throws IOException {
-		java.util.Random random = new java.util.Random(7);
-		BufferedImage image = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
-		for (int x = 0; x < side; x++) {
-			for (int y = 0; y < side; y++) {
-				image.setRGB(x, y, random.nextInt(0x1000000));
-			}
-		}
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		javax.imageio.ImageIO.write(image, "png", out);
-		return out.toByteArray();
-	}
-
-	private byte[] tinyPngBytes() throws IOException {
-		BufferedImage image = new BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB);
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		ImageIO.write(image, "png", out);
-		return out.toByteArray();
+		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(newPost("size test"), headers), type);
 	}
 
 }

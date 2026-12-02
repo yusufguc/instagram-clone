@@ -4,9 +4,6 @@ import com.instaklon.common.BadRequestException;
 import com.instaklon.common.ConflictException;
 import com.instaklon.common.NotFoundException;
 import com.instaklon.media.MediaServiceClient;
-import com.instaklon.media.MediaService;
-import com.instaklon.media.OrphanMediaCleaner;
-import com.instaklon.media.UploadedMedia;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.events.Topics;
 import com.instaklon.events.post.PostUploadedEvent;
@@ -17,7 +14,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -34,22 +30,18 @@ public class PostService {
 	private final PostRepository postRepository;
 	private final OutboxPublisher outbox;
 	private final TransactionTemplate transaction;
-	private final MediaService mediaService;
 	private final UserRepository userRepository;
 	private final PostEngagementStats engagementStats;
 	private final PostAccessPolicy accessPolicy;
-	private final OrphanMediaCleaner orphanMedia;
 	private final MediaServiceClient mediaClient;
 
 	public PostService(PostRepository postRepository, OutboxPublisher outbox, PlatformTransactionManager transactionManager,
-			MediaService mediaService, UserRepository userRepository, PostEngagementStats engagementStats,
-			PostAccessPolicy accessPolicy, OrphanMediaCleaner orphanMedia, MediaServiceClient mediaClient) {
-		this.orphanMedia = orphanMedia;
+			UserRepository userRepository, PostEngagementStats engagementStats,
+			PostAccessPolicy accessPolicy, MediaServiceClient mediaClient) {
 		this.mediaClient = mediaClient;
 		this.postRepository = postRepository;
 		this.outbox = outbox;
 		this.transaction = new TransactionTemplate(transactionManager);
-		this.mediaService = mediaService;
 		this.userRepository = userRepository;
 		this.engagementStats = engagementStats;
 		this.accessPolicy = accessPolicy;
@@ -83,25 +75,6 @@ public class PostService {
 			}
 			throw e;
 		}
-		return toResponse(saved, userId);
-	}
-
-	/** @deprecated the photo goes to {@code POST /api/media}; removed in ADR-0014 step 6 */
-	@Deprecated
-	public PostResponse createPost(Long userId, String caption, MultipartFile image) {
-		validateCaption(caption);
-		UploadedMedia media = mediaService.upload(image);
-
-		Post saved;
-		try {
-			saved = save(userId, caption, media.mediaKey(), media.thumbnailKey());
-		}
-		catch (RuntimeException e) {
-			// The files are already in storage, which cannot be rolled back with the transaction.
-			orphanMedia.discardIfUnreferenced(media);
-			throw e;
-		}
-
 		return toResponse(saved, userId);
 	}
 

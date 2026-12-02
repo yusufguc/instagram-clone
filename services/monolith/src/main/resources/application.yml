@@ -2,11 +2,6 @@ spring:
   application:
     name: instaklon
 
-  servlet:
-    multipart:
-      max-file-size: 10MB
-      max-request-size: 11MB
-
   datasource:
     url: jdbc:postgresql://${INSTAKLON_DB_HOST:localhost}:${INSTAKLON_DB_PORT:5433}/${INSTAKLON_DB_NAME:instaklon}
     username: ${INSTAKLON_DB_USER:instaklon}
@@ -140,25 +135,11 @@ jwt:
   # the reply never reached the browser. Short: every second of it keeps a replaced token usable.
   refresh-grace-ms: ${INSTAKLON_JWT_REFRESH_GRACE_MS:60000}
 
-media:
-  endpoint: ${INSTAKLON_MEDIA_ENDPOINT:http://localhost:3900}
-  bucket: ${INSTAKLON_MEDIA_BUCKET:instaklon-media}
-  access-key: ${INSTAKLON_MEDIA_ACCESS_KEY:GKe81be038c656c93a3a01f83e}
-  secret-key: ${INSTAKLON_MEDIA_SECRET_KEY:c3e8ccd20011251f5a73dcbe838af65043dd2c3c2497817c25859ba0aaa0e4fe}
-
 app:
   auth:
     # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
     cookie-secure: ${INSTAKLON_COOKIE_SECURE:false}
   media:
-    # Files in object storage that no post points to (a failed save, a server that died in between) are removed
-    # once they are older than orphan-grace, and never when that would remove more than max-orphan-share of all
-    # files (that looks like the wrong database, not litter). cleanup-dry-run only reports what it would delete.
-    cleanup-initial-delay: PT10M
-    cleanup-interval: PT6H
-    orphan-grace: PT24H
-    max-orphan-share: 0.5
-    cleanup-dry-run: false
     # media-service's gRPC address (ADR-0014): internal network, plain text, never routed. The addresses of a page's images
     # come from there in one call, with a deadline of signed-urls-timeout and no retry; the circuit breaker is in
     # MediaServiceClient. While media-service is out of reach the feed answers without images.

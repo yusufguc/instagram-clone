@@ -17,19 +17,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,20 +59,9 @@ class TracingIntegrationTest extends IntegrationTestBase {
 				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
 		headers.add("traceparent", "00-" + traceId + "-b7ad6b7169203331-01");
-		ByteArrayOutputStream png = new ByteArrayOutputStream();
-		ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", png);
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", "traced");
-		body.add("image", new ByteArrayResource(png.toByteArray()) {
-			@Override
-			public String getFilename() {
-				return "p.png";
-			}
-		});
 		ResponseEntity<PostResponse> created = restTemplate.exchange("/api/posts", HttpMethod.POST,
-				new HttpEntity<>(body, headers), PostResponse.class);
+				new HttpEntity<>(newPost("traced"), headers), PostResponse.class);
 		assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		return created.getBody().id().toString();
 	}

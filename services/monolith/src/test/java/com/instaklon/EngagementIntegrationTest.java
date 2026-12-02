@@ -9,21 +9,13 @@ import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,19 +44,9 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 
 	private PostResponse createPublishedPost(String accessToken, String caption) throws Exception {
 		HttpHeaders headers = authHeaders(accessToken);
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", caption);
-		body.add("image", new ByteArrayResource(tinyPngBytes()) {
-			@Override
-			public String getFilename() {
-				return "test.png";
-			}
-		});
 
 		PostResponse created = restTemplate.exchange(
-				"/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class).getBody();
+				"/api/posts", HttpMethod.POST, new HttpEntity<>(newPost(caption), headers), PostResponse.class).getBody();
 
 		// moderation-service's verdict, delivered the way it would deliver it
 		deliverVerdict(created.id(), com.instaklon.events.moderation.ModerationVerdict.SAFE);
@@ -77,13 +59,6 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 		});
 
 		return created;
-	}
-
-	private byte[] tinyPngBytes() throws IOException {
-		BufferedImage image = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		ImageIO.write(image, "png", out);
-		return out.toByteArray();
 	}
 
 	@Test

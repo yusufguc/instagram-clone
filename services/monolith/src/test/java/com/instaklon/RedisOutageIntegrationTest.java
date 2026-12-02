@@ -15,23 +15,16 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 
@@ -63,6 +56,8 @@ class RedisOutageIntegrationTest {
 		registry.add("spring.datasource.username", IntegrationTestBase.postgres::getUsername);
 		registry.add("spring.datasource.password", IntegrationTestBase.postgres::getPassword);
 		registry.add("spring.kafka.bootstrap-servers", IntegrationTestBase.kafka::getBootstrapServers);
+		// the posts of this test are created from a media key, and the shared fake media-service owns every key
+		registry.add("app.media.grpc-target", () -> "127.0.0.1:" + IntegrationTestBase.MEDIA_PORT);
 	}
 
 	@LocalManagementPort
@@ -105,18 +100,7 @@ class RedisOutageIntegrationTest {
 	private Long publishedPost(AuthResponse author) throws IOException {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-		ByteArrayOutputStream png = new ByteArrayOutputStream();
-		ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", png);
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", "outage test");
-		body.add("image", new ByteArrayResource(png.toByteArray()) {
-			@Override
-			public String getFilename() {
-				return "t.png";
-			}
-		});
-		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class)
+		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(new com.instaklon.post.dto.CreatePostRequest("posts/" + java.util.UUID.randomUUID() + ".png", "outage test"), headers), PostResponse.class)
 				.getBody().id();
 		kafkaTemplate.send(com.instaklon.events.Topics.POST_MODERATED, id.toString(),
 				new com.instaklon.events.moderation.PostModeratedEvent(id, com.instaklon.events.moderation.ModerationVerdict.SAFE, 0.01));

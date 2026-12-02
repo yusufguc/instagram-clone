@@ -50,11 +50,6 @@
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>io.minio</groupId>
-			<artifactId>minio</artifactId>
-			<version>8.5.17</version>
-		</dependency>
-		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-redis</artifactId>
 		</dependency>
@@ -83,7 +78,7 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-opentelemetry</artifactId>
 			<exclusions>
-				<!-- okhttp 5 and minio's okhttp 4 contain the same packages and clash on okio; the JDK sender below has no such dependency. -->
+				<!-- the JDK sender below is used instead of okhttp, which would bring a second HTTP client. -->
 				<exclusion>
 					<groupId>io.opentelemetry</groupId>
 					<artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
