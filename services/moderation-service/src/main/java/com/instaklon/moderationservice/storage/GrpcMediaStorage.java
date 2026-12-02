@@ -176,7 +176,10 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 
 	@Override
 	public void destroy() throws InterruptedException {
-		channel.shutdown().awaitTermination(2, TimeUnit.SECONDS);
+		if (!channel.shutdown().awaitTermination(2, TimeUnit.SECONDS)) {
+			// Calls still in flight would otherwise keep the channel's threads alive past the application's end.
+			channel.shutdownNow();
+		}
 	}
 
 }
