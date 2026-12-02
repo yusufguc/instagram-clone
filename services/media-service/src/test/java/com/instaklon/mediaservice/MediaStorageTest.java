@@ -5,6 +5,7 @@ import com.instaklon.mediaservice.storage.ObjectMissingException;
 import com.instaklon.mediaservice.storage.StorageUnavailableException;
 import com.instaklon.mediaservice.storage.StoredObject;
 import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -12,6 +13,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** The storage rules against a real S3 server. */
 class MediaStorageTest extends ServiceTestBase {
@@ -47,6 +51,16 @@ class MediaStorageTest extends ServiceTestBase {
 
 		assertThatThrownBy(() -> readOnlyStorage.put("posts/" + UUID.randomUUID() + ".png", new byte[] { 1 }, "image/png"))
 				.isInstanceOf(StorageUnavailableException.class);
+	}
+
+	@Test
+	void anOutOfMemoryErrorInTheCauseChainIsNotAnUnavailableStore() throws Exception {
+		MinioClient failing = mock(MinioClient.class);
+		when(failing.putObject(any(PutObjectArgs.class))).thenThrow(new RuntimeException("wrapped", new OutOfMemoryError("Java heap space")));
+		MediaStorage storageWithFailingClient = new MediaStorage(failing, failing, BUCKET);
+
+		assertThatThrownBy(() -> storageWithFailingClient.put("posts/x.png", new byte[] { 1 }, "image/png"))
+				.isInstanceOf(OutOfMemoryError.class);
 	}
 
 	@Test

@@ -1,6 +1,7 @@
 package com.instaklon.mediaservice.api;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,6 +28,8 @@ public class MediaController {
 	/** The method name is the operation id of the API document, which the frontend's generated client calls it by. */
 	@Operation(summary = "Upload a photo; the returned mediaKey is what POST /api/posts takes")
 	@ApiResponse(responseCode = "201", description = "Stored; the key to create the post with")
+	@ApiResponse(responseCode = "503", description = "All upload slots are taken (Retry-After: 2) or storage is unavailable; try again",
+			headers = @Header(name = "Retry-After", description = "Seconds to wait; only when the service is busy"))
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<UploadResponse> uploadMedia(@AuthenticationPrincipal Jwt user, @RequestPart("image") MultipartFile image) {
 		// The monolith puts the user id in the token's subject.

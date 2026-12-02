@@ -60,11 +60,24 @@ public class MediaStorage {
 			if (MISSING_OBJECT_CODES.contains(e.errorResponse().code())) {
 				throw new ObjectMissingException(key);
 			}
-			throw new StorageUnavailableException("storage refused to serve " + key + ": " + e.errorResponse().code(), e);
+			throw unavailable("storage refused to serve " + key + ": " + e.errorResponse().code(), e);
 		}
 		catch (Exception e) {
-			throw new StorageUnavailableException("unable to download " + key, e);
+			throw unavailable("unable to download " + key, e);
 		}
+	}
+
+	/**
+	 * An {@link Error} in the cause chain (an OutOfMemoryError that the client wrapped in a RuntimeException) is this
+	 * service failing, not the store being unavailable: it is rethrown, and ends as a 500.
+	 */
+	private static StorageUnavailableException unavailable(String message, Exception e) {
+		for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+			if (cause instanceof Error error) {
+				throw error;
+			}
+		}
+		return new StorageUnavailableException(message, e);
 	}
 
 	/** @throws StorageUnavailableException the object could not be written */
@@ -74,7 +87,7 @@ public class MediaStorage {
 					.contentType(contentType).build());
 		}
 		catch (Exception e) {
-			throw new StorageUnavailableException("unable to upload " + key, e);
+			throw unavailable("unable to upload " + key, e);
 		}
 	}
 
@@ -84,7 +97,7 @@ public class MediaStorage {
 			client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key).build());
 		}
 		catch (Exception e) {
-			throw new StorageUnavailableException("unable to delete " + key, e);
+			throw unavailable("unable to delete " + key, e);
 		}
 	}
 
@@ -99,7 +112,7 @@ public class MediaStorage {
 					.object(key).expiry(PRESIGNED_URL_EXPIRY_SECONDS, TimeUnit.SECONDS).build());
 		}
 		catch (Exception e) {
-			throw new StorageUnavailableException("unable to generate presigned URL for: " + key, e);
+			throw unavailable("unable to generate presigned URL for: " + key, e);
 		}
 	}
 
