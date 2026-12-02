@@ -78,3 +78,30 @@ whether the service is killed, not how fast it runs.
 - The margins are about 10%, so a 10 MB photo is inside the budget. The benchmark still uses its small sample image; the
   9 MB check is manual.
 - The development `docker-compose.yml` gives media-service the same 352 MiB.
+
+## Addendum: step 5, media-service takes the uploads (2026-12-02)
+With step 5 of [ADR-0014](0014-media-service.md) the browser uploads photos to media-service, and 352 MiB no longer held:
+the benchmark's smoke run peaked at 357 MiB, and a 9 MB photo after a smoke run was killed by the OOM killer. Measured as
+above (limit temporarily 1 GiB, swap off, heap unchanged), two causes came out, and both were fixed before sizing:
+
+- **No limit on concurrent uploads.** Each one holds its file, the storage client's part buffers and a thumbnail decode in
+  the heap; nine simultaneous 9 MB uploads ran the 128 MiB heap out. media-service now runs at most 3 at a time (ADR-0014,
+  step 5 as built).
+- **A photo-sized direct buffer kept per thread.** Reading the uploaded file into a `byte[]` goes through a temporary
+  direct buffer as large as the file (`sun.nio.ch.Util.getTemporaryDirectBuffer`), and the JDK caches one per thread
+  without shrinking it. Every Tomcat thread that once took a 9 MB upload kept 9 MB of direct memory, idle anonymous memory
+  climbed from 331 to 469 MiB, and after about thirteen threads the 128 MiB direct limit was full
+  (`Cannot reserve 9114148 bytes of direct buffer memory`). The upload limit cannot stop it, because the uploads land on
+  different threads. `-Djdk.nio.maxCachedBufferSize=262144` stops the JDK from keeping buffers above 256 KiB.
+
+With both, peak anonymous memory of media-service: 339 to 359 MiB over four rounds of nine simultaneous 9 MB uploads (flat
+between rounds, six accepted and three answered 503 busy per round), 363 MiB over 18 sequential ones, 358 MiB idle; no
+OutOfMemoryError. The new limit is that peak plus about 10%:
+
+| service | CPUs | `mem_limit` = `memswap_limit` | `JAVA_TOOL_OPTIONS` |
+|---|---:|---:|---|
+| media-service | 0.5 | 400 MiB | `-Xmx128m -Djdk.nio.maxCachedBufferSize=262144` |
+
+800 + 400 + 470 + 410 + 400 = 2,480 MiB; 592 MiB stay free for v5. The other services are unchanged. The monolith's old
+multipart upload, which step 6 removes, reads files the same way; its OOM with a 9 MB photo (above) was not checked for this
+cause.

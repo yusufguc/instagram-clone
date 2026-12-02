@@ -213,8 +213,8 @@ services:
     # development too. memswap_limit = mem_limit turns swap off (Docker would otherwise add as much swap as memory); the
     # heap is fixed by -Xmx and glibc's malloc arenas are limited, which is what the budget was measured with.
     cpus: 0.5
-    mem_limit: 352m
-    memswap_limit: 352m
+    mem_limit: 400m
+    memswap_limit: 400m
     # :8085 (HTTP, the upload: it checks the same access tokens itself) and :9085 (gRPC, internal: the gateway never routes it) are published on the
     # loopback only, for development tools such as grpcurl. Other containers reach them inside the network. Actuator is on
     # :8095, which is not routed either.
@@ -224,7 +224,10 @@ services:
       - "127.0.0.1:8095:8095"
     environment:
       # The heap is set here, not in the Dockerfile; without it the JVM would size itself from the whole VM.
-      JAVA_TOOL_OPTIONS: "-Xmx128m"
+      # Reading an uploaded file into the heap goes through a temporary direct buffer as large as the file, and the JDK
+      # keeps it per thread: every Tomcat thread that once took a 9 MB upload held 9 MB of direct memory for good, and
+      # thirteen of them filled the 128 MiB direct limit. Buffers above 256 KiB are no longer kept (ADR-0016).
+      JAVA_TOOL_OPTIONS: "-Xmx128m -Djdk.nio.maxCachedBufferSize=262144"
       MALLOC_ARENA_MAX: "2"
       MEDIA_DB_HOST: postgres
       MEDIA_DB_PORT: 5432
