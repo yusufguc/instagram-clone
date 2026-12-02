@@ -19,7 +19,7 @@ each one changed and what it cost:
 | v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](docs/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
 | v3 | notification-service: its own database and API, `user-events` username copy, one-time import, gateway route, old read side deleted | [report](docs/versions/v3-notification-service.md) | [explainer](docs/versions/v3-notification-service.explainer.html) | [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3) |
-| v4 | media-service, gRPC, circuit breaker | planned | | |
+| v4 | media-service: photo upload, thumbnails, signed URLs and cleanup in their own service, the first gRPC calls (deadline + circuit breaker), two-step upload with `CheckOwner`, memory budget without swap (3 GiB) | [report](docs/versions/v4-media-service.md) | [explainer](docs/versions/v4-media-service.explainer.html) | done (measured); tag and release: TODO |
 | v5 | identity + core services | planned | | |
 
 The scorecard that compares the versions side by side is [`docs/versions/README.md`](docs/versions/README.md). The
@@ -73,7 +73,7 @@ Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/RE
 13. As a user, I get notified when someone follows me, likes my post, or
     comments on it.
 
-## Architecture (v3)
+## Architecture (v4)
 
 ```mermaid
 flowchart LR
@@ -81,10 +81,11 @@ flowchart LR
   GW -->|"/api/**, /swagger-ui/**, /v3/api-docs/**<br/>X-Forwarded-For"| M
   GW -->|"/api/admin/moderation/**"| S3
   GW -->|"/api/notifications/**"| N3
+  GW -->|"/api/media/**"| MS
   subgraph M["monolith :8082"]
     direction TB
     M1["user, auth, rate limit"]
-    M2["post, media, feed, engagement, notification events (producer only)"]
+    M2["post, feed, engagement, notification events (producer only)"]
     M3["applies verdicts and admin decisions"]
     M4["outbox relay"]
   end
@@ -112,8 +113,10 @@ flowchart LR
   S --> PG2[("PostgreSQL<br/>moderation")]
   M --> R[("Redis")]
   GW --> R
-  MS["media-service :8085"] --> G[("Garage S3")]
+  MS["media-service :8085, gRPC :9085"] --> G[("Garage S3")]
   MS --> PG4[("PostgreSQL<br/>media")]
+  M2 ==>|"gRPC: GetSignedUrls, CheckOwner"| MS
+  S1 ==>|"gRPC: Download"| MS
   S1 -->|HTTP| N["NudeNet model"]
 ```
 
@@ -129,7 +132,7 @@ side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` 
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
 failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html) (moderation) and the
 [v2 explainer](docs/versions/v2-api-gateway.explainer.html) (the gateway and the admin path). v2 is measured
-([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2). The [v3 explainer](docs/versions/v3-notification-service.explainer.html) follows a notification through its move into notification-service; v3 is measured ([report](docs/versions/v3-notification-service.md)) and released as [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3).
+([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2). The [v3 explainer](docs/versions/v3-notification-service.explainer.html) follows a notification through its move into notification-service; v3 is measured ([report](docs/versions/v3-notification-service.md)) and released as [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3). The [v4 explainer](docs/versions/v4-media-service.explainer.html) follows a photo through its move into media-service and the first gRPC calls between services; v4 is measured ([report](docs/versions/v4-media-service.md)).
 
 ## ADRs
 
