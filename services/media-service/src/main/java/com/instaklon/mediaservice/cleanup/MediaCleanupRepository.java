@@ -45,6 +45,19 @@ public class MediaCleanupRepository {
 		return referenced;
 	}
 
+	/** Of these keys (a batch), the ones that any row references as photo or thumbnail, in whatever state the row is. */
+	public Set<String> keysWithAnyRow(Collection<String> keys) {
+		Set<String> found = new HashSet<>();
+		jdbc.sql("SELECT media_key, thumbnail_key FROM media_objects WHERE media_key IN (:keys) OR thumbnail_key IN (:keys)")
+				.param("keys", keys).query((rs, n) -> new Row(rs.getString(1), rs.getString(2))).list().forEach(row -> {
+					found.add(row.mediaKey());
+					if (row.thumbnailKey() != null) {
+						found.add(row.thumbnailKey());
+					}
+				});
+		return found;
+	}
+
 	/** Rows that have no post, were never claimed and were created before the cutoff. */
 	public List<Row> orphanRows(Instant cutoff) {
 		return jdbc.sql("""
@@ -56,8 +69,8 @@ public class MediaCleanupRepository {
 
 	/**
 	 * Deletes the row only if it is still an orphan (a row posted or claimed since the scan is left alone) and says
-	 * whether it did. The row stays locked until the caller's transaction ends, so a claim that arrives meanwhile waits and
-	 * then finds no row, the same answer as for a missing key.
+	 * whether it did. Meant to commit on its own: a claim that arrives before it keeps the row, one that arrives after finds
+	 * no row, the same answer as for a missing key.
 	 */
 	public boolean deleteIfStillOrphan(String mediaKey) {
 		return jdbc.sql("""
