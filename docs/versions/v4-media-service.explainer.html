@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InstaKlon v4, step by step</title>
+<style>
+/* Layout: one system diagram (left) + a narration panel (right) driven by a stepper; stacks on phones. Warm paper/ink look. */
+:root {
+  --paper: #f4ebe0; --paper-2: #fbf6ef; --ink: #1d1b18; --ink-2: #3a342c; --muted: #7a7064;
+  --line: #d9cebf; --edge: #b9ae9f;
+  --green: #d7e8bf; --green-ink: #3d5a1e; --orange: #fcdcbd; --orange-ink: #9a4a0c;
+  --red: #f6cfc8; --red-ink: #a3261a; --blue: #d6e3f0; --blue-ink: #2a4f7a;
+  --hl: #1d1b18;
+  --font: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #211e1a; --paper-2: #2a2621; --ink: #efe6d6; --ink-2: #d6ccbb; --muted: #a3998b;
+  --line: #3d372f; --edge: #5a5248;
+  --green: #3f4c2b; --green-ink: #cfe3b2; --orange: #5a4531; --orange-ink: #fcdcbd;
+  --red: #5a2a24; --red-ink: #f6b8ae; --blue: #2b3a4c; --blue-ink: #c3d6ea; --hl: #efe6d6; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #211e1a; --paper-2: #2a2621; --ink: #efe6d6; --ink-2: #d6ccbb; --muted: #a3998b;
+  --line: #3d372f; --edge: #5a5248;
+  --green: #3f4c2b; --green-ink: #cfe3b2; --orange: #5a4531; --orange-ink: #fcdcbd;
+  --red: #5a2a24; --red-ink: #f6b8ae; --blue: #2b3a4c; --blue-ink: #c3d6ea; --hl: #efe6d6; color-scheme: dark }
+
+html, body { background: var(--paper); color: var(--ink); font-family: var(--font); }
+body { font-size: 14px; line-height: 1.6; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px; }
+h1 { font-size: clamp(20px, 3vw, 26px); margin: 0; font-weight: 700; letter-spacing: -.01em; }
+.sub { color: var(--muted); margin: 0; max-width: 80ch; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chapters button { font: 500 12.5px var(--font); color: var(--ink-2); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.chapters button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.diagram { background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.panel { background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel .count { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.panel h2 { font-size: 17px; margin: 0; line-height: 1.35; }
+.panel p { margin: 0; }
+.panel .text { display: flex; flex-direction: column; gap: 8px; min-height: 150px; }
+.panel code { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+.panel b { font-weight: 700; }
+.note { color: var(--muted); font-size: 12.5px; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctrl button { font: 500 13px var(--font); color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.ctrl button:hover { border-color: var(--ink); }
+.ctrl button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+button:focus-visible { outline: 2px solid var(--orange-ink); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.dots button { width: 22px; height: 22px; padding: 0; font: 500 10.5px var(--font); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.dots button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.keys { color: var(--muted); font-size: 11.5px; }
+.bars { display: flex; flex-direction: column; gap: 4px; }
+.bars .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(64px, auto); gap: 8px; align-items: center; font-size: 12px; }
+.bars .track { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 3px; position: relative; overflow: hidden; }
+.bars .fill { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+.bars .num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
+
+/* svg */
+.box { fill: var(--paper); stroke: var(--edge); stroke-width: 1.2; }
+.group { fill: none; stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.glabel { fill: var(--muted); font: 600 12px var(--font); }
+.nlabel { fill: var(--ink); font: 500 11.5px var(--font); }
+.nsub { fill: var(--muted); font: 400 9.4px var(--font); }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.2; opacity: .55; }
+.node { transition: opacity .25s; }
+.node.dim { opacity: .28; }
+.node.on .box { stroke: var(--hl); stroke-width: 2.2; }
+.node.tint-green .box { fill: var(--green); }
+.node.tint-orange .box { fill: var(--orange); }
+.node.tint-red .box { fill: var(--red); }
+.node.tint-blue .box { fill: var(--blue); }
+.tag rect { stroke-width: 1; }
+.tag text { font: 600 10.5px var(--font); }
+.tag.g rect { fill: var(--green); stroke: var(--green-ink); } .tag.g text { fill: var(--green-ink); }
+.tag.o rect { fill: var(--orange); stroke: var(--orange-ink); } .tag.o text { fill: var(--orange-ink); }
+.tag.r rect { fill: var(--red); stroke: var(--red-ink); } .tag.r text { fill: var(--red-ink); }
+.tag.k rect { fill: var(--paper-2); stroke: var(--ink); } .tag.k text { fill: var(--ink); }
+.tag.b rect { fill: var(--blue); stroke: var(--blue-ink); } .tag.b text { fill: var(--blue-ink); }
+.meter rect.core { fill: var(--paper); stroke: var(--edge); }
+.meter rect.fillc { transition: height .8s ease, y .8s ease; }
+.meter text { font: 500 10.5px var(--font); fill: var(--ink-2); }
+.pk { stroke: var(--paper-2); stroke-width: 1.5; }
+.trace { stroke: var(--blue-ink); stroke-width: 1.2; stroke-dasharray: 3 3; fill: none; }
+@media (prefers-reduced-motion: reduce) { .node, .meter rect.fillc { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+      <h1 id="h1"></h1>
+      <div class="chapters" role="group" aria-label="Language / Dil">
+        <button id="langTr" type="button">Türkçe</button>
+        <button id="langEn" type="button">English</button>
+      </div>
+    </div>
+    <p class="sub" id="sub"></p>
+  </header>
+
+  <nav class="chapters" id="chapters"></nav>
+
+  <div class="stage">
+    <div class="diagram" id="diagram">
+      <svg id="svg" viewBox="0 0 1000 580" role="img" aria-labelledby="svgTitle">
+        <title id="svgTitle"></title>
+        <g id="layerGroups"></g>
+        <g id="layerEdges"></g>
+        <g id="layerNodes"></g>
+        <g id="layerTrace"></g>
+        <g id="layerTags"></g>
+        <g id="layerPk"></g>
+      </svg>
+    </div>
+
+    <aside class="panel" aria-live="polite">
+      <span class="count" id="count"></span>
+      <h2 id="stitle"></h2>
+      <div class="text" id="stext"></div>
+      <div class="ctrl">
+        <button id="prev" type="button"></button>
+        <button id="next" type="button" class="primary"></button>
+        <button id="replay" type="button"></button>
+        <button id="pause" type="button"></button>
+      </div>
+      <div class="dots" id="dots"></div>
+      <span class="keys" id="keys"></span>
+      <div class="legend" id="legend"></div>
+    </aside>
+  </div>
+
+  <footer id="footer"></footer>
+</div>
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  /* ---------- language ---------- */
+  var lang = 'en';
+  try { lang = localStorage.getItem('v4-lang') || 'en'; } catch (e) {}
+  var hashStep = null;
+  (function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; if (m[2]) hashStep = parseInt(m[2], 10) - 1; } })();
+  function L(o) { return typeof o === 'string' ? o : (o[lang] || o.tr); }
+
+  var UI = {
+    h1: { tr: 'InstaKlon v4: fotoğraflar kendi servisine taşınıyor', en: 'InstaKlon v4: photos move into their own service' },
+    sub: { tr: 'Bir fotoğrafın yolunu adım adım izle: önce gölge olarak çalışan servis ve gRPC sözleşmesi, sahiplik kopyası, bellek bütçesi, moderasyonun ve monolith\'in gRPC ile çağrıları (devre kesicili), iki adımlı yükleme, eski kodun silinmesi, sürüm sonu incelemesi, ölçüm ve media-service\'in kapatıldığı koşu. Her adımda diyagram canlanır, yazı neye baktığını anlatır.',
+           en: 'Follow the path of one photo step by step: first the service running as a shadow and its gRPC contract, the ownership copy, the memory budget, the calls of moderation and the monolith over gRPC (with circuit breakers), the two-step upload, the deletion of the old code, the end-of-version review, the benchmark, and the run where media-service is stopped. Each step animates the diagram; the text says what you are looking at.' },
+    svg: { tr: 'Tarayıcı, api-gateway, monolith, Kafka, media-service ve moderation-service arasındaki akış', en: 'Flow between the browser, the api-gateway, the monolith, Kafka, media-service and moderation-service' },
+    chapters: [{ tr: '1 · Gölge servis', en: '1 · Shadow service' }, { tr: '2 · Sahiplik ve bellek', en: '2 · Ownership and memory' }, { tr: '3 · Servisler arası çağrılar', en: '3 · Calls between services' }, { tr: '4 · Yükleme', en: '4 · Upload' }, { tr: '5 · Sil ve incele', en: '5 · Delete and review' }, { tr: '6 · Ölçüm', en: '6 · The benchmark' }],
+    step: { tr: 'adım', en: 'step' },
+    prev: { tr: '◀ Önceki', en: '◀ Back' }, next: { tr: 'Sonraki ▶', en: 'Next ▶' },
+    replay: { tr: '↻ Tekrar', en: '↻ Replay' }, pause: { tr: '❚❚ Durdur', en: '❚❚ Pause' }, resume: { tr: '▶ Devam', en: '▶ Resume' },
+    keys: { tr: 'Klavye: ← → adım · R tekrar · Boşluk durdur', en: 'Keys: ← → step · R replay · Space pause' },
+    legend: [['--ink', { tr: 'HTTP isteği', en: 'HTTP request' }], ['--blue-ink', { tr: 'gRPC çağrısı', en: 'gRPC call' }], ['--green-ink', { tr: 'Kafka olayı', en: 'Kafka event' }],
+             ['--orange-ink', { tr: 'tek seferlik kopya', en: 'one-time copy' }], ['--red-ink', { tr: 'silinen / sorun', en: 'removed / failure' }]],
+    footer: { tr: 'Rakamlar: <code>bench/results/v4/20261202-1622-0db09ab</code> (3 koşunun ortancası); aşırı yük, izleme ve kesinti koşuları tek koşu (<code>20261202-1644-0db09ab-stress</code>, <code>20261202-1651-0db09ab-traced</code>, <code>20261202-1659-0db09ab-outage</code>). v3 karşılaştırması: <code>bench/results/v3/20261123-2031-983b2fb</code>. Tüm ölçümler tek bir dizüstü bilgisayardan (raporun sınırlar bölümüne bak). Animasyon süreleri temsilidir; yalnız ölçüm adımlarındaki rakamlar gerçek ölçümdür.', en: 'Numbers: <code>bench/results/v4/20261202-1622-0db09ab</code> (median of 3 runs); the stress, traced and outage runs are single runs (<code>20261202-1644-0db09ab-stress</code>, <code>20261202-1651-0db09ab-traced</code>, <code>20261202-1659-0db09ab-outage</code>). v3 baseline: <code>bench/results/v3/20261123-2031-983b2fb</code>. All measurements are from one laptop (see the report\'s limits). Animation timings are illustrative; only the numbers in the benchmark steps are measured.' }
+  };
+
+
+  /* ---------- diagram ---------- */
+  var groups = [
+    { x: 128, y: 30, w: 232, h: 440, label: 'api-gateway  :8080' },
+    { x: 372, y: 30, w: 224, h: 440, label: 'monolith  :8082' },
+    { x: 724, y: 30, w: 264, h: 300, label: 'media-service  :8085 / gRPC :9085' },
+    { x: 724, y: 342, w: 264, h: 130, label: 'moderation-service  :8081' }
+  ];
+  var N = {
+    client:  { x: 8,   y: 240, w: 104, h: 60, t: { tr: 'Tarayıcı', en: 'Browser' }, s: 'React' },
+    g_auth:  { x: 142, y: 72,  w: 204, h: 48, t: { tr: 'token kontrolü', en: 'token check' }, s: { tr: 'RS256, önbellekteki anahtarlar', en: 'RS256 vs cached keys' } },
+    g_route: { x: 142, y: 160, w: 204, h: 48, t: { tr: 'yönlendirme', en: 'route' }, s: { tr: '/api/media/** → media-service', en: '/api/media/** → media-service' } },
+    m_feed:  { x: 386, y: 72,  w: 196, h: 48, t: { tr: 'akış, profil, gönderi', en: 'feed, profile, post' }, s: { tr: 'görsel adresleri gRPC ile', en: 'image URLs over gRPC' } },
+    m_post:  { x: 386, y: 138, w: 196, h: 48, t: { tr: 'gönderi oluştur', en: 'create a post' }, s: { tr: 'önce CheckOwner, sonra kaydet', en: 'CheckOwner first, then save' } },
+    m_pub:   { x: 386, y: 204, w: 196, h: 48, t: { tr: 'outbox tablosu', en: 'outbox table' }, s: { tr: 'post-uploaded, media-imports (V23)', en: 'post-uploaded, media-imports (V23)' } },
+    m_old:   { x: 386, y: 270, w: 196, h: 48, t: { tr: 'eski medya kodu', en: 'old media code' }, s: { tr: 'adım 12\'de silindi', en: 'deleted in step 12' } },
+    m_cb:    { x: 386, y: 336, w: 196, h: 48, t: { tr: 'devre kesiciler', en: 'circuit breakers' }, s: { tr: 'media-signed-urls, media-check-owner', en: 'media-signed-urls, media-check-owner' } },
+    kafka:   { x: 612, y: 160, w: 96,  h: 230, t: 'Kafka', s: '' },
+    s_grpc:  { x: 740, y: 70,  w: 232, h: 48, t: { tr: 'gRPC sunucusu', en: 'gRPC server' }, s: 'Download, GetSignedUrls, CheckOwner' },
+    s_up:    { x: 740, y: 128, w: 232, h: 48, t: { tr: 'yükleme API\'si', en: 'upload API' }, s: { tr: 'POST /api/media, aynı anda 3', en: 'POST /api/media, 3 at a time' } },
+    s_own:   { x: 740, y: 186, w: 232, h: 48, t: { tr: 'sahiplik tablosu', en: 'ownership table' }, s: 'media_objects (post_id, claimed_at)' },
+    s_clean: { x: 740, y: 244, w: 232, h: 48, t: { tr: 'temizlik', en: 'cleanup' }, s: { tr: 'gönderilmemiş, hiç sahiplenilmemiş, 24 sa', en: 'never posted, never claimed, 24 h' } },
+    mod_cons:{ x: 740, y: 368, w: 232, h: 44, t: { tr: 'post-uploaded tüketicisi', en: 'post-uploaded consumer' }, s: { tr: 'fotoğrafı modele verir', en: 'hands the photo to the model' } },
+    mod_cb:  { x: 740, y: 418, w: 232, h: 44, t: { tr: 'indirme + devre kesici', en: 'download + circuit breaker' }, s: { tr: 'Download: 2 sn, 1 yeniden deneme', en: 'Download: 2 s, one retry' } },
+    pg_main: { x: 386, y: 500, w: 150, h: 56, t: 'Postgres', s: 'instaklon' },
+    pg_media:{ x: 740, y: 500, w: 120, h: 56, t: 'Postgres', s: 'media' },
+    garage:  { x: 870, y: 500, w: 118, h: 56, t: 'Garage', s: { tr: 'tek anahtar', en: 'one key' } }
+  };
+  var E = {
+    toAuth:   [[112,270],[120,270],[120,96],[142,96]],
+    authRoute:[[244,120],[244,160]],
+    toMono:   [[346,184],[366,184],[366,96],[386,96]],
+    toPost:   [[346,184],[366,184],[366,162],[386,162]],
+    toMedia:  [[244,208],[244,484],[716,484],[716,152],[740,152]],
+    sigGrpc:  [[582,88],[740,88]],
+    chkGrpc:  [[582,150],[598,150],[598,106],[740,106]],
+    pubK:     [[582,228],[612,228]],
+    kOwn:     [[708,228],[724,228],[724,210],[740,210]],
+    kMod:     [[708,380],[740,380]],
+    modDl:    [[972,440],[980,440],[980,96],[972,96]],
+    grpcOwn:  [[962,118],[962,186]],
+    ownDb:    [[800,234],[800,500]],
+    upG:      [[955,176],[955,500]],
+    clnG:     [[925,292],[925,500]],
+    pubDb:    [[400,252],[400,500]]
+  };
+
+  var gG = document.getElementById('layerGroups'), gE = document.getElementById('layerEdges'),
+      gN = document.getElementById('layerNodes'), gT = document.getElementById('layerTags'),
+      gP = document.getElementById('layerPk'), gTr = document.getElementById('layerTrace');
+
+  groups.forEach(function (g) {
+    el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 12, class: 'group' }, gG);
+    var t = el('text', { x: g.x + 12, y: g.y + 22, class: 'glabel' }, gG); t.textContent = g.label;
+  });
+  Object.keys(E).forEach(function (k) {
+    el('polyline', { points: E[k].map(function (p) { return p.join(','); }).join(' '), class: 'edge' }, gE);
+  });
+  var nodeEls = {}, nodeTexts = [];
+  Object.keys(N).forEach(function (k) {
+    var n = N[k], g = el('g', { class: 'node', id: 'n-' + k }, gN);
+    el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 7, class: 'box' }, g);
+    nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 20, class: 'nlabel' }, g), n.t]);
+    if (n.s) nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 36, class: 'nsub' }, g), n.s]);
+    nodeEls[k] = g;
+  });
+  [['post-uploaded', 228], ['media-imports', 290], ['.DLT', 350]].forEach(function (p) {
+    el('text', { x: 622, y: p[1] - 6, class: 'nsub' }, nodeEls.kafka).textContent = p[0];
+    el('line', { x1: 620, y1: p[1], x2: 700, y2: p[1], stroke: 'var(--edge)', 'stroke-width': 1 }, nodeEls.kafka);
+  });
+
+  function tag(x, y, text, cls) {
+    var g = el('g', { class: 'tag ' + (cls || 'k') }, gT);
+    var w = text.length * 6.6 + 14;
+    el('rect', { x: x, y: y, width: w, height: 20, rx: 10 }, g);
+    el('text', { x: x + 7, y: y + 14 }, g).textContent = text;
+  }
+  function pathLen(pts) { var d = 0; for (var i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return d; }
+  function pointAt(pts, f) {
+    var d0 = pathLen(pts) * f;
+    for (var i = 1; i < pts.length; i++) {
+      var d = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+      if (d0 <= d) { var r = d ? d0 / d : 0; return [pts[i-1][0] + (pts[i][0] - pts[i-1][0]) * r, pts[i-1][1] + (pts[i][1] - pts[i-1][1]) * r]; }
+      d0 -= d;
+    }
+    return pts[pts.length - 1];
+  }
+  var COL = { req: '--ink', lim: '--orange-ink', ev: '--green-ink', grpc: '--blue-ink', bad: '--red-ink' };
+
+  function bars(rows) {
+    return '<div class="bars">' + rows.map(function (r) {
+      return '<div class="row"><span>' + r[0] + '</span><span class="track"><span class="fill" style="left:' + r[1] + '%;width:' + r[2] + '%;background:var(' + r[3] + ')"></span></span><span class="num">' + r[4] + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- steps ---------- */
+  var S = [
+    { ch: 0, title: { tr: 'Üç çağrı ve bir sözleşme', en: 'Three calls and a contract' }, on: ['m_feed', 'm_post', 's_grpc', 'mod_cb'], tint: { s_grpc: 'blue' },
+      pk: [['sigGrpc', 0, 900, 'grpc'], ['chkGrpc', 500, 1000, 'grpc'], ['modDl', 1000, 1500, 'grpc']],
+      tags: [[740, 302, { tr: 'media.proto: libs/contracts', en: 'media.proto: libs/contracts' }, 'b']],
+      text: { tr: `<p>Şimdiye kadar servisler arasındaki tek yol Kafka'ydı. Bildirimler olaydan çalışabiliyordu; fotoğraf çalışamaz: moderasyon, elinde olmayan fotoğrafı puanlayamaz, bir akış da görsel adresleri olmadan cevaplanamaz. Sistemde ilk kez bir servis <b>bir diğerini beklemek</b> zorunda.</p><p><code>libs/contracts</code> yalnız <code>media.proto</code>'yu ve üretilen kodu tutuyor. Üç çağrı: <code>Download</code>, <code>GetSignedUrls</code> (toplu: sayfa başına tek çağrı) ve <code>CheckOwner</code>. Bir alanın adı bir tarafta değişirse bozulan, çalışma anındaki bir istek değil, öbür tarafın derlemesi olur. Kenar REST kalıyor; NSFW modeli HTTP kalıyor.</p><p>gRPC varsayılan olarak 4 MB'tan büyük mesajı reddeder; fotoğraf 10 MB'a kadar olabildiği için moderasyon-media kanalı 11 MB'a kadar kabul ediyor.</p>`,
+              en: `<p>Until now the only path between services was Kafka. Notifications could work from an event; a photo cannot: moderation cannot score a photo it has not got, and a feed cannot be answered without its image addresses. For the first time in the system one service has to <b>wait for another</b>.</p><p><code>libs/contracts</code> holds <code>media.proto</code> and the generated code, nothing else. Three calls: <code>Download</code>, <code>GetSignedUrls</code> (batched: one call per page) and <code>CheckOwner</code>. A field renamed on one side breaks the other side's build, not a request at run time. REST stays at the edge; the NSFW model stays HTTP.</p><p>gRPC refuses messages over 4 MB by default; a photo may be up to 10 MB, so the moderation to media channel accepts up to 11 MB.</p>` } },
+    { ch: 0, title: { tr: 'Gölge: servis var, kimse çağırmıyor', en: 'Shadow: the service exists, nobody calls it' }, on: ['s_grpc', 's_own', 'pg_media', 'garage'], tint: { s_grpc: 'green' },
+      pk: [['ownDb', 0, 900, 'grpc']],
+      tags: [[740, 302, { tr: 'gRPC 9085: yalnız iç ağ', en: 'gRPC 9085: internal only' }, 'g'], [870, 476, { tr: 'salt okunur', en: 'read-only key' }, 'k']],
+      text: { tr: `<p>Yeni <b>media-service</b> kendi veritabanıyla (<code>media</code>) ve Garage'a <b>salt okunur</b> bir anahtarla ayağa kalkıyor. HTTP 8085, gRPC 9085 (yalnız iç ağ, hiçbir yere yönlendirilmez), actuator 8095. Üç çağrıyı cevaplıyor ama kimse çağırmıyor: kullanıcının gördüğü hiçbir şey değişmedi.</p><p>Bir ince ayar: depolama ya da veritabanı hata verince <code>GetSignedUrls</code> ve <code>CheckOwner</code>, <code>Download</code> gibi, genel bir açıklamayla <code>UNAVAILABLE</code> döndürüyor, hiçbir zaman <code>UNKNOWN</code> değil; çağıran taraf "servis yok" ile "bu istek yanlış" arasındaki farkı ancak böyle ayırt eder.</p>`,
+              en: `<p>The new <b>media-service</b> comes up with its own database (<code>media</code>) and a <b>read-only</b> key to Garage. HTTP 8085, gRPC 9085 (internal only, never routed), actuator 8095. It answers the three calls, but nobody calls it: nothing the user sees changed.</p><p>One detail: when storage or the database fails, <code>GetSignedUrls</code> and <code>CheckOwner</code>, like <code>Download</code>, answer <code>UNAVAILABLE</code> with a generic description, never <code>UNKNOWN</code>; that is the only way a caller can tell "the service is out" from "this request is wrong".</p>` } },
+    { ch: 1, title: { tr: 'Sahiplik: kim hangi fotoğrafın sahibi, bir kez kopyala', en: 'Ownership: copy who owns each photo, once' }, on: ['m_pub', 'kafka', 's_own', 'pg_media'], tint: { m_pub: 'orange', s_own: 'orange' },
+      pk: [['pubK', 0, 600, 'lim'], ['kOwn', 700, 600, 'lim'], ['ownDb', 1400, 900, 'lim']],
+      tags: [[740, 302, { tr: 'bir fotoğraf = bir gönderi (V24)', en: 'one photo = one post (V24)' }, 'o']],
+      text: { tr: `<p>Sahiplik bilgisi monolith'in <code>posts</code> tablosundaydı; <code>CheckOwner</code> cevaplayabilsin diye media-service'in kendi kopyası olmalı. <code>post-uploaded</code> olayı artık küçük resmin anahtarını da taşıyor; bir Flyway göçü (V23) var olan her fotoğrafı outbox üzerinden <code>media-imports</code> konusuna bir kez dışa aktarıyor. Servis ikisini de tek bir upsert ile işliyor.</p><p>V24, <code>posts.media_key</code> üzerine tekil bir indeks koyuyor: bir fotoğraf bir gönderiye ait. Kopya, satır satır karşılaştırıldı: <b>0 fark</b>.</p>`,
+              en: `<p>Ownership lived in the monolith's <code>posts</code> table; for <code>CheckOwner</code> to be answered, media-service needs a copy of its own. The <code>post-uploaded</code> event now also carries the thumbnail's key, and a Flyway migration (V23) exports every existing photo to the <code>media-imports</code> topic through the outbox, once. The service handles both with a single upsert.</p><p>V24 puts a unique index on <code>posts.media_key</code>: one photo belongs to one post. The copy was compared row by row: <b>0 difference</b>.</p>` } },
+    { ch: 1, title: { tr: 'Bellek: eski limitlerin üstünde takas alanı vardı', en: 'Memory: the old limits had swap on top' }, on: ['s_grpc', 's_up', 'mod_cb', 'm_feed'], tint: { s_up: 'red' },
+      tags: [[740, 302, { tr: 'v0-v3: X MiB RAM + X MiB takas', en: 'v0-v3: X MiB RAM + X MiB swap' }, 'r']],
+      text: { tr: `<p>v4'ü hazırlarken bellek yarısının hiçbir zaman söylediği şey olmadığı ortaya çıktı. Bench dosyası <code>mem_limit</code> veriyor ama <code>memswap_limit</code> vermiyordu; Docker bu durumda konteynerin bellek limiti kadar takas alanı da kullanmasına izin veriyor. Yani v0-v3'teki her "X MiB limit", aslında <b>X MiB bellek + X MiB takas</b> idi.</p><p>Takas kapatılınca (<code>memswap_limit</code> = <code>mem_limit</code>) eski rakamların sakladığı görüldü: media-service ve notification-service 256 MiB'de bellek yetersizliği nedeniyle öldürüldü. Ayrıntı: ADR-0015.</p>`,
+              en: `<p>While preparing v4 it turned out that the memory half of the budget had never been what it said. The bench file set <code>mem_limit</code> but no <code>memswap_limit</code>, and in that case Docker lets a container use as much swap as its memory limit. So every "X MiB limit" in v0 to v3 was in fact <b>X MiB of RAM plus X MiB of swap</b>.</p><p>With swap off (<code>memswap_limit</code> = <code>mem_limit</code>) what the old numbers had been hiding showed up: media-service and notification-service were killed by the OOM killer at 256 MiB. Detail: ADR-0015.</p>` } },
+    { ch: 1, title: { tr: '3 GiB: bütçe bir kez büyüyor', en: '3 GiB: the budget grows, once' }, on: ['s_grpc', 's_up', 's_own', 's_clean'], tint: { s_grpc: 'orange' },
+      tags: [[740, 302, { tr: '2.540 / 3.072 MiB dağıtıldı', en: '2,540 of 3,072 MiB handed out' }, 'o']],
+      text: { tr: `<p>Takas kapalıyken media-service, 272 MiB'de üç kez öldürüldü. Sorun heap değildi: her Spring JVM'in yaklaşık 175-185 MiB'si heap'in <b>dışında</b> (metaspace, JIT kodu, iş parçacığı yığınları, malloc). Heap'i küçültmek yardım etmedi.</p><p>ADR-0016: v4'ten itibaren uygulama 4 CPU ve <b>3 GiB</b> alıyor. Sınırlar: monolith 800, gateway 400, moderation 470, notification 410, media-service önce 352, sonra 9 MB'lık fotoğraflarla ölçülünce 460 MiB (ADR-0016 eki) = toplam 2.540 MiB; kalanı v5'in altıncı servisine ayrıldı. Sonuç: v0-v3'ün bellek rakamları v4'ünkilerle <b>karşılaştırılamaz</b>.</p>`,
+              en: `<p>With swap off, media-service was killed by the OOM killer at 272 MiB three times. The heap was not the problem: about 175 to 185 MiB of every Spring JVM sits <b>outside</b> the heap (metaspace, JIT code, thread stacks, malloc). Lowering the heap did not help.</p><p>ADR-0016: from v4 the application gets 4 CPUs and <b>3 GiB</b>. Limits: monolith 800, gateway 400, moderation 470, notification 410, media-service first 352, then 460 MiB once measured with 9 MB photos (ADR-0016 addendum) = 2,540 MiB in total; the rest is kept for v5's sixth service. Consequence: the memory numbers of v0 to v3 are <b>not comparable</b> with v4's.</p>` } },
+    { ch: 2, title: { tr: 'Moderasyon fotoğrafı gRPC ile indiriyor, devre kesiciyle', en: 'Moderation downloads over gRPC, behind a circuit breaker' }, on: ['kafka', 'mod_cons', 'mod_cb', 's_grpc'], tint: { mod_cb: 'blue' },
+      pk: [['kMod', 0, 700, 'ev'], ['modDl', 800, 1400, 'grpc']],
+      tags: [[740, 302, { tr: 'moderasyonun Garage anahtarı yok', en: 'moderation has no Garage key' }, 'b']],
+      text: { tr: `<p>moderation-service artık fotoğrafı media-service'ten <code>Download</code> ile alıyor; Garage anahtarı bu adımda kaldırıldı (ADR-0007'den kalma geçici borç kapandı). Çağrının 2 saniyelik süresi ve bir yeniden denemesi var.</p><p>Her çağrının kendi <b>devre kesicisi</b> var (Resilience4j): son 20 çağrı, 10 çağrıdan sonra %50 hata eşiği, 10 sn açık, yarı açıkken 3 deneme. Açık devre yeniden denenmez. İz bağlamı (<code>traceparent</code>) çağrıyla gidiyor; iz moderasyondan media-service'e kesilmeden sürüyor.</p>`,
+              en: `<p>moderation-service now gets the photo from media-service with <code>Download</code>; its Garage key was removed in this step (the temporary debt from ADR-0007 is paid). The call has a 2 second deadline and one retry.</p><p>Every call has its own <b>circuit breaker</b> (Resilience4j): window of the last 20 calls, 50% failure threshold judged after 10 calls, 10 s open, 3 probes half-open. An open circuit is never retried. The trace context (<code>traceparent</code>) travels with the call, so a trace continues from moderation into media-service.</p>` } },
+    { ch: 2, title: { tr: 'Kesinti atlanıyor, ölü mektuba gitmiyor', en: 'An outage is skipped, not dead-lettered' }, on: ['mod_cons', 'mod_cb', 's_grpc'], tint: { s_grpc: 'red', mod_cb: 'red' },
+      pk: [['modDl', 0, 1400, 'bad', 2000]],
+      tags: [[740, 302, { tr: 'PENDING, 5 dk sonra tekrar', en: 'PENDING, asked again in 5 min' }, 'r']],
+      text: { tr: `<p><code>UNAVAILABLE</code>, <code>DEADLINE_EXCEEDED</code> ya da açık devre: <code>post-uploaded</code> mesajı onaylanıyor (yeniden denenmiyor, ölü mektuba da gitmiyor), bir uyarı yazılıyor ve <code>instaklon.moderation.skipped</code> sayılıyor. Gönderi PENDING kalıyor; monolith'in süpürücüsü beş dakika sonra yine soruyor.</p><p><code>NOT_FOUND</code> ve diğer her durum ise hata işleyicisine gidiyor (4 deneme, sonra <code>post-uploaded.DLT</code>): eksik bir fotoğraf mesaj hakkında bir şey söyler, kesinti söylemez. Yönetici kuyruğu bir mesaj değil: <code>GetSignedUrls</code> düşünce 200 ile <code>imageUrl</code>'siz cevaplıyor.</p>`,
+              en: `<p><code>UNAVAILABLE</code>, <code>DEADLINE_EXCEEDED</code> or an open circuit: the <code>post-uploaded</code> message is acknowledged (not retried, not dead-lettered), a warning is logged and <code>instaklon.moderation.skipped</code> is counted. The post stays PENDING; the monolith's sweeper asks again after five minutes.</p><p><code>NOT_FOUND</code> and every other status go to the error handler (4 attempts, then <code>post-uploaded.DLT</code>): a missing photo says something about the message, an outage does not. The admin queue is not a message: when <code>GetSignedUrls</code> fails it answers 200 without <code>imageUrl</code>.</p>` } },
+    { ch: 2, title: { tr: 'Monolith görsel adreslerini gRPC ile alıyor', en: 'The monolith gets image addresses over gRPC' }, on: ['m_feed', 's_grpc', 'm_cb'], tint: { m_feed: 'blue' },
+      pk: [['sigGrpc', 0, 800, 'grpc'], ['sigGrpc', 1000, 800, 'grpc']],
+      tags: [[386, 460, { tr: 'süre 300 ms, tekrar yok', en: 'deadline 300 ms, no retry' }, 'b']],
+      text: { tr: `<p>Monolith artık URL imzalamıyor: bir sayfadaki her fotoğraf ve küçük resim anahtarı (her biri bir kez) tek bir <code>GetSignedUrls</code> çağrısıyla media-service'e soruluyor; sayfa akış da olsa, profil de olsa, tek gönderi de olsa. Süre <b>300 ms</b>, yeniden deneme yok: ikinci denemeyi bekleyen sayfa herkes için yavaştır, görselsiz cevap kabul edilebilir. Kendi devre kesicisi var; imzalama kodu aynı adımda silindi, çünkü artık kimse çağırmıyordu.</p><p>Isınma: başlatmadan sonraki ilk çağrı 278 ms sürdü ve 300 ms'lik süreye çarptı. Bu yüzden iki taraf da başlangıçta bir ısınma çağrısı yapıyor.</p>`,
+              en: `<p>The monolith no longer signs URLs: every photo and thumbnail key of a page (each once) is asked from media-service in one <code>GetSignedUrls</code> call, whether the page is the feed, a profile or a single post. The deadline is <b>300 ms</b> and there is no retry: a page that waits for a second try is slow for everybody, and an answer without images is acceptable. It has its own circuit breaker; the signing code was deleted in the same step, because nothing called it any more.</p><p>Warm-up: the first call after a start took 278 ms and hit the 300 ms deadline. So both sides make one warm-up call at startup.</p>` } },
+    { ch: 2, title: { tr: 'Medya kapalı: sayfa yine cevap veriyor', en: 'Media is down: the page still answers' }, on: ['m_feed', 'm_cb', 's_grpc'], tint: { s_grpc: 'red', m_cb: 'red' },
+      pk: [['sigGrpc', 0, 800, 'bad', 1600]],
+      tags: [[386, 460, { tr: 'akış 200, imageUrl yok', en: 'feed 200, no imageUrl' }, 'r']],
+      text: { tr: `<p>Her hata (ulaşılamıyor, çok yavaş, devre açık) aynı sonucu veriyor: cevap yine <b>200</b>, kartlarda <code>imageUrl</code> ve <code>thumbnailUrl</code> yok, bir uyarı yazılıyor ve <code>instaklon.posts.images_skipped</code> sayılıyor. Sınıf hiç istisna fırlatmıyor; media-service'in çökmesi akışı düşüremez.</p><p>Toparlanma: media-service ~25 sn kapalı kaldığında görseller geri gelmesi, yeniden başladıktan 38 sn sürdü. Neden: yarı açık denemeler kanal yeniden bağlanma bekleme süresindeyken geliyor ve bağlantı denenmeden reddediliyordu. Düzeltme: devre yarı açılınca bekleme süresi sıfırlanıyor.</p>`,
+              en: `<p>Every failure (unavailable, too slow, circuit open) has the same result: the response is still <b>200</b>, the cards have no <code>imageUrl</code> and no <code>thumbnailUrl</code>, one warning is logged and <code>instaklon.posts.images_skipped</code> is counted. The class never throws, so a media-service outage cannot fail the feed.</p><p>Recovery: with media-service down about 25 s, images came back 38 s after it restarted. The cause: the half-open probes arrived while the channel was in its reconnect backoff and were rejected without a connection attempt. The fix: the backoff is reset when the circuit goes half-open.</p>` } },
+    { ch: 3, title: { tr: 'İki adım: önce fotoğraf, sonra gönderi', en: 'Two steps: the photo, then the post' }, on: ['client', 'g_auth', 'g_route', 's_up'], tint: { g_route: 'green' },
+      pk: [['toAuth', 0, 600, 'req'], ['authRoute', 700, 400, 'req'], ['toMedia', 1200, 2600, 'req']],
+      tags: [[142, 392, '/api/media/**', 'g'], [8, 340, { tr: 'monolith\'i atlar', en: 'skips the monolith' }, 'k']],
+      text: { tr: `<p>Tarayıcı fotoğrafı gateway üzerinden media-service'e yolluyor (<code>/api/media/**</code>, monolith'in her şeyi yakalayan rotasından <b>önce</b>) ve bir <code>mediaKey</code> alıyor; sonra gönderiyi bu anahtarla oluşturuyor. Fotoğrafın baytları monolith'e hiç girmiyor.</p><p>media-service token'ı kendisi doğruluyor (monolith'in açık anahtarlarıyla, RS256; sahip token'ın <code>sub</code> alanı). Aynı anda en fazla <b>3</b> yükleme çalışıyor: her biri dosyayı, depolama istemcisinin tamponlarını ve küçük resim çözmesini 128 MiB'lık heap'te tutuyor. Diğerleri 5 sn bekliyor, sonra <code>Retry-After: 2</code> ile 503 "meşgul" alıyor. Bench artık iki istek yapıyor; "yüklemeden yayına" ilkiyle başlıyor.</p>`,
+              en: `<p>The browser sends the photo through the gateway to media-service (<code>/api/media/**</code>, <b>before</b> the monolith's catch-all) and gets a <code>mediaKey</code>; then it creates the post with that key. The photo's bytes never enter the monolith.</p><p>media-service validates the token itself (against the monolith's public keys, RS256; the owner is the token's <code>sub</code>). At most <b>3</b> uploads run at a time: each holds its file, the storage client's buffers and a thumbnail decode in a 128 MiB heap. The others wait 5 s, then get 503 "busy" with <code>Retry-After: 2</code>. The benchmark now makes two requests; "upload to published" starts at the first.</p>` } },
+    { ch: 3, title: { tr: 'CheckOwner: cevap yoksa gönderi yok', en: 'CheckOwner: no answer, no post' }, on: ['m_post', 'm_cb', 's_grpc', 's_own'], tint: { m_post: 'blue', s_own: 'blue' },
+      pk: [['toPost', 0, 500, 'req'], ['chkGrpc', 600, 1000, 'grpc'], ['grpcOwn', 1700, 600, 'grpc']],
+      tags: [[740, 302, { tr: 'başkasının anahtarı: 400', en: "someone else's key: 400" }, 'b'], [386, 460, { tr: 'cevap yok: 503, kayıt yok', en: 'no answer: 503, nothing saved' }, 'r']],
+      text: { tr: `<p>Monolith gönderiyi kaydetmeden önce <code>CheckOwner</code> soruyor (1 sn, yeniden deneme yok, kendi devre kesicisi). "Başkasının" ve "böyle bir anahtar yok" <b>tek bir cevap</b>: 400 <code>mediaKey is not valid</code>. Böylece kimse başkasının anahtarını kullanamıyor, bir anahtarın var olup olmadığını da anlayamıyor (canlı doğrulandı: iki durumda gövde aynı).</p><p>media-service ulaşılamaz, çok yavaş ya da devre açıksa: <b>503, hiçbir şey kaydedilmez</b> (fail-closed): kimsenin kontrol edemediği anahtarla gönderi olmaz. Frontend aynı anahtarla yeniden deniyor, yeniden yüklemiyor. Zaten gönderisi olan anahtar 409, bu da sahiplik kontrolünden sonra.</p>`,
+              en: `<p>Before saving a post the monolith asks <code>CheckOwner</code> (1 s, no retry, a circuit breaker of its own). "Someone else's" and "no such key" are <b>one answer</b>: 400 <code>mediaKey is not valid</code>. So nobody can post another user's key, nor tell whether one exists (verified live: the body is the same in both cases).</p><p>When media-service is unreachable, too slow or its circuit is open: <b>503, nothing is saved</b> (fail-closed): no post on a key nobody could check. The frontend retries with the same key instead of uploading again. A key that already has a post is 409, answered only after the ownership check.</p>` } },
+    { ch: 4, title: { tr: 'Monolith\'in medya kodunu sil', en: "Delete the monolith's media code" }, on: ['m_old', 'm_pub', 'm_post'], tint: { m_old: 'red' },
+      tags: [[386, 460, { tr: 'Garage anahtarı da gitti', en: 'its Garage key is gone too' }, 'r']],
+      text: { tr: `<p>Monolith'ten siliniyor: çok parçalı (multipart) <code>POST /api/posts</code> (artık işleyicisi yok, 415 dönüyor), <code>MediaService</code>, <code>MediaConfig</code>, <code>OrphanMediaCleaner</code>, MinIO bağımlılığı, <code>media:</code> Garage ayarları ve temizlik ayarları. Testleri artık Garage istemiyor: gönderiler bir medya anahtarıyla oluşturuluyor ve sahte media-service her anahtarın sahibi.</p><p>Monolith'in Garage anahtarı da kalktı; <b>Garage anahtarı yalnız media-service'te</b>.</p>`,
+              en: `<p>Deleted from the monolith: the multipart <code>POST /api/posts</code> (it has no handler now and answers 415), <code>MediaService</code>, <code>MediaConfig</code>, <code>OrphanMediaCleaner</code>, the MinIO dependency, the <code>media:</code> Garage settings and the cleanup settings. Its tests no longer need a Garage: posts are created from a media key and the fake media-service owns every key.</p><p>The monolith's Garage key is gone too; <b>only media-service holds a Garage key</b>.</p>` } },
+    { ch: 4, title: { tr: 'Temizlik media-service\'e taşınıyor; uçuştaki fotoğraf hiç silinmiyor', en: 'Cleanup moves to media-service, and a photo in flight is never deleted' }, on: ['s_clean', 's_own', 'garage'], tint: { s_clean: 'orange' },
+      pk: [['clnG', 0, 900, 'lim']],
+      tags: [[740, 302, 'claimed_at = now()', 'o']],
+      text: { tr: `<p>Yüklenip gönderilmeyen fotoğraf artık normal; 24 saat sonra siliniyor (önce kuru çalıştırma, depolananın yarısından fazlasını asla silmeme korumasıyla). Tehlike: <code>post_id</code>, media-service'e ancak <code>post-uploaded</code> olayıyla geliyor; tüketici bir günden uzun geride kalırsa yayınlanmış bir gönderinin fotoğrafı silinebilirdi.</p><p>Çözüm: <code>CheckOwner</code> sahipliği doğrularsa aynı ifadede <code>claimed_at = now()</code> yazıyor; <b>sahiplenilmiş satır yaşı ne olursa olsun otomatik silinmiyor</b>. Adaylar yalnız hiç sahiplenilmemiş ve 24 saatten eski olanlar. Önce satır, sonra dosyalar siliniyor; satır hiçbir zaman silinmiş bir fotoğrafı göstermiyor.</p>`,
+              en: `<p>An upload that is never posted is normal now; it is removed after 24 hours (dry run first, never more than half of everything stored). The danger: <code>post_id</code> only reaches media-service through the <code>post-uploaded</code> event; if that consumer lags by more than a day, the photo of a published post could be deleted.</p><p>The fix: when <code>CheckOwner</code> confirms ownership it sets <code>claimed_at = now()</code> in the same statement; <b>a claimed row is never cleaned up automatically, whatever its age</b>. Candidates are only rows never claimed and older than 24 hours. The row is deleted first, then the files, so a row never points at a deleted photo.</p>` } },
+    { ch: 4, title: { tr: 'Sürüm sonu incelemesi: dört düzeltme', en: 'The end-of-version review: four fixes' }, on: ['s_clean', 's_up', 'mod_cb', 'm_cb'], tint: { s_clean: 'red', s_up: 'red', mod_cb: 'orange', m_cb: 'orange' },
+      tags: [[740, 302, { tr: 'kritik: veri kaybı yarışı', en: 'critical: a data-loss race' }, 'r']],
+      text: { tr: `<p>v3 ile v4 arasındaki <b>tüm fark</b>, ikinci ve bağımsız bir gözden geçiren tarafından, salt okunur ve dört dar parçada (güvenlik, veri kaybı, hata yolları, kaynaklar/ayarlar) incelendi. Her bulgu işlem yapılmadan önce elle doğrulandı. Ölçümden önce #83'te düzeltilenler:</p><p><b>1. Kritik.</b> Temizlik, bir geçiş sırasında oluşturulan bir gönderinin fotoğrafını silebiliyordu (ikinci döngü dosyaları yeniden kontrol etmeden siliyordu). Yarış testi boş bir listeyle geçtiği için saklanmıştı; gerçek listeyle eski temizleyicinin yarış testlerinde kaldığı doğrulandı.<br><b>2.</b> 938 KB'lık 1200x50.000 bir JPEG, media-service'in 128 MiB heap'ini bitirdi (OutOfMemoryError, 500). Artık uzun kenara göre çözülüyor, en çok 4 milyon piksel; 50 MP üstü 400 ile reddediliyor (canlı: 0,05 sn'de 400).<br><b>3.</b> Moderasyon, yarı açılınca gRPC yeniden bağlanma süresini sıfırlamıyordu (monolith sıfırlıyordu).<br><b>4.</b> Kapanışta kanallar zorla kapatılmıyordu.</p>`,
+              en: `<p>The <b>whole v3 to v4 diff</b> was reviewed by a second, independent reviewer, read-only, in four narrow parts (security, data loss, failure paths, resources and config). Every finding was verified by hand before acting. Fixed in #83, before measuring:</p><p><b>1. Critical.</b> The orphan cleanup could delete the photo of a post created during a cleanup pass (the second loop deleted files without re-checking). The race test hid it by passing an empty listing; with a real listing the old cleaner was verified to fail the race tests.<br><b>2.</b> A 938 KB, 1200x50,000 JPEG exhausted media-service's 128 MiB heap (OutOfMemoryError, 500). It is now decoded by the longer side, at most 4 million pixels; over 50 MP is refused with 400 (live: 400 in 0.05 s).<br><b>3.</b> Moderation did not reset the gRPC reconnect backoff on half-open (the monolith did).<br><b>4.</b> Channels were not force-closed on shutdown.</p>` } },
+    { ch: 4, title: { tr: 'İnceleme neyi bulamadı, neyi açık bıraktı', en: 'What the review did not find, and what stays open' }, on: ['s_up', 's_own', 'm_post', 'mod_cb'], tint: { s_up: 'green', s_own: 'green' },
+      tags: [[740, 302, { tr: 'token yok: 401, :8085 de', en: 'no token: 401, also :8085' }, 'g']],
+      text: { tr: `<p><b>Bulunmayan:</b> bir kullanıcı başkasının <code>mediaKey</code>'iyle gönderi oluşturamıyor ve böyle bir anahtarın var olup olmadığını anlayamıyor (aynı 400 gövdesi, canlı doğrulandı). Yüklemeler geçerli token istiyor: token yoksa ya da bozuksa 401, doğrudan <code>:8085</code>'te de.</p><p><b>Bilinen sınırlar, yazıldı, düzeltilmedi:</b> media'dan gelen bir sunucu hatası (UNKNOWN/INTERNAL) moderasyon olayını ölü mektuba gönderir (süpürücü yine de PENDING gönderi için tekrar sorar); süpürücünün 12 denemesinden uzun süren bir media kesintisi gönderileri PENDING bırakır (v1'den beri NudeNet için de böyle); media-service portları yalnız 127.0.0.1'de yayınlanıyor (iç ağda gRPC kimlik doğrulamasız); v4 öncesi gönderiler tek seferlik media-imports aktarımına dayanıyor (PR 2'de 0 fark doğrulandı).</p>`,
+              en: `<p><b>Found nothing:</b> a user cannot post with another user's <code>mediaKey</code> nor tell whether one exists (the same 400 body, verified live). Uploads need a valid token: 401 without one or with a bad one, also directly on <code>:8085</code>.</p><p><b>Known limits, written down, not fixed:</b> a server error from media (UNKNOWN/INTERNAL) sends the moderation event to the DLT (the sweeper still asks again for a PENDING post); a media outage longer than the sweeper's 12 attempts leaves posts PENDING (the same as for NudeNet since v1); media-service's ports are published on 127.0.0.1 only (gRPC is unauthenticated on the internal network); posts from before v4 rely on the one-time media-imports export (0 difference verified in PR 2).</p>` } },
+    { ch: 5, title: { tr: 'Beklenen yük: p95 12 ms\'den 11 ms\'ye', en: 'Expected load: p95 went from 12 ms to 11 ms' }, on: ['client', 'g_route', 'm_feed'],
+      pk: [['toMono', 0, 900, 'req', 1000]],
+      text: function () {
+        var r = bars([['v2 p95', 0, 50, '--muted', '10 ms'], ['v3 p95', 0, 60, '--muted', '12 ms'], ['v4 p95', 0, 55, '--orange-ink', '11 ms'],
+                      ['v3 p99', 0, 100, '--muted', '26 ms'], ['v4 p99', 0, 77, '--orange-ink', '20 ms']]);
+        return lang === 'tr'
+          ? '<p>Zirvede saniyede 150 iterasyon: p50 3 ms, p95 <b>11 ms</b> (koşular 12, 11, 11), p99 20 ms (23, 20, 20), %0 hata, 429 durumlu 0 cevap. Tahmin 14-16 ms idi: <b>tutmadı, daha iyi çıktı</b>.</p>' + r + '<p class="note">3 koşunun ortancası. Neden daha iyi olduğu test edilmedi; doğrulanmış bir neden yok.</p>'
+          : '<p>150 iterations per second at the peak: p50 3 ms, p95 <b>11 ms</b> (runs 12, 11, 11), p99 20 ms (23, 20, 20), 0% errors, 0 responses with status 429. The prediction was 14 to 16 ms: a <b>miss, in the good direction</b>.</p>' + r + '<p class="note">Median of 3 runs. Why it is better was not tested; no cause was verified.</p>';
+      } },
+    { ch: 5, title: { tr: 'Yükleme yolu 8 ms yavaş, bildirim yolu aynı', en: 'The upload path is 8 ms slower, the notification path the same' }, on: ['m_pub', 'kafka', 'mod_cons', 's_up'],
+      pk: [['pubK', 0, 600, 'ev'], ['kMod', 700, 600, 'ev'], ['kOwn', 700, 600, 'ev']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'v3 yükl.' : 'v3 upload', 0, 66, '--muted', '665 ms'], [tr ? 'v4 yükl.' : 'v4 upload', 0, 67, '--orange-ink', '673 ms'],
+                      [tr ? 'v3 bildirim' : 'v3 notif.', 0, 41.5, '--muted', '415 ms'], [tr ? 'v4 bildirim' : 'v4 notif.', 0, 41.5, '--orange-ink', '415 ms']]);
+        return tr
+          ? '<p>Yüklemeden yayına: p50 <b>673 ms</b> (koşular 676, 673, 672; v3: 665), p95 1.078 ms (v3: 1.061). Tahmin 680-750 ms idi: aralığın 7 ms <b>altında</b>, yani <b>tutmadı</b>; v3\'e göre +8 ms. Beğeniden bildirime p50 <b>415 ms</b> (v3: 415), p95 639 ms (v3: 644), zaman aşımı yok: tahmin "değişmez" idi, <b>tuttu</b>.</p>' + r + '<p class="note">Yükleme artık iki istek ve bir gRPC sahiplik sorusu içeriyor; 8 ms farkın payı ayrılmadı.</p>'
+          : '<p>Upload to published: p50 <b>673 ms</b> (runs 676, 673, 672; v3: 665), p95 1,078 ms (v3: 1,061). The prediction was 680 to 750 ms: 7 ms <b>below</b> the range, so a <b>miss</b>; +8 ms against v3. Like to notification p50 <b>415 ms</b> (v3: 415), p95 639 ms (v3: 644), no timeouts: the prediction was "unchanged", a <b>hit</b>.</p>' + r + '<p class="note">An upload is now two requests and a gRPC ownership question; how much of the 8 ms they explain was not separated.</p>';
+      } },
+    { ch: 5, title: { tr: 'Aşırı yük: tıkanma monolith\'ten gateway\'e geçti', en: 'Stress: the bottleneck moved from the monolith to the gateway' }, on: ['client', 'g_route', 'm_feed', 's_up'], tint: { g_route: 'red' },
+      pk: [['toMono', 0, 500, 'bad', 120]],
+      tags: [[142, 392, { tr: 'gateway 0,81 / 0,75 çekirdek', en: 'gateway 0.81 / 0.75 cores' }, 'r'], [386, 460, { tr: 'monolith 1,68 / 2,0 çekirdek', en: 'monolith 1.68 / 2.0 cores' }, 'g'], [740, 302, { tr: 'media 0,50 / 0,5 çekirdek', en: 'media 0.50 / 0.5 cores' }, 'r'], [740, 476, { tr: 'moderation 0,12 / 0,25', en: 'moderation 0.12 / 0.25' }, 'g']],
+      text: function () {
+        var r = bars([['p95 v1', 0, 58, '--muted', '717 ms'], ['p95 v2', 0, 71, '--muted', '878 ms'], ['p95 v3', 0, 100, '--muted', '1229 ms'], ['p95 v4', 0, 74, '--orange-ink', '912 ms']]);
+        return lang === 'tr'
+          ? '<p>Saniyede 1.500 iterasyonda p95 <b>912 ms</b> (v3: 1.229). k6 iterasyonların <b>%37</b>\'sini düşürdü (50.589 / 137.520; v3: %45). Hata ve 429 yok; beğeniden bildirime p50 539 ms, zaman aşımı 0. Tahmin "daha kötü, 1.300-1.600 ms" idi: <b>tutmadı, daha iyi çıktı</b>.</p>' + r + '<p class="note">Tek koşu. Monolith bu kez tavanda değil (1,68 / 2,0); tavandakiler gateway ve media-service. Darboğazın neden kaydığı doğrulanmadı (adaylar: monolith artık URL imzalamıyor ve küçük resim üretmiyor, takas kapalı, bellek daha geniş).</p>'
+          : '<p>At 1,500 iterations per second p95 is <b>912 ms</b> (v3: 1,229). k6 dropped <b>37%</b> of the iterations (50,589 of 137,520; v3: 45%). No errors, no 429; like to notification p50 539 ms, 0 timeouts. The prediction was "worse, 1,300 to 1,600 ms": a <b>miss, in the good direction</b>.</p>' + r + '<p class="note">One run. The monolith is not at its cap this time (1.68 of 2.0); the gateway and media-service are. Why the bottleneck moved was not verified (candidates: the monolith no longer signs URLs or makes thumbnails, swap is off, the memory is larger).</p>';
+      } },
+    { ch: 5, title: { tr: 'Bellek: karşılaştırılamaz, ama kimse öldürülmedi', en: 'Memory: not comparable, but nothing was killed' }, on: ['s_grpc', 's_up', 'm_feed', 'mod_cb'], tint: { s_up: 'orange' },
+      tags: [[740, 302, { tr: 'media-service 345 / 460 MiB', en: 'media-service 345 / 460 MiB' }, 'o']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'monolith' : 'monolith', 0, 64, '--muted', '509/800'], ['gateway', 0, 69, '--muted', '276/400'], ['moderation', 0, 85, '--muted', '398/470'],
+                      ['notif.', 0, 88, '--muted', '362/410'], ['media', 0, 75, '--orange-ink', '345/460']]);
+        return tr
+          ? '<p>Dört yerine beş uygulama konteyneri toplam <b>1.901 MiB</b> (v3: 1.766; +135), tüm konteynerler 3.341 MiB (v3: 2.547). Tahmin +200 ile +300 idi; ama bu rakamlar <b>karşılaştırılamaz</b>: v0-v3 takas açık, 2 GiB limitle; v4 takas kapalı, 3 GiB bütçeyle ölçüldü (ADR-0015, ADR-0016). Hiçbir konteyner öldürülmedi, yeniden başlamadı.</p>' + r + '<p class="note">İzleme açıkken (tek koşu) p95 14 ms, p99 42 ms (v3: 21 ve 118); yükleme p50 832 ms. Risk "media-service 256 MiB\'a sığmayabilir" <b>gerçekleşti</b>: 272 MiB\'de öldürüldü, bütçe 3 GiB oldu.</p>'
+          : '<p>Five application containers instead of four use <b>1,901 MiB</b> in total (v3: 1,766; +135), all containers 3,341 MiB (v3: 2,547). The prediction was +200 to +300, but these figures are <b>not comparable</b>: v0 to v3 were measured with swap on and a 2 GiB limit; v4 with swap off and a 3 GiB budget (ADR-0015, ADR-0016). No container was killed or restarted.</p>' + r + '<p class="note">With tracing on (one run) p95 was 14 ms and p99 42 ms (v3: 21 and 118); upload p50 832 ms. The risk "media-service may not fit 256 MiB" <b>came true</b>: it was killed at 272 MiB and the budget became 3 GiB.</p>';
+      } },
+    { ch: 5, title: { tr: 'Kesinti koşusu: media-service ~70 sn kapalı', en: 'The outage run: media-service stopped for about 70 s' }, on: ['m_feed', 'm_post', 'm_cb', 's_grpc', 's_up'], tint: { s_grpc: 'red', s_up: 'red', m_cb: 'red' },
+      pk: [['sigGrpc', 0, 800, 'bad', 1600], ['chkGrpc', 400, 1000, 'bad', 2000]],
+      tags: [[386, 460, { tr: 'akış 200, görsel 0 / 10', en: 'feed 200, images 0 / 10' }, 'r'], [740, 302, { tr: 'yükleme 503, gönderi 503', en: 'upload 503, post 503' }, 'r']],
+      text: function () {
+        return lang === 'tr'
+          ? '<p>Normal yükte media-service 17:02:46\'da durduruldu, 17:03:58\'de başlatıldı, 17:04:16\'da sağlıklı oldu. Her 5 sn\'de yoklama: akış (<code>GET /api/discover</code>) <b>200</b>, 10 görselin 0\'ı; <code>POST /api/media</code> <b>503</b>; <code>POST /api/posts</code> <b>503</b> (CheckOwner fail-closed). <code>media-signed-urls</code> devresi durdurmayla <b>aynı saniyede</b> açıldı.</p><p>k6: karma yük hata oranı <b>%0,00</b>, p95 17 ms (normalde 11), p99 284 ms. 103 yükleme başarısız oldu (yükleme zaman aşımı olarak sayıldı; yükleme hattı saniyede 1) = durdurmadan <code>media-check-owner</code> devresinin 17:04:30\'da kapanmasına kadar geçen ~104 sn.</p><p class="note">Tek koşu.</p>'
+          : '<p>At normal load media-service was stopped at 17:02:46, started at 17:03:58 and healthy at 17:04:16. A probe every 5 s: the feed (<code>GET /api/discover</code>) <b>200</b> with 0 of 10 images; <code>POST /api/media</code> <b>503</b>; <code>POST /api/posts</code> <b>503</b> (CheckOwner, fail-closed). The <code>media-signed-urls</code> circuit opened in the <b>same second</b> as the stop.</p><p>k6: mixed error rate <b>0.00%</b>, p95 17 ms (normal: 11), p99 284 ms. 103 uploads failed (counted as upload timeouts; the upload pipeline is 1 per second) = the ~104 s from the stop until the <code>media-check-owner</code> circuit closed at 17:04:30.</p><p class="note">One run.</p>';
+      } },
+    { ch: 5, title: { tr: 'Media geri geldi, görseller bir dakika daha gelmedi', en: 'Media is back, the images took another minute' }, on: ['m_feed', 'm_cb', 's_grpc'], tint: { m_cb: 'orange', s_grpc: 'orange' },
+      pk: [['sigGrpc', 0, 800, 'bad', 900]],
+      tags: [[386, 460, { tr: '124 DEADLINE_EXCEEDED', en: '124 DEADLINE_EXCEEDED' }, 'o']],
+      text: function () {
+        return lang === 'tr'
+          ? '<p><code>media-signed-urls</code> 17:04:31\'de kapandı ama bir saniye içinde dört kez yeniden açıldı; 17:05:15\'e kadar sürdü. 17:04:15-17:05:20 arasında <b>124 DEADLINE_EXCEEDED</b>: soğuk (JIT henüz ısınmamış) bir media-service <code>GetSignedUrls</code>\'a 300 ms\'lik süreden yavaş cevap veriyor. Yani media geri geldikten sonra akışlar yaklaşık bir dakika görselsiz geldi.</p><p><b>Hiçbir şey kaybolmadı:</b> koşudan sonra PENDING 0, PUBLISHED 267, REJECTED 0, <code>post-uploaded.DLT</code> 0 mesaj. Moderasyon 0 gönderi atladı: media kapalıyken yeni gönderi oluşturulamadığı için çekilecek bir şey yoktu. media-service\'te 0 yeniden başlama, bellek yetersizliği yok.</p><p class="note">v5 için açık sorun, düzeltilmedi: media-service hazır işaretlenmeden ısıtılmalı ya da yarı açık denemelere daha uzun süre verilmeli.</p>'
+          : '<p><code>media-signed-urls</code> closed at 17:04:31 but reopened within a second four times, until 17:05:15. Between 17:04:15 and 17:05:20 there were <b>124 DEADLINE_EXCEEDED</b>: a cold (not yet JIT-warmed) media-service answers <code>GetSignedUrls</code> slower than the 300 ms deadline. So feeds came without images for about a minute after media was back.</p><p><b>Nothing was lost:</b> after the run PENDING 0, PUBLISHED 267, REJECTED 0, <code>post-uploaded.DLT</code> 0 messages. Moderation skipped 0 posts: no new post could be created while media was down, so there was nothing to fetch. media-service had 0 restarts and no OOM.</p><p class="note">An open issue for v5, not fixed: warm media-service up before it is marked ready, or give the half-open probes a longer deadline.</p>';
+      } },
+    { ch: 5, title: { tr: 'Özet: ne kazandık, neye mal oldu', en: 'Summary: what we gained, what we paid' }, on: ['g_route', 's_grpc', 's_own', 'm_old'],
+      text: { tr: `<p><b>Kazandık:</b> fotoğrafların bir sahibi var: kendi servisi, veritabanı ve Garage anahtarı; monolith ne bir fotoğraf baytı ne bir Garage anahtarı tutuyor. Sistemdeki ilk eşzamanlı çağrı: her çağrının süresi ve devre kesicisi var. media kapalıyken akış görselsiz ama 200 cevap veriyor, yükleme ve gönderi temiz bir 503 veriyor, hiçbir şey kaybolmuyor. İnceleme ölçümden önce bir kritik veri kaybı yarışı dahil dört sorun buldurdu.</p><p><b>Ödedik:</b> bir servis daha; takas kapalı 3 GiB bütçe (v0-v3'ün bellek rakamları artık karşılaştırılamaz); yükleme için bir istek ve bir gRPC çağrısı daha; media geri geldikten sonra yaklaşık bir dakika görselsiz akış (açık sorun).</p><p><b>Tahmin:</b> bildirim süresi tuttu. Üç tahmin kaçtı: p95 (11, tahmin 14-16) ve aşırı yük p95 (912, tahmin 1.300-1.600) daha iyi çıkarak, yükleme p50 (673, tahmin 680-750) 7 ms altında. Bellek karşılaştırılamaz. 256 MiB riski gerçekleşti.</p>`,
+              en: `<p><b>Gained:</b> photos have an owner: their own service, database and Garage key; the monolith holds neither a photo's bytes nor a Garage key. The first synchronous call in the system: every call has a deadline and a circuit breaker. With media down the feed answers 200 without images, uploading and posting give a clean 503, and nothing is lost. The review found four problems before measuring, one of them a critical data-loss race.</p><p><b>Paid:</b> one more service; a 3 GiB budget with swap off (the memory numbers of v0 to v3 are no longer comparable); one more request and one more gRPC call per upload; about a minute of feeds without images after media came back (an open issue).</p><p><b>Prediction:</b> notification time held. Three predictions missed: p95 (11, predicted 14 to 16) and stress p95 (912, predicted 1,300 to 1,600) by being better, upload p50 (673, predicted 680 to 750) by 7 ms below the range. Memory cannot be compared. The 256 MiB risk came true.</p>` } }
+
+  ];
+
+  /* ---------- player ---------- */
+  var cur = 0, raf = null, t0 = 0, paused = false, pausedAt = 0;
+  var chEl = document.getElementById('chapters'), dotsEl = document.getElementById('dots');
+  UI.chapters.forEach(function (c, i) {
+    var b = document.createElement('button'); b.type = 'button';
+    b.addEventListener('click', function () { go(S.findIndex(function (s) { return s.ch === i; })); });
+    chEl.appendChild(b);
+  });
+  S.forEach(function (s, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1;
+    b.addEventListener('click', function () { go(i); });
+    dotsEl.appendChild(b);
+  });
+  function clearLayer(g) { while (g.firstChild) g.removeChild(g.firstChild); }
+  function stepLength(s) { var end = 0; (s.pk || []).forEach(function (p) { end = Math.max(end, p[1] + p[2]); }); return Math.max(end, 1200) + 900; }
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.getElementById('h1').textContent = L(UI.h1);
+    document.getElementById('sub').textContent = L(UI.sub);
+    document.getElementById('svgTitle').textContent = L(UI.svg);
+    document.getElementById('prev').textContent = L(UI.prev);
+    document.getElementById('next').textContent = L(UI.next);
+    document.getElementById('replay').textContent = L(UI.replay);
+    document.getElementById('pause').textContent = paused ? L(UI.resume) : L(UI.pause);
+    document.getElementById('keys').textContent = L(UI.keys);
+    document.getElementById('footer').innerHTML = L(UI.footer);
+    document.getElementById('legend').innerHTML = UI.legend.map(function (x) { return '<span style="--c: var(' + x[0] + ')">' + L(x[1]) + '</span>'; }).join('');
+    Array.prototype.forEach.call(chEl.children, function (b, i) { b.textContent = L(UI.chapters[i]); });
+    Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-label', L(UI.step) + ' ' + (i + 1) + ': ' + L(S[i].title)); });
+    nodeTexts.forEach(function (p) { p[0].textContent = L(p[1]); });
+    document.getElementById('langTr').setAttribute('aria-current', String(lang === 'tr'));
+    document.getElementById('langEn').setAttribute('aria-current', String(lang === 'en'));
+    render(S[cur]);
+  }
+
+  function render(s) {
+    Object.keys(nodeEls).forEach(function (k) {
+      var g = nodeEls[k]; g.setAttribute('class', 'node');
+      g.classList.add(s.on.indexOf(k) >= 0 ? 'on' : 'dim');
+      if (s.tint && s.tint[k]) g.classList.add('tint-' + s.tint[k]);
+    });
+    clearLayer(gT); (s.tags || []).forEach(function (t) { tag(t[0], t[1], L(t[2]), t[3]); });
+    clearLayer(gTr);
+    if (s.trace) el('polyline', { points: E.trace.map(function (p) { return p.join(','); }).join(' '), class: 'trace' }, gTr);
+    document.getElementById('count').textContent = L(UI.step) + ' ' + (cur + 1) + ' / ' + S.length + ' · ' + L(UI.chapters[s.ch]);
+    document.getElementById('stitle').textContent = L(s.title);
+    document.getElementById('stext').innerHTML = typeof s.text === 'function' ? s.text() : L(s.text);
+    Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-current', String(i === cur)); });
+    Array.prototype.forEach.call(chEl.children, function (b, i) { b.setAttribute('aria-current', String(i === s.ch)); });
+    document.getElementById('prev').disabled = cur === 0;
+    document.getElementById('next').disabled = cur === S.length - 1;
+  }
+
+  function drawPackets(s, t) {
+    clearLayer(gP);
+    var len = stepLength(s);
+    (s.pk || []).forEach(function (p) {
+      var pts = E[p[0]], st0 = p[1], dur = p[2], color = cssv(COL[p[3]] || '--ink'), every = p[4];
+      var times = [st0];
+      if (every) for (var k = st0 + every; k < len; k += every) times.push(k);
+      times.forEach(function (st) {
+        var f = (t - st) / dur;
+        if (f < 0 || f > 1) return;
+        var pt = pointAt(pts, f);
+        el('circle', { cx: pt[0], cy: pt[1], r: 6, fill: color, class: 'pk' }, gP);
+      });
+    });
+  }
+  function loop(now) { var s = S[cur]; drawPackets(s, (now - t0) % stepLength(s)); raf = requestAnimationFrame(loop); }
+  function start() {
+    if (raf) cancelAnimationFrame(raf);
+    clearLayer(gP);
+    paused = false; document.getElementById('pause').textContent = L(UI.pause);
+    if (reduce) { drawPackets(S[cur], stepLength(S[cur]) * 0.5); return; }
+    t0 = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  function togglePause() {
+    if (reduce) return;
+    var b = document.getElementById('pause');
+    if (!paused) { paused = true; pausedAt = performance.now(); cancelAnimationFrame(raf); raf = null; b.textContent = L(UI.resume); }
+    else { paused = false; t0 += performance.now() - pausedAt; raf = requestAnimationFrame(loop); b.textContent = L(UI.pause); }
+  }
+  function go(i) {
+    if (i < 0 || i >= S.length) return;
+    cur = i; render(S[cur]); start();
+    try { localStorage.setItem('v4-step', String(cur)); } catch (e) {}
+  }
+  function setLang(l) {
+    lang = l; try { localStorage.setItem('v4-lang', l); } catch (e) {}
+    if (location.hash !== '#' + l) history.replaceState(null, '', '#' + l);
+    applyLang();
+  }
+  document.getElementById('langTr').addEventListener('click', function () { setLang('tr'); });
+  document.getElementById('langEn').addEventListener('click', function () { setLang('en'); });
+  window.addEventListener('hashchange', function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; applyLang(); if (m[2]) go(parseInt(m[2], 10) - 1); } });
+  document.getElementById('prev').addEventListener('click', function () { go(cur - 1); });
+  document.getElementById('next').addEventListener('click', function () { go(cur + 1); });
+  document.getElementById('replay').addEventListener('click', start);
+  document.getElementById('pause').addEventListener('click', togglePause);
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowRight') { go(cur + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { go(cur - 1); e.preventDefault(); }
+    else if (e.key === 'r' || e.key === 'R') start();
+    else if (e.key === ' ') { togglePause(); e.preventDefault(); }
+  });
+  var saved = 0; try { saved = parseInt(localStorage.getItem('v4-step') || '0', 10) || 0; } catch (e) {}
+  if (hashStep !== null) saved = hashStep;
+  cur = Math.min(Math.max(saved, 0), S.length - 1);
+  applyLang(); start();
+})();
+</script>
+
+</body>
+</html>
