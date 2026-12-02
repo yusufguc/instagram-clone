@@ -29,6 +29,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Create a post from a photo already uploaded to media-service
+         * @description Send application/json with the mediaKey that POST /api/media returned. The multipart/form-data variant uploads the photo through the monolith, is deprecated and is removed when ADR-0014 step 6 is done.
+         */
         post: operations["createPost"];
         delete?: never;
         options?: never;
@@ -752,7 +756,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "multipart/form-data": {
                     caption: string;
@@ -1503,6 +1507,15 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["UploadResponse"];
                 };
+            };
+            /** @description All upload slots are taken (Retry-After: 2) or storage is unavailable; try again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait; only when the service is busy */
+                    "Retry-After"?: unknown;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
