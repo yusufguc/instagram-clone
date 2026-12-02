@@ -94,14 +94,18 @@ above (limit temporarily 1 GiB, swap off, heap unchanged), two causes came out, 
   (`Cannot reserve 9114148 bytes of direct buffer memory`). The upload limit cannot stop it, because the uploads land on
   different threads. `-Djdk.nio.maxCachedBufferSize=262144` stops the JDK from keeping buffers above 256 KiB.
 
-With both, peak anonymous memory of media-service: 339 to 359 MiB over four rounds of nine simultaneous 9 MB uploads (flat
-between rounds, six accepted and three answered 503 busy per round), 363 MiB over 18 sequential ones, 358 MiB idle; no
-OutOfMemoryError. The new limit is that peak plus about 10%:
+With both fixed, measured in the order above (the smoke run first, then the 9 MB photos, anonymous memory read four times a
+second from the end of the smoke run on): 335 MiB after the smoke run, 389 MiB after nine sequential 9 MB uploads, 394 to
+395 MiB over three rounds of nine simultaneous ones (flat between rounds; six to eight accepted and the rest answered 503
+busy per round) and over 18 sequential ones; no OutOfMemoryError. A first try at 400 MiB (that peak plus 10%, but measured
+on a freshly started container) was killed by the OOM killer on the first 9 MB photo right after a smoke run, so the
+sampling misses short peaks (three photo-sized direct buffers at once, heap growth) and the cgroup also counts memory the
+kernel cannot take back. The limit is the peak plus about 16%:
 
 | service | CPUs | `mem_limit` = `memswap_limit` | `JAVA_TOOL_OPTIONS` |
 |---|---:|---:|---|
-| media-service | 0.5 | 400 MiB | `-Xmx128m -Djdk.nio.maxCachedBufferSize=262144` |
+| media-service | 0.5 | 460 MiB | `-Xmx128m -Djdk.nio.maxCachedBufferSize=262144` |
 
-800 + 400 + 470 + 410 + 400 = 2,480 MiB; 592 MiB stay free for v5. The other services are unchanged. The monolith's old
+800 + 400 + 470 + 410 + 460 = 2,540 MiB; 532 MiB stay free for v5. The other services are unchanged. The monolith's old
 multipart upload, which step 6 removes, reads files the same way; its OOM with a 9 MB photo (above) was not checked for this
 cause.

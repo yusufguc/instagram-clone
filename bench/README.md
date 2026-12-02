@@ -17,7 +17,7 @@ is only comparable across versions if everything else is the same, so the harnes
 The application under test gets **4 CPUs in total, and 2 GiB up to v3 and 3 GiB (3,072 MiB) from v4**
 ([ADR-0016](../docs/adr/0016-memory-budget-3-gib.md)); v0 to v3 also had swap, see below. In v0 that was one container; from
 v1 the CPUs and memory are split across the application's services (the split is in the table). In v4 the five limits use
-2,480 MiB of the 3 GiB; the rest is kept for v5's sixth service. Infrastructure limits stay identical in every
+2,540 MiB of the 3 GiB; the rest is kept for v5's sixth service. Infrastructure limits stay identical in every
 version. `summary.md` reports the sum over the application's containers (`instaklon-app`, `instaklon-moderation-service`,
 `instaklon-api-gateway`, `instaklon-notification-service`, `instaklon-media-service`), so every version compares with v0's one.
 
@@ -27,7 +27,7 @@ version. `summary.md` reports the sum over the application's containers (`instak
 | moderation-service (from v1) | 0.25 (v3 and v2: 0.5, v1: 1) | 470 MiB (ADR-0015: 400 MiB; v3 and before: 512 MiB) | heap `-Xmx112m`, `MALLOC_ARENA_MAX=2` |
 | api-gateway (from v2) | 0.75 | 400 MiB (ADR-0015: 368 MiB; v3 and v2: 384 MiB) | heap `-Xmx144m`, `MALLOC_ARENA_MAX=2` |
 | notification-service (from v3) | 0.5 | 410 MiB (ADR-0015: 376 MiB; v3: 256 MiB) | heap `-Xmx128m`, `MALLOC_ARENA_MAX=2` |
-| media-service (from v4) | 0.5 | 400 MiB (ADR-0015: 272 MiB, ADR-0016: 352 MiB) | heap `-Xmx128m`, `-Djdk.nio.maxCachedBufferSize=262144`, `MALLOC_ARENA_MAX=2`; the five application containers add up to 4 CPUs (2 + 0.75 + 0.25 + 0.5 + 0.5) and 2,480 MiB (800 + 400 + 470 + 410 + 400) of the 3,072 MiB budget; v0 to v3 used the whole 2 GiB |
+| media-service (from v4) | 0.5 | 460 MiB (ADR-0015: 272 MiB, ADR-0016: 352 MiB) | heap `-Xmx128m`, `-Djdk.nio.maxCachedBufferSize=262144`, `MALLOC_ARENA_MAX=2`; the five application containers add up to 4 CPUs (2 + 0.75 + 0.25 + 0.5 + 0.5) and 2,540 MiB (800 + 400 + 470 + 410 + 460) of the 3,072 MiB budget; v0 to v3 used the whole 2 GiB |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
