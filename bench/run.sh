@@ -39,11 +39,6 @@ BENCH_BUCKET="instaklon-bench"
 MOD_BENCH_DB="moderation_bench"
 NOTIF_BENCH_DB="notification_bench"
 MEDIA_BENCH_DB="media_bench"
-# The app's local dev Garage key, read from .env.example so the value lives in one place; the bench bucket is
-# granted to it.
-KEY_ID="$(sed -n 's/^INSTAKLON_MEDIA_ACCESS_KEY=//p' .env.example)"
-SECRET_KEY="$(sed -n 's/^INSTAKLON_MEDIA_SECRET_KEY=//p' .env.example)"
-[[ -n "$KEY_ID" && -n "$SECRET_KEY" ]] || { echo "Garage dev key not found in .env.example" >&2; exit 1; }
 
 # Measured runs are untraced (sampling 0, no Jaeger) so they stay comparable with versions before tracing existed.
 # --traced samples everything and starts Jaeger, to report what tracing costs; the compose overlay reads the variable.
@@ -128,24 +123,19 @@ if "${DC[@]}" exec -T garage /garage status 2>/dev/null | grep -q "NO ROLE ASSIG
   "${DC[@]}" exec -T garage /garage layout assign -z dc1 -c 1G "$NODE_ID"
   "${DC[@]}" exec -T garage /garage layout apply --version 1
 fi
-if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$KEY_ID"; then
-  "${DC[@]}" exec -T garage /garage key import "$KEY_ID" "$SECRET_KEY" -n instaklon-app --yes
-fi
 if ! "${DC[@]}" exec -T garage /garage bucket list 2>/dev/null | grep -q "$BENCH_BUCKET"; then
   "${DC[@]}" exec -T garage /garage bucket create "$BENCH_BUCKET"
 fi
-# Granting again is harmless, so it is not guarded. moderation-service has no Garage key any more (ADR-0014): it reads
-# the photos from media-service, which holds the key below.
-"${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$KEY_ID" >/dev/null
-# media-service's own key (ADR-0014; it is imported by scripts/setup-garage.sh, here only when missing).
+# Only media-service has a Garage key (ADR-0014): the monolith has none since step 6 and moderation-service none since step 3.
+# media-service's key is imported by scripts/setup-garage.sh, here only when missing.
 MEDIA_KEY_ID="$(sed -n 's/^MEDIA_SERVICE_MEDIA_ACCESS_KEY=//p' .env.example)"
 MEDIA_SECRET_KEY="$(sed -n 's/^MEDIA_SERVICE_MEDIA_SECRET_KEY=//p' .env.example)"
 [[ -n "$MEDIA_KEY_ID" && -n "$MEDIA_SECRET_KEY" ]] || { echo "media-service key not found in .env.example" >&2; exit 1; }
 if ! "${DC[@]}" exec -T garage /garage key list 2>/dev/null | grep -q "$MEDIA_KEY_ID"; then
   "${DC[@]}" exec -T garage /garage key import "$MEDIA_KEY_ID" "$MEDIA_SECRET_KEY" -n media-service --yes
 fi
-# Read and write, not owner: the upload is written by media-service since ADR-0014 step 5. The monolith keeps its own key
-# until step 6.
+# Granting again is harmless, so it is not guarded. Read and write, not owner: media-service writes the uploads and deletes
+# orphans (ADR-0014 steps 5 and 6).
 "${DC[@]}" exec -T garage /garage bucket deny --owner "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
 "${DC[@]}" exec -T garage /garage bucket allow --read --write "$BENCH_BUCKET" --key "$MEDIA_KEY_ID" >/dev/null
 

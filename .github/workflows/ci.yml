@@ -26,13 +26,7 @@ jobs:
           java-version: 21
           cache: maven
 
-      # Postgres, Kafka and Redis come from Testcontainers, but the tests reach
-      # object storage through a locally running Garage (see setup-garage.sh).
-      - name: Start and bootstrap Garage
-        run: |
-          docker compose up -d garage
-          ./scripts/setup-garage.sh
-
+      # Postgres, Kafka, Redis and Garage all come from Testcontainers.
       - name: Test
         run: ./mvnw -B test
 

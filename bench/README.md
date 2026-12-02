@@ -89,7 +89,7 @@ gateway's `/api/notifications/**` route. All four application containers are res
 
 Same pattern as the other services: database `media_bench` (dropped and recreated before every run; the dev database `media`
 is never touched), `MEDIA_DB_NAME` and `INSTAKLON_MEDIA_BUCKET=instaklon-bench` in the overlay, consumer group `media-service`
-reset with the Kafka topics (including `media-imports`), the bench bucket readable by its own Garage key (`run.sh` grants it),
+reset with the Kafka topics (including `media-imports`), the bench bucket readable and writable by its own Garage key, the only one (`run.sh` grants it; the monolith has none since step 6),
 Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Since
 step 3 of ADR-0014 moderation-service calls it for every photo it scores (the monolith and the browser do not yet, steps 4 and 5); it
 also records photo ownership from Kafka. All five application containers are restarted before every run.
