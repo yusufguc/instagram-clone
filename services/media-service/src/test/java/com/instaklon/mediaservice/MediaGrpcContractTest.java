@@ -110,7 +110,7 @@ class MediaGrpcContractTest {
 
 	@Test
 	void anOwnedPhotoCarriesItsThumbnailKey() {
-		when(ownership.thumbnailKeyIfOwnedBy("posts/a.png", 5L)).thenReturn(Optional.of("posts/thumbnails/a.jpg"));
+		when(ownership.claimIfOwnedBy("posts/a.png", 5L)).thenReturn(Optional.of("posts/thumbnails/a.jpg"));
 
 		CheckOwnerReply reply = stub.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey("posts/a.png").setUserId(5L).build());
 
@@ -120,7 +120,7 @@ class MediaGrpcContractTest {
 
 	@Test
 	void aPhotoNobodyOwnsIsNotOwned() {
-		when(ownership.thumbnailKeyIfOwnedBy("posts/a.png", 5L)).thenReturn(Optional.empty());
+		when(ownership.claimIfOwnedBy("posts/a.png", 5L)).thenReturn(Optional.empty());
 
 		CheckOwnerReply reply = stub.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey("posts/a.png").setUserId(5L).build());
 
@@ -140,7 +140,7 @@ class MediaGrpcContractTest {
 
 	@Test
 	void aDatabaseFailureIsUnavailableAndDoesNotLeakItsDetails() {
-		when(ownership.thumbnailKeyIfOwnedBy("posts/a.png", 5L))
+		when(ownership.claimIfOwnedBy("posts/a.png", 5L))
 				.thenThrow(new DataAccessResourceFailureException("connection to postgres:5432 refused"));
 
 		assertThatThrownBy(() -> stub.checkOwner(CheckOwnerRequest.newBuilder().setMediaKey("posts/a.png").setUserId(5L).build()))

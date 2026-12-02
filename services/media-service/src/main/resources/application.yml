@@ -53,6 +53,17 @@ instaklon:
       max-concurrent: ${MEDIA_UPLOAD_MAX_CONCURRENT:3}
       # How long an upload waits for a slot before it gets 503 busy; well under the gateway's 30 s response timeout.
       wait: ${MEDIA_UPLOAD_WAIT:PT5S}
+    # Removes photos that were uploaded and never posted (ADR-0014 step 6): unclaimed and without a post for longer than
+    # the grace, and stored files no row accounts for.
+    cleanup:
+      initial-delay: ${MEDIA_CLEANUP_INITIAL_DELAY:PT10M}
+      interval: ${MEDIA_CLEANUP_INTERVAL:PT6H}
+      orphan-grace: ${MEDIA_CLEANUP_ORPHAN_GRACE:PT24H}
+      # Refuses a pass that would delete more than this share of everything stored (above 50 files): more likely the wrong
+      # database than litter.
+      max-orphan-share: ${MEDIA_CLEANUP_MAX_ORPHAN_SHARE:0.5}
+      # Only logs what a pass would delete.
+      dry-run: ${MEDIA_CLEANUP_DRY_RUN:false}
 
 # Garage, through its S3 API. The key can read and write the bucket (not own it): the upload is written here since
 # ADR-0014 step 5. This service never creates the bucket.

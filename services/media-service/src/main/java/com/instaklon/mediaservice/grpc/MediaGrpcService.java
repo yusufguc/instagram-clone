@@ -79,7 +79,7 @@ public class MediaGrpcService extends MediaGrpc.MediaImplBase {
 	public void checkOwner(CheckOwnerRequest request, StreamObserver<CheckOwnerReply> responseObserver) {
 		CheckOwnerReply.Builder reply = CheckOwnerReply.newBuilder();
 		try {
-			ownership.thumbnailKeyIfOwnedBy(request.getMediaKey(), request.getUserId())
+			ownership.claimIfOwnedBy(request.getMediaKey(), request.getUserId())
 					.ifPresent(thumbnailKey -> reply.setOwned(true).setThumbnailKey(thumbnailKey));
 		}
 		catch (DataAccessException e) {
