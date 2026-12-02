@@ -136,7 +136,43 @@ The browser sends the photo to media-service and creates the post from the key i
   `CheckOwner` and point to nothing). Step 6 has to settle that, by moving the cleanup into media-service together with its rows.
 - Memory: media-service now holds an upload in memory (the 10 MB file and, while the thumbnail is made, a decoded image), in
   a heap of 128 MiB. The decoder is asked for at most four times the thumbnail's width (a whole number of pixels skipped), so a
-  48-megapixel photo is not decoded at full size. Concurrent uploads are not limited beyond Tomcat's thread pool.
+  48-megapixel photo is not decoded at full size. Concurrent uploads are limited to 3 at a time (see above).
+
+#### Step 6 as built: the monolith has no media code, media-service cleans up
+**Deleted from the monolith:** the multipart `POST /api/posts` (a multipart request now has no handler and is answered 415),
+`MediaService`, `MediaConfig`, `OrphanMediaCleaner`, `UploadedMedia`, the MinIO dependency, the `media:` Garage settings and the
+`app.media` cleanup settings (`grpc-target` and the timeouts stay). Its tests no longer need a Garage: posts in the integration
+tests are created from a media key, and the fake media-service owns every key.
+
+**`claimed_at` (migration V2).** When `CheckOwner` confirms the caller owns a key it sets `claimed_at = now()` on the row, in the
+same statement (`UPDATE ... RETURNING`); an answer for a missing key or someone else's key touches nothing and stays one answer.
+The reason: `post_id` reaches media-service only later, through the `post-uploaded` event, so for a short time a photo that was
+just posted still looks unposted. A photo claimed within the grace period counts as in use, which closes that window.
+
+**The cleanup** (`cleanup/OrphanMediaCleaner`, a port of the monolith's: own daemon thread, same guard and wording) runs
+`instaklon.media.cleanup.initial-delay` PT10M, `interval` PT6H, with `orphan-grace` PT24H, `max-orphan-share` 0.5 and `dry-run`
+false (env `MEDIA_CLEANUP_*`). One pass has cutoff = now - grace:
+- Referenced keys: the photo and thumbnail of every row that has a `post_id`, or was claimed at or after the cutoff, or was
+  created at or after it.
+- Orphan rows: `post_id` null, created before the cutoff, not claimed at or after it.
+- Orphan files: stored objects (prefix `posts/`) written before the cutoff whose key is not referenced; this covers the objects of
+  orphan rows and objects that have no row at all. Lookups are made in batches of 500 keys.
+- Guard: when the orphan files are more than 50 and more than `max-orphan-share` of everything stored, nothing is deleted, an
+  error is logged (more likely the wrong database than litter) and `instaklon.media.cleanup.refused` is counted. A dry run only
+  logs what it would delete.
+- Deleting, per orphan row, in one transaction: the row is deleted first with the condition that it is still an orphan (`post_id`
+  null and not claimed since the cutoff), which locks it; then its two objects are deleted; if an object cannot be deleted the
+  transaction rolls back and the row stays for the next pass. A row posted or claimed since the scan is left alone with its
+  objects, and a `CheckOwner` that arrives meanwhile waits for the lock and then finds no row, so it answers as for a missing key.
+  Then the remaining orphan files, which belong to no row, are deleted. A key that is already missing counts as deleted.
+  Counted as `instaklon.media.cleanup.deleted{kind=file|row}`.
+
+This closes the gaps step 5 left: a row can no longer outlive its objects (they go together), and a key older than a day cannot
+pass `CheckOwner` and point to nothing (an unposted row is deleted after the grace, and a claim keeps it for another grace).
+
+**Keys.** The monolith's Garage key is no longer imported or granted by `scripts/setup-garage.sh` or the benchmark; media-service's
+key (read and write, not owner) is the only one. An existing installation keeps the old key until `garage key delete --yes
+GKe81be038c656c93a3a01f83e` is run by hand (the command is in the script).
 
 ### Budget for v4
 _Superseded: the memory column and the JVM settings changed in [ADR-0015](0015-memory-budget-without-swap.md) after it turned out the old limits had swap on top._
