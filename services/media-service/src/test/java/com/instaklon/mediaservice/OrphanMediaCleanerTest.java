@@ -19,7 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -57,9 +56,6 @@ class OrphanMediaCleanerTest extends ServiceTestBase {
 
 	// Not the bean: that one is a proxy, and a proxy cannot be spied.
 	MediaCleanupRepository realRepository;
-
-	@Autowired
-	TransactionTemplate transaction;
 
 	@Autowired
 	JdbcTemplate jdbc;
@@ -119,7 +115,7 @@ class OrphanMediaCleanerTest extends ServiceTestBase {
 	private OrphanMediaCleaner cleaner(MediaStorage storage, MediaCleanupRepository repository, MeterRegistry metrics, boolean dryRun,
 			List<Listed> listing) {
 		doReturn(listing).when(storage).list();
-		return new OrphanMediaCleaner(storage, repository, transaction, metrics, Duration.ofHours(1), Duration.ofHours(1), GRACE, 0.5,
+		return new OrphanMediaCleaner(storage, repository, metrics, Duration.ofHours(1), Duration.ofHours(1), GRACE, 0.5,
 				dryRun, Duration.ofSeconds(1));
 	}
 
@@ -257,22 +253,25 @@ class OrphanMediaCleanerTest extends ServiceTestBase {
 	}
 
 	@Test
-	void whenAnObjectCannotBeDeletedTheRowStaysForTheNextPassToRetry() {
+	void whenAnObjectCannotBeDeletedTheRowStaysGoneAndTheNextPassRemovesTheLeftover() {
 		Photo photo = Photo.stored();
 		row(photo, null, OLD, null);
 		MediaStorage storage = spy(realStorage);
 		doThrow(new StorageUnavailableException("boom", null)).when(storage).delete(photo.thumbnail);
+		MeterRegistry metrics = new SimpleMeterRegistry();
 
-		cleaner(storage, realRepository, new SimpleMeterRegistry(), false, both(photo, OLD)).clean(cutoff());
+		cleaner(storage, realRepository, metrics, false, both(photo, OLD)).clean(cutoff());
 
-		assertThat(rowExists(photo)).isTrue();
-
-		// storage is back: the next pass finishes the job
-		MediaStorage healthy = spy(realStorage);
-		cleaner(healthy, realRepository, new SimpleMeterRegistry(), false, both(photo, OLD)).clean(cutoff());
-
+		// the row does not come back; the thumbnail is a file without a row now, and nobody can claim it
 		assertThat(rowExists(photo)).isFalse();
 		assertThat(objectExists(photo.key)).isFalse();
+		assertThat(objectExists(photo.thumbnail)).isTrue();
+		assertThat(metrics.counter("instaklon.media.cleanup.failed", "kind", "file").count()).isEqualTo(1);
+		assertThat(owned(photo.key, 41L)).isEqualTo(owned("posts/never-existed-" + UUID.randomUUID(), 41L));
+
+		// storage is back: the next pass sees the thumbnail as an old file without a row
+		cleaner(spy(realStorage), realRepository, new SimpleMeterRegistry(), false, List.of(listed(photo.thumbnail, OLD))).clean(cutoff());
+
 		assertThat(objectExists(photo.thumbnail)).isFalse();
 	}
 
@@ -297,9 +296,26 @@ class OrphanMediaCleanerTest extends ServiceTestBase {
 			return orphans;
 		}).when(repository).orphanRows(any());
 
-		// the objects are old, so the file scan also saw them as unreferenced; the row's own re-check is what is under test,
-		// so the listing here has only what the scan of rows found
-		cleaner(spy(realStorage), repository, new SimpleMeterRegistry(), false, List.of()).clean(cutoff());
+		// both objects are old and were unreferenced at scan time, so the file pass sees them as candidates too
+		cleaner(spy(realStorage), repository, new SimpleMeterRegistry(), false, both(photo, OLD)).clean(cutoff());
+
+		assertThat(rowExists(photo)).isTrue();
+		assertThat(objectExists(photo.key)).isTrue();
+		assertThat(objectExists(photo.thumbnail)).isTrue();
+	}
+
+	@Test
+	void anOldFileThatGainsARowAfterTheScanSurvives() {
+		Photo photo = Photo.stored();
+		MediaCleanupRepository repository = spy(realRepository);
+		doAnswer(call -> {
+			Object orphans = call.callRealMethod();
+			// an upsert (media-imports, post-uploaded) creates a row for the old key after the scan found no row
+			row(photo, null, YOUNG, null);
+			return orphans;
+		}).when(repository).orphanRows(any());
+
+		cleaner(spy(realStorage), repository, new SimpleMeterRegistry(), false, both(photo, OLD)).clean(cutoff());
 
 		assertThat(rowExists(photo)).isTrue();
 		assertThat(objectExists(photo.key)).isTrue();

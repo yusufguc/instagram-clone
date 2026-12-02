@@ -9,7 +9,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +38,9 @@ import java.util.concurrent.TimeUnit;
  * <li>Orphan files: stored objects written before the cutoff whose key is not referenced; this covers the objects of
  * orphan rows and objects that have no row at all.</li>
  * </ul>
+ * Orphan rows go first, each deleted only if it is still an orphan, committed on its own, then their objects best effort.
+ * Then only the old files that no row references at all, re-checked right before the delete, are removed; an object left
+ * behind by a failed delete is such a file in the next pass.
  */
 @Component
 public class OrphanMediaCleaner implements SmartLifecycle {
@@ -50,7 +52,6 @@ public class OrphanMediaCleaner implements SmartLifecycle {
 
 	private final MediaStorage storage;
 	private final MediaCleanupRepository rows;
-	private final TransactionTemplate transaction;
 	private final MeterRegistry metrics;
 	private final Duration initialDelay;
 	private final Duration interval;
@@ -60,7 +61,7 @@ public class OrphanMediaCleaner implements SmartLifecycle {
 	private final Duration stopWait;
 	private ScheduledExecutorService executor;
 
-	public OrphanMediaCleaner(MediaStorage storage, MediaCleanupRepository rows, TransactionTemplate transaction,
+	public OrphanMediaCleaner(MediaStorage storage, MediaCleanupRepository rows,
 			MeterRegistry metrics,
 			@Value("${instaklon.media.cleanup.initial-delay:PT10M}") Duration initialDelay,
 			@Value("${instaklon.media.cleanup.interval:PT6H}") Duration interval,
@@ -70,7 +71,6 @@ public class OrphanMediaCleaner implements SmartLifecycle {
 			@Value("${instaklon.media.cleanup.stop-wait:PT3S}") Duration stopWait) {
 		this.storage = storage;
 		this.rows = rows;
-		this.transaction = transaction;
 		this.metrics = metrics;
 		this.initialDelay = initialDelay;
 		this.interval = interval;
@@ -106,49 +106,63 @@ public class OrphanMediaCleaner implements SmartLifecycle {
 		}
 
 		Set<String> stored = new HashSet<>(all.stream().map(Listed::key).toList());
-		Set<String> gone = new HashSet<>();
+		Set<String> rowDeleted = new HashSet<>();
 		int deletedFiles = 0;
 		int deletedRows = 0;
+		int failedObjects = 0;
 		for (Row row : orphanRows) {
 			List<String> keys = row.thumbnailKey() == null || row.thumbnailKey().isEmpty() ? List.of(row.mediaKey())
 					: List.of(row.mediaKey(), row.thumbnailKey());
 			try {
-				// The row is deleted first, inside a transaction, and stays locked while its objects go: a row posted or
-				// claimed since the scan survives (nothing deleted at all), a claim that comes meanwhile waits and finds
-				// no row, and an object that cannot be deleted rolls the row back so the next pass retries.
-				Boolean deleted = transaction.execute(status -> {
-					if (!rows.deleteIfStillOrphan(row.mediaKey())) {
-						return false;
-					}
-					keys.forEach(storage::delete);
-					return true;
-				});
-				if (Boolean.TRUE.equals(deleted)) {
-					deletedRows++;
-					for (String key : keys) {
-						gone.add(key);
-						if (stored.contains(key)) {
-							deletedFiles++;
-						}
-					}
+				// The row goes first and the delete is committed on its own: a row posted or claimed since the scan is kept
+				// (and so are its objects), and a CheckOwner that comes after finds no row, the same answer as for a missing
+				// key. Doing it the other way round (objects first, row rolled back on failure) could bring back a row whose
+				// photo is already gone.
+				if (!rows.deleteIfStillOrphan(row.mediaKey())) {
+					continue;
 				}
 			}
 			catch (RuntimeException e) {
-				log.warn("could not delete unclaimed {}, its row is kept for the next pass: {}", row.mediaKey(), e.toString());
-			}
-		}
-		for (String key : orphanFiles) {
-			if (gone.contains(key)) {
+				log.warn("could not delete the row of unclaimed {}, kept for the next pass: {}", row.mediaKey(), e.toString());
 				continue;
 			}
-			try {
-				storage.delete(key);
-				deletedFiles++;
-			}
-			catch (RuntimeException e) {
-				log.warn("could not delete unreferenced {}: {}", key, e.toString());
+			deletedRows++;
+			rowDeleted.addAll(keys);
+			for (String key : keys) {
+				try {
+					storage.delete(key);
+					if (stored.contains(key)) {
+						deletedFiles++;
+					}
+				}
+				catch (RuntimeException e) {
+					// No row points at it any more, so nobody can claim it; the next pass finds it as a file without a row.
+					failedObjects++;
+					log.warn("could not delete {} of a deleted row, a later pass removes it as a file without a row: {}", key, e.toString());
+				}
 			}
 		}
+		// Only files that no row mentions at all are deleted here, whatever state the row is in: a row that was posted or claimed
+		// since the scan, or that appeared for an old key (a media-imports or post-uploaded upsert), keeps its objects.
+		List<String> candidates = orphanFiles.stream().filter(key -> !rowDeleted.contains(key)).toList();
+		for (int from = 0; from < candidates.size(); from += LOOKUP_BATCH) {
+			List<String> batch = candidates.subList(from, Math.min(candidates.size(), from + LOOKUP_BATCH));
+			Set<String> withRow = rows.keysWithAnyRow(batch);
+			for (String key : batch) {
+				if (withRow.contains(key)) {
+					continue;
+				}
+				try {
+					storage.delete(key);
+					deletedFiles++;
+				}
+				catch (RuntimeException e) {
+					failedObjects++;
+					log.warn("could not delete unreferenced {}: {}", key, e.toString());
+				}
+			}
+		}
+		metrics.counter("instaklon.media.cleanup.failed", "kind", "file").increment(failedObjects);
 		metrics.counter("instaklon.media.cleanup.deleted", "kind", "file").increment(deletedFiles);
 		metrics.counter("instaklon.media.cleanup.deleted", "kind", "row").increment(deletedRows);
 		if (deletedFiles > 0 || deletedRows > 0) {
