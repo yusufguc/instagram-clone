@@ -34,7 +34,7 @@ spring:
 
   servlet:
     multipart:
-      # The limits of the monolith's multipart endpoint, which stays until step 6.
+      # The limits the monolith's multipart endpoint had (it is gone since ADR-0014 step 6).
       max-file-size: 10MB
       max-request-size: 11MB
 
