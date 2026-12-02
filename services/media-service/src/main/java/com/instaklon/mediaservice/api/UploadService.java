@@ -34,9 +34,13 @@ public class UploadService {
 	private static final Logger log = LoggerFactory.getLogger(UploadService.class);
 
 	private static final int THUMBNAIL_WIDTH = 300;
-	// The decoder is asked for at most this many times the thumbnail's width (a whole number of pixels skipped), so a
-	// 48-megapixel photo is never held in memory at full size: the service runs with a heap of 128 MiB.
-	private static final int DECODE_WIDTH_FACTOR = 4;
+	// The decoder skips whole pixels so that the longer side comes out at about this many (never the width alone: a 1200 x 50,000
+	// JPEG is under 1 MB on the wire and 240 MB decoded, in a service that runs with a heap of 128 MiB).
+	private static final int DECODE_LONG_SIDE = 1200;
+	// A header that promises more pixels than this is refused before decoding. 48-megapixel phone photos are well under it.
+	private static final long MAX_PIXELS = 50_000_000L;
+	// What one decode may hold at most, whatever the shape; about 16 MiB as RGB.
+	private static final long MAX_DECODED_PIXELS = 4_000_000L;
 	private static final Pattern SAFE_EXTENSION = Pattern.compile("\\.[A-Za-z0-9]{1,8}");
 
 	private final MediaStorage storage;
@@ -144,7 +148,7 @@ public class UploadService {
 					throw new InvalidUploadException("unsupported image format");
 				}
 				ImageReadParam param = reader.getDefaultReadParam();
-				int step = Math.max(1, width / (THUMBNAIL_WIDTH * DECODE_WIDTH_FACTOR));
+				int step = decodeStep(width, height);
 				param.setSourceSubsampling(step, step, 0, 0);
 				BufferedImage source = reader.read(0, param);
 				return scaleToJpeg(source);
@@ -162,9 +166,29 @@ public class UploadService {
 		}
 	}
 
+	/**
+	 * How many pixels the decoder skips in both directions. Aims at {@value #DECODE_LONG_SIDE} px on the longer side, but never
+	 * below the thumbnail's width when the image has that many (a 600 x 12,000 strip still gets a 300 px wide thumbnail), and
+	 * raised further when that would still decode more than {@value #MAX_DECODED_PIXELS} pixels.
+	 *
+	 * @throws InvalidUploadException the header says the image has more than {@value #MAX_PIXELS} pixels
+	 */
+	static int decodeStep(int width, int height) {
+		if ((long) width * height > MAX_PIXELS) {
+			throw new InvalidUploadException("image is too large");
+		}
+		long longSide = Math.max(width, height);
+		long step = Math.min((longSide + DECODE_LONG_SIDE - 1) / DECODE_LONG_SIDE, Math.max(1, width / THUMBNAIL_WIDTH));
+		step = Math.max(1, step);
+		while (((width + step - 1) / step) * ((height + step - 1) / step) > MAX_DECODED_PIXELS) {
+			step++;
+		}
+		return (int) step;
+	}
+
 	private static byte[] scaleToJpeg(BufferedImage source) throws IOException {
 		int targetWidth = Math.min(THUMBNAIL_WIDTH, source.getWidth());
-		int targetHeight = Math.max(1, source.getHeight() * targetWidth / source.getWidth());
+		int targetHeight = (int) Math.max(1, (long) source.getHeight() * targetWidth / source.getWidth());
 
 		BufferedImage thumbnail = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = thumbnail.createGraphics();
