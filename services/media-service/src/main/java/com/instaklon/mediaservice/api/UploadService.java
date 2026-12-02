@@ -42,21 +42,38 @@ public class UploadService {
 	private final MediaStorage storage;
 	private final OwnershipRepository ownership;
 	private final MeterRegistry metrics;
+	private final UploadLimiter limiter;
 
-	public UploadService(MediaStorage storage, OwnershipRepository ownership, MeterRegistry metrics) {
+	public UploadService(MediaStorage storage, OwnershipRepository ownership, MeterRegistry metrics, UploadLimiter limiter) {
 		this.storage = storage;
 		this.ownership = ownership;
 		this.metrics = metrics;
+		this.limiter = limiter;
 	}
 
 	/**
+	 * @throws UploadBusyException no upload slot became free in time
 	 * @throws InvalidUploadException the file is empty, not an image or not a readable one
 	 * @throws com.instaklon.mediaservice.storage.StorageUnavailableException a write failed
 	 * @throws DataAccessException the owner could not be recorded
 	 */
 	public UploadResponse upload(MultipartFile file, long ownerUserId) {
 		validate(file);
+		// Before the first byte is held in the heap, and given back whatever happens.
+		if (!limiter.tryAcquire()) {
+			metrics.counter("instaklon.media.upload.rejected", "reason", "busy").increment();
+			log.warn("Upload rejected: all upload slots are taken");
+			throw new UploadBusyException();
+		}
+		try {
+			return store(file, ownerUserId);
+		}
+		finally {
+			limiter.release();
+		}
+	}
 
+	private UploadResponse store(MultipartFile file, long ownerUserId) {
 		byte[] original = readBytes(file);
 		byte[] thumbnail = generateThumbnail(original);
 

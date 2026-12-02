@@ -237,6 +237,7 @@ class UploadApiTest extends ServiceTestBase {
 		JsonNode document = JSON.readTree(response.body());
 		assertThat(document.at("/paths/~1api~1media/post/operationId").asText()).isEqualTo("uploadMedia");
 		assertThat(document.at("/paths/~1api~1media/post/responses/201").isMissingNode()).isFalse();
+		assertThat(document.at("/paths/~1api~1media/post/responses/503").isMissingNode()).isFalse();
 		assertThat(document.at("/components/schemas/UploadResponse/required")).extracting(JsonNode::asText)
 				.containsExactlyInAnyOrder("mediaKey", "thumbnailKey");
 	}

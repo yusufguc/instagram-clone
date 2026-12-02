@@ -110,6 +110,12 @@ The browser sends the photo to media-service and creates the post from the key i
 - The gateway routes `/api/media/**` to media-service before the catch-all (`/api/mediax` stays the monolith's), and
   `/v3/api-docs/media` to its API document, which `gen:api` joins with the others. The gateway streams the body and reads none of
   it, so there is no size limit of its own in the way (tested with a 10.5 MB body).
+- Uploads are limited to 3 at a time in media-service (`instaklon.media.upload.max-concurrent`), because each one holds its file,
+  the storage client's part buffers and a thumbnail decode in a 128 MiB heap (about 25 MiB for a 10 MB photo); measured, 9
+  simultaneous 9 MB uploads ran it out of memory. The others wait up to 5 s (`instaklon.media.upload.wait`, under the gateway's
+  30 s response timeout), then get 503 `{"error":"photo service is busy, try again"}` with `Retry-After: 2`, counted as
+  `instaklon.media.upload.rejected{reason=busy}`. An `Error` such as an OutOfMemoryError is never reported as an unavailable
+  dependency: `MediaStorage` rethrows it and the answer is 500.
 - Garage: media-service's key now has read and write (never owner) in `scripts/setup-garage.sh` and the benchmark; the monolith
   keeps its own key until step 6. It still never creates the bucket.
 - `POST /api/posts` takes JSON `{mediaKey, caption}` and, before saving, calls `CheckOwner`: deadline 1 s, no retry, a circuit
