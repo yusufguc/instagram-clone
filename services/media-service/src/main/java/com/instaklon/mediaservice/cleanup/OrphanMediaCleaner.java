@@ -24,15 +24,18 @@ import java.util.concurrent.TimeUnit;
 /**
  * An upload that is never posted is normal (ADR-0014 step 6): the browser sends the photo first and creates the post
  * after, and may stop in between. This removes such photos, their thumbnails and their rows, once they are older than a
- * grace period. Deleting is the dangerous direction, so it refuses to run when it would remove a large share of
+ * grace period and were never claimed. A claimed photo (CheckOwner passed: somebody created or tried to create a post with
+ * it) is never cleaned up automatically: its post_id arrives by event, and a consumer outage longer than the grace must not
+ * delete the photos of published posts. The cost is a photo whose post was never saved staying for good (rare; the frontend
+ * retries with the same key). Deleting is the dangerous direction, so it refuses to run when it would remove a large share of
  * everything stored (a sign of looking at the wrong database, not of litter), and there is a dry-run mode that only
  * reports. Runs on its own daemon thread, like the other jobs.
  *
  * With cutoff = now - grace, one pass works with three sets:
  * <ul>
- * <li>Referenced keys: photo and thumbnail of every row that has a post, or was claimed (CheckOwner) at or after the
- * cutoff, or was created at or after it.</li>
- * <li>Orphan rows: no post, created before the cutoff, not claimed at or after it.</li>
+ * <li>Referenced keys: photo and thumbnail of every row that has a post, or was ever claimed (CheckOwner), or was created
+ * at or after the cutoff.</li>
+ * <li>Orphan rows: no post, never claimed, created before the cutoff.</li>
  * <li>Orphan files: stored objects written before the cutoff whose key is not referenced; this covers the objects of
  * orphan rows and objects that have no row at all.</li>
  * </ul>
@@ -97,8 +100,8 @@ public class OrphanMediaCleaner implements SmartLifecycle {
 			return 0;
 		}
 		if (dryRun) {
-			log.info("media cleanup (dry run): {} of {} stored files are older than {} and unreferenced, {} rows have no post and are"
-					+ " unclaimed; nothing deleted", orphanFiles.size(), all.size(), grace, orphanRows.size());
+			log.info("media cleanup (dry run): {} of {} stored files are older than {} and unreferenced, {} rows have no post and were"
+					+ " never claimed; nothing deleted", orphanFiles.size(), all.size(), grace, orphanRows.size());
 			return 0;
 		}
 
@@ -114,7 +117,7 @@ public class OrphanMediaCleaner implements SmartLifecycle {
 				// claimed since the scan survives (nothing deleted at all), a claim that comes meanwhile waits and finds
 				// no row, and an object that cannot be deleted rolls the row back so the next pass retries.
 				Boolean deleted = transaction.execute(status -> {
-					if (!rows.deleteIfStillOrphan(row.mediaKey(), cutoff)) {
+					if (!rows.deleteIfStillOrphan(row.mediaKey())) {
 						return false;
 					}
 					keys.forEach(storage::delete);

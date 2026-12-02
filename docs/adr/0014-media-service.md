@@ -147,28 +147,31 @@ tests are created from a media key, and the fake media-service owns every key.
 **`claimed_at` (migration V2).** When `CheckOwner` confirms the caller owns a key it sets `claimed_at = now()` on the row, in the
 same statement (`UPDATE ... RETURNING`); an answer for a missing key or someone else's key touches nothing and stays one answer.
 The reason: `post_id` reaches media-service only later, through the `post-uploaded` event, so for a short time a photo that was
-just posted still looks unposted. A photo claimed within the grace period counts as in use, which closes that window.
+just posted still looks unposted, and if that consumer is down or lagging for longer than the grace (Kafka out for a day), a
+published post's row keeps a null `post_id`. So a claimed row is never cleaned up automatically, whatever its age: only rows that
+were never claimed are candidates. The accepted cost: a photo whose `CheckOwner` passed but whose post was never saved stays (rare;
+the frontend retries with the same key).
 
 **The cleanup** (`cleanup/OrphanMediaCleaner`, a port of the monolith's: own daemon thread, same guard and wording) runs
 `instaklon.media.cleanup.initial-delay` PT10M, `interval` PT6H, with `orphan-grace` PT24H, `max-orphan-share` 0.5 and `dry-run`
 false (env `MEDIA_CLEANUP_*`). One pass has cutoff = now - grace:
-- Referenced keys: the photo and thumbnail of every row that has a `post_id`, or was claimed at or after the cutoff, or was
-  created at or after it.
-- Orphan rows: `post_id` null, created before the cutoff, not claimed at or after it.
+- Referenced keys: the photo and thumbnail of every row that has a `post_id`, or was ever claimed, or was
+  created at or after the cutoff.
+- Orphan rows: `post_id` null, never claimed, created before the cutoff.
 - Orphan files: stored objects (prefix `posts/`) written before the cutoff whose key is not referenced; this covers the objects of
   orphan rows and objects that have no row at all. Lookups are made in batches of 500 keys.
 - Guard: when the orphan files are more than 50 and more than `max-orphan-share` of everything stored, nothing is deleted, an
   error is logged (more likely the wrong database than litter) and `instaklon.media.cleanup.refused` is counted. A dry run only
   logs what it would delete.
 - Deleting, per orphan row, in one transaction: the row is deleted first with the condition that it is still an orphan (`post_id`
-  null and not claimed since the cutoff), which locks it; then its two objects are deleted; if an object cannot be deleted the
+  null and `claimed_at` null), which locks it; then its two objects are deleted; if an object cannot be deleted the
   transaction rolls back and the row stays for the next pass. A row posted or claimed since the scan is left alone with its
   objects, and a `CheckOwner` that arrives meanwhile waits for the lock and then finds no row, so it answers as for a missing key.
   Then the remaining orphan files, which belong to no row, are deleted. A key that is already missing counts as deleted.
   Counted as `instaklon.media.cleanup.deleted{kind=file|row}`.
 
 This closes the gaps step 5 left: a row can no longer outlive its objects (they go together), and a key older than a day cannot
-pass `CheckOwner` and point to nothing (an unposted row is deleted after the grace, and a claim keeps it for another grace).
+pass `CheckOwner` and point to nothing (a never-claimed row is deleted after the grace, and a claim makes it permanent).
 
 **Keys.** The monolith's Garage key is no longer imported or granted by `scripts/setup-garage.sh` or the benchmark; media-service's
 key (read and write, not owner) is the only one. An existing installation keeps the old key until `garage key delete --yes
@@ -206,8 +209,8 @@ today's thumbnail; no CDN.
 ## Consequences
 - The feed now depends on a second service at request time; with media-service down it degrades to posts without
   images instead of failing.
-- Ownership lives in two databases until step 6: the monolith's `posts` and media-service's `media_objects`, compared
-  row by row in step 2.
+- Ownership lives in two databases: the monolith's `posts` and media-service's `media_objects`, linked by the
+  `post-uploaded` event (compared row by row in step 2).
   One photo belongs to one post, enforced in the monolith by a unique index on `posts.media_key` (V24);
   `media_objects.post_id` is one value per key and relies on it.
 - The benchmark's upload scenario changes to two requests; "upload to published" is still measured from the first one.

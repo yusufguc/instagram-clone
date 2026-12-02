@@ -2,6 +2,8 @@
 -- a post (ADR-0014 step 6).
 --
 -- post_id arrives later, through the post-uploaded event, so for a short time a photo that was just posted still looks
--- unposted. The orphan cleanup treats a photo claimed within its grace period as in use, which closes that window: it
--- cannot delete a photo whose post is being created. null: nobody has claimed it.
+-- unposted, and if the consumer of that event is down or lagging for longer than the cleanup's grace, a published post's row
+-- keeps a null post_id. The orphan cleanup therefore treats a claimed photo as in use forever and only deletes rows that
+-- were never claimed. Cost: a photo whose CheckOwner passed but whose post was never saved stays (rare; the frontend retries
+-- with the same key). null: nobody has claimed it.
 ALTER TABLE media_objects ADD COLUMN claimed_at timestamptz;

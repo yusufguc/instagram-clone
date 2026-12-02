@@ -192,15 +192,15 @@ class OrphanMediaCleanerTest extends ServiceTestBase {
 	}
 
 	@Test
-	void anOldPhotoClaimedLongAgoIsDeleted() {
+	void anOldPhotoClaimedLongAgoIsKeptBecauseItsPostIdMayJustBeLate() {
 		Photo photo = Photo.stored();
 		row(photo, null, OLD, Duration.ofDays(2));
 
 		cleaner(new SimpleMeterRegistry(), false, both(photo, OLD)).clean(cutoff());
 
-		assertThat(objectExists(photo.key)).isFalse();
-		assertThat(objectExists(photo.thumbnail)).isFalse();
-		assertThat(rowExists(photo)).isFalse();
+		assertThat(objectExists(photo.key)).isTrue();
+		assertThat(objectExists(photo.thumbnail)).isTrue();
+		assertThat(rowExists(photo)).isTrue();
 	}
 
 	@Test
@@ -278,13 +278,22 @@ class OrphanMediaCleanerTest extends ServiceTestBase {
 
 	@Test
 	void aRowThatIsPostedBetweenTheScanAndTheDeleteSurvivesWithItsObjects() {
+		survivesAChangeAfterTheScan("UPDATE media_objects SET post_id = 900002 WHERE media_key = ?");
+	}
+
+	@Test
+	void aRowThatIsClaimedBetweenTheScanAndTheDeleteSurvivesWithItsObjects() {
+		survivesAChangeAfterTheScan("UPDATE media_objects SET claimed_at = now() WHERE media_key = ?");
+	}
+
+	private void survivesAChangeAfterTheScan(String update) {
 		Photo photo = Photo.stored();
 		row(photo, null, OLD, null);
 		MediaCleanupRepository repository = spy(realRepository);
 		doAnswer(call -> {
 			Object orphans = call.callRealMethod();
-			// the photo is claimed and posted right after the scan found it unposted
-			jdbc.update("UPDATE media_objects SET post_id = 900002, claimed_at = now() WHERE media_key = ?", photo.key);
+			// the photo is posted or claimed right after the scan found it unposted and unclaimed
+			jdbc.update(update, photo.key);
 			return orphans;
 		}).when(repository).orphanRows(any());
 
