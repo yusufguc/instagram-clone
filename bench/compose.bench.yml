@@ -55,7 +55,7 @@ services:
 
   # The five application containers share the budget of 4 CPUs / 3072 MiB (ADR-0014 "A" split for the CPUs, ADR-0016 for
   # the memory): 800 + 400 + 470 + 410 + 460 = 2540 MiB, the other 532 MiB are room for v5's sixth service. Each limit is
-  # the measured peak of the service with 9 MB photos plus about 10%, and the heap is fixed with -Xmx instead of a
+  # the measured peak of the service with 9 MB photos plus 10 to 16% (ADR-0016 and its step-5 addendum), and the heap is fixed with -Xmx instead of a
   # percentage of the limit (ADR-0015). MALLOC_ARENA_MAX=2 stops glibc from keeping a malloc arena per thread (about 110
   # to 175 MiB per service when unset); no latency cost was seen.
   app:

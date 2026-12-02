@@ -36,7 +36,9 @@ version. `summary.md` reports the sum over the application's containers (`instak
 | prometheus, grafana | 0.5 each | 256 MiB each | outside the app budget |
 | jaeger (only with `--traced`) | 1 | 512 MiB | outside the app budget |
 
-The limits are ceilings. Sum of memory limits is about 5.6 GiB of the ~7.6 GiB Docker VM. Changing a limit
+The limits are ceilings. The sum of the memory limits is 6,252 MiB (about 6.1 GiB) of the ~7.6 GiB Docker VM: the five application
+containers 2,540, postgres 768, kafka 1,024, redis 128, garage 256, nsfw-model 1,024, prometheus and grafana 256 each. With
+`--traced` jaeger adds 512 MiB: 6,764 MiB (about 6.6 GiB). Changing a limit
 changes the baseline: do it only together with a new baseline for every version.
 
 The gateway limits requests per user with counters in Redis database 1 (flushed before every run with the rest of the
@@ -65,7 +67,7 @@ v4's. The reasoning and the measurements are in [ADR-0015](../docs/adr/0015-memo
 * database `moderation_bench` on the same Postgres, dropped and recreated before every run (the dev database
   `moderation` is never touched); the monolith keeps `instaklon_bench`;
 * no Garage key since v4 step 3 (ADR-0014): it gets the photos from media-service over gRPC (`MODERATION_MEDIA_GRPC_TARGET=media-service:9085`),
-  which reads the bench bucket with its own read-only key; `run.sh` no longer imports a moderation-service key;
+  which reads the bench bucket with its own read and write key; `run.sh` no longer imports a moderation-service key;
 * Kafka: before every run `run.sh` deletes the 16 topics of the application (the eight in `Topics.java` and their `.DLT`; one
   list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`,
   `notification-service` and `media-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
@@ -91,8 +93,9 @@ Same pattern as the other services: database `media_bench` (dropped and recreate
 is never touched), `MEDIA_DB_NAME` and `INSTAKLON_MEDIA_BUCKET=instaklon-bench` in the overlay, consumer group `media-service`
 reset with the Kafka topics (including `media-imports`), the bench bucket readable and writable by its own Garage key, the only one (`run.sh` grants it; the monolith has none since step 6),
 Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Since
-step 3 of ADR-0014 moderation-service calls it for every photo it scores (the monolith and the browser do not yet, steps 4 and 5); it
-also records photo ownership from Kafka. All five application containers are restarted before every run.
+step 3 of ADR-0014 moderation-service calls it for every photo it scores; the monolith calls GetSignedUrls (the images of every
+feed and detail answer) and CheckOwner (when a post is created), the browser uploads photos to `POST /api/media` through the
+gateway, and the orphan cleanup runs in media-service. It also records photo ownership from Kafka. All five application containers are restarted before every run.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 

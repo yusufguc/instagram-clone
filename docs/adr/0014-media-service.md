@@ -101,7 +101,8 @@ removed in this step, not in step 6, because nothing calls it any more. Upload, 
 The browser sends the photo to media-service and creates the post from the key it gets back.
 - `POST /api/media` (multipart part `image`, 10 MB per file and 11 MB per request, the monolith's limits) answers 201
   `{mediaKey, thumbnailKey}`. The validation, the 300 px JPEG thumbnail and the keys (`posts/<uuid><ext>`,
-  `posts/thumbnails/<uuid>.jpg`) are the monolith's code, ported. A non-image is 400, a file over 10 MB is 413, a storage or
+  `posts/thumbnails/<uuid>.jpg`) are the monolith's code, ported. A non-image is 400, and so is an image whose header says it has more than 50,000,000 pixels (refused before decoding; a
+  48-megapixel phone photo passes), a file over 10 MB is 413, a storage or
   database failure is 503 with a generic message. The `media_objects` row is written with `post_id` null and the token's
   user as owner; the `post-uploaded` event that follows fills `post_id` and no longer changes the owner (the first owner stays).
 - Authentication: media-service is an OAuth2 resource server like notification-service (RS256 against the monolith's JWKS,
@@ -111,7 +112,8 @@ The browser sends the photo to media-service and creates the post from the key i
   `/v3/api-docs/media` to its API document, which `gen:api` joins with the others. The gateway streams the body and reads none of
   it, so there is no size limit of its own in the way (tested with a 10.5 MB body).
 - Uploads are limited to 3 at a time in media-service (`instaklon.media.upload.max-concurrent`), because each one holds its file,
-  the storage client's part buffers and a thumbnail decode in a 128 MiB heap (about 25 MiB for a 10 MB photo); measured, 9
+  the storage client's part buffers and a thumbnail decode in a 128 MiB heap (about 25 MiB for a 10 MB photo; the decoder skips pixels so that the longer side comes out at about 1,200, never by the width
+  alone, because a 1200 x 50,000 JPEG is under 1 MB and 240 MiB decoded, and a decode never holds more than 4 million pixels); measured, 9
   simultaneous 9 MB uploads ran it out of memory. The others wait up to 5 s (`instaklon.media.upload.wait`, under the gateway's
   30 s response timeout), then get 503 `{"error":"photo service is busy, try again"}` with `Retry-After: 2`, counted as
   `instaklon.media.upload.rejected{reason=busy}`. An `Error` such as an OutOfMemoryError is never reported as an unavailable
@@ -163,14 +165,19 @@ false (env `MEDIA_CLEANUP_*`). One pass has cutoff = now - grace:
 - Guard: when the orphan files are more than 50 and more than `max-orphan-share` of everything stored, nothing is deleted, an
   error is logged (more likely the wrong database than litter) and `instaklon.media.cleanup.refused` is counted. A dry run only
   logs what it would delete.
-- Deleting, per orphan row, in one transaction: the row is deleted first with the condition that it is still an orphan (`post_id`
-  null and `claimed_at` null), which locks it; then its two objects are deleted; if an object cannot be deleted the
-  transaction rolls back and the row stays for the next pass. A row posted or claimed since the scan is left alone with its
-  objects, and a `CheckOwner` that arrives meanwhile waits for the lock and then finds no row, so it answers as for a missing key.
-  Then the remaining orphan files, which belong to no row, are deleted. A key that is already missing counts as deleted.
+- Deleting, orphan rows first: each row is deleted only if it is still an orphan (`post_id` null and `claimed_at` null), and
+  that delete is committed on its own. Then its two objects are deleted, best effort: a failed object delete is logged and
+  counted (`instaklon.media.cleanup.failed{kind=file}`) but does not bring the row back; the leftover is a file without a row,
+  nobody can claim it, and the next pass removes it. A row posted or claimed since the scan is left alone with its objects. A
+  `CheckOwner` that runs before the row delete claims the row, so the re-check keeps it; one that runs after finds no row and
+  answers as for a missing key.
+- Then the files: only old files that no row references at all (as photo or thumbnail, in any state) are deleted. The
+  candidates are the old listed files minus every key that has any row, minus the keys whose rows this pass just deleted; right
+  before deleting, a batch of 500 is checked again, because a row can appear for an old key through the `media-imports` or
+  `post-uploaded` upsert. A key that is already missing counts as deleted.
   Counted as `instaklon.media.cleanup.deleted{kind=file|row}`.
 
-This closes the gaps step 5 left: a row can no longer outlive its objects (they go together), and a key older than a day cannot
+This closes the gaps step 5 left: a row can no longer outlive its objects (the row goes first, so a row never points at a photo the cleanup has deleted), and a key older than a day cannot
 pass `CheckOwner` and point to nothing (a never-claimed row is deleted after the grace, and a claim makes it permanent).
 
 **Keys.** The monolith's Garage key is no longer imported or granted by `scripts/setup-garage.sh` or the benchmark; media-service's
