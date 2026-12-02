@@ -1,0 +1,184 @@
+{
+  "meta": {
+    "version": "v4-outage",
+    "git_sha": "0db09ab8162fa3f79d2543041cc81f3f5cd2f195",
+    "dirty": false,
+    "mode": "full",
+    "traced": false,
+    "runs": 1,
+    "date_utc": "2026-12-02T16:59:29+00:00",
+    "k6": "k6 v2.3.0 (commit/devel, go1.27.1, darwin/arm64)",
+    "docker": "Docker version 29.1.2, build 890dcca",
+    "host": {
+      "model": "Mac16,13",
+      "cpu": "Apple M4",
+      "ncpu": 10,
+      "memory_bytes": 17179869184
+    },
+    "docker_vm": {
+      "ncpu": 10,
+      "memory_bytes": 8217448448
+    },
+    "power_source": "Battery Power",
+    "low_power_mode": "0",
+    "resource_budget": {
+      "instaklon-garage": {
+        "cpus": 1.0,
+        "memory_mib": 256
+      },
+      "instaklon-grafana": {
+        "cpus": 0.5,
+        "memory_mib": 256
+      },
+      "instaklon-kafka": {
+        "cpus": 1.0,
+        "memory_mib": 1024
+      },
+      "instaklon-nsfw-model": {
+        "cpus": 2.0,
+        "memory_mib": 1024
+      },
+      "instaklon-postgres": {
+        "cpus": 2.0,
+        "memory_mib": 768
+      },
+      "instaklon-prometheus": {
+        "cpus": 0.5,
+        "memory_mib": 256
+      },
+      "instaklon-redis": {
+        "cpus": 0.5,
+        "memory_mib": 128
+      },
+      "instaklon-api-gateway": {
+        "cpus": 0.75,
+        "memory_mib": 400
+      },
+      "instaklon-app": {
+        "cpus": 2.0,
+        "memory_mib": 800
+      },
+      "instaklon-media-service": {
+        "cpus": 0.5,
+        "memory_mib": 460
+      },
+      "instaklon-moderation-service": {
+        "cpus": 0.25,
+        "memory_mib": 470
+      },
+      "instaklon-notification-service": {
+        "cpus": 0.5,
+        "memory_mib": 410
+      }
+    }
+  },
+  "runs": 1,
+  "median": {
+    "mixed_p50_ms": 3.2375,
+    "mixed_p95_ms": 17.095499999999962,
+    "mixed_p99_ms": 284.21924999999976,
+    "mixed_error_rate": 0,
+    "mixed_requests": 17426,
+    "total_requests": 22193,
+    "responses_429": 0,
+    "upload_to_published_p50_ms": 836,
+    "upload_to_published_p95_ms": 1242.45,
+    "upload_to_published_p99_ms": 1860.52,
+    "upload_timeouts": 103,
+    "like_to_notification_p50_ms": 414,
+    "like_to_notification_p95_ms": 642,
+    "like_to_notification_p99_ms": 653,
+    "notification_timeouts": 0,
+    "max_memory_total_mib": 2700.8270000000007,
+    "max_memory_app_budget_mib": 1893.3000000000002,
+    "max_cpu_percent_app_budget": 185.29999999999998,
+    "max_memory_mib[instaklon-api-gateway]": 274.6,
+    "max_memory_mib[instaklon-app]": 522.9,
+    "max_memory_mib[instaklon-moderation-service]": 393.4,
+    "max_memory_mib[instaklon-notification-service]": 363.1,
+    "max_memory_mib[instaklon-media-service]": 343.9,
+    "max_memory_mib[instaklon-postgres]": 134.6,
+    "max_memory_mib[instaklon-kafka]": 420.8,
+    "max_memory_mib[instaklon-redis]": 10.58,
+    "max_memory_mib[instaklon-garage]": 4.621,
+    "max_memory_mib[instaklon-grafana]": 67.77,
+    "max_memory_mib[instaklon-prometheus]": 106.3,
+    "max_memory_mib[instaklon-nsfw-model]": 107.8,
+    "max_cpu_percent[instaklon-api-gateway]": 52.95,
+    "max_cpu_percent[instaklon-app]": 116.3,
+    "max_cpu_percent[instaklon-moderation-service]": 16.87,
+    "max_cpu_percent[instaklon-notification-service]": 48.66,
+    "max_cpu_percent[instaklon-media-service]": 52.75,
+    "max_cpu_percent[instaklon-postgres]": 16.16,
+    "max_cpu_percent[instaklon-kafka]": 9.45,
+    "max_cpu_percent[instaklon-redis]": 2.26,
+    "max_cpu_percent[instaklon-garage]": 9.71,
+    "max_cpu_percent[instaklon-grafana]": 1.31,
+    "max_cpu_percent[instaklon-prometheus]": 0.63,
+    "max_cpu_percent[instaklon-nsfw-model]": 200.01,
+    "max_outbox_unsent_events": 24.0,
+    "max_moderation_outbox_unsent_events": 3.0,
+    "max_posts_pending_moderation": 60.0,
+    "max_hikari_pending_connections": 0.0,
+    "max_jvm_heap_used_mib": 102.13028717041016,
+    "max_moderation_jvm_heap_used_mib": 78.75225830078125,
+    "max_notification_jvm_heap_used_mib": 64.53466033935547,
+    "max_notification_process_cpu_usage": 0.7795918367346939,
+    "k6_exit_code": 0
+  },
+  "per_run": [
+    {
+      "mixed_p50_ms": 3.2375,
+      "mixed_p95_ms": 17.095499999999962,
+      "mixed_p99_ms": 284.21924999999976,
+      "mixed_error_rate": 0,
+      "mixed_requests": 17426,
+      "total_requests": 22193,
+      "responses_429": 0,
+      "upload_to_published_p50_ms": 836,
+      "upload_to_published_p95_ms": 1242.45,
+      "upload_to_published_p99_ms": 1860.52,
+      "upload_timeouts": 103,
+      "like_to_notification_p50_ms": 414,
+      "like_to_notification_p95_ms": 642,
+      "like_to_notification_p99_ms": 653,
+      "notification_timeouts": 0,
+      "max_memory_total_mib": 2700.8270000000007,
+      "max_memory_app_budget_mib": 1893.3000000000002,
+      "max_cpu_percent_app_budget": 185.29999999999998,
+      "max_memory_mib[instaklon-api-gateway]": 274.6,
+      "max_memory_mib[instaklon-app]": 522.9,
+      "max_memory_mib[instaklon-moderation-service]": 393.4,
+      "max_memory_mib[instaklon-notification-service]": 363.1,
+      "max_memory_mib[instaklon-media-service]": 343.9,
+      "max_memory_mib[instaklon-postgres]": 134.6,
+      "max_memory_mib[instaklon-kafka]": 420.8,
+      "max_memory_mib[instaklon-redis]": 10.58,
+      "max_memory_mib[instaklon-garage]": 4.621,
+      "max_memory_mib[instaklon-grafana]": 67.77,
+      "max_memory_mib[instaklon-prometheus]": 106.3,
+      "max_memory_mib[instaklon-nsfw-model]": 107.8,
+      "max_cpu_percent[instaklon-api-gateway]": 52.95,
+      "max_cpu_percent[instaklon-app]": 116.3,
+      "max_cpu_percent[instaklon-moderation-service]": 16.87,
+      "max_cpu_percent[instaklon-notification-service]": 48.66,
+      "max_cpu_percent[instaklon-media-service]": 52.75,
+      "max_cpu_percent[instaklon-postgres]": 16.16,
+      "max_cpu_percent[instaklon-kafka]": 9.45,
+      "max_cpu_percent[instaklon-redis]": 2.26,
+      "max_cpu_percent[instaklon-garage]": 9.71,
+      "max_cpu_percent[instaklon-grafana]": 1.31,
+      "max_cpu_percent[instaklon-prometheus]": 0.63,
+      "max_cpu_percent[instaklon-nsfw-model]": 200.01,
+      "max_outbox_unsent_events": 24.0,
+      "max_moderation_outbox_unsent_events": 3.0,
+      "max_posts_pending_moderation": 60.0,
+      "max_hikari_pending_connections": 0.0,
+      "max_jvm_heap_used_mib": 102.13028717041016,
+      "max_moderation_jvm_heap_used_mib": 78.75225830078125,
+      "max_notification_jvm_heap_used_mib": 64.53466033935547,
+      "max_notification_process_cpu_usage": 0.7795918367346939,
+      "k6_exit_code": 0
+    }
+  ]
+}
