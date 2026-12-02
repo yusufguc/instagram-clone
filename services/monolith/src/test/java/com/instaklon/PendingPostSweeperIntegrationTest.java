@@ -10,7 +10,6 @@ import com.instaklon.outbox.OutboxRelay;
 import com.instaklon.outbox.OutboxRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
-import com.instaklon.post.PostService;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.dto.AuthResponse;
@@ -19,17 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -73,28 +65,12 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
 	}
 
-	private byte[] tinyPng() throws IOException {
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", out);
-		return out.toByteArray();
-	}
-
-	/** A real post (with its image in object storage) that has been through moderation: the verdict is delivered as moderation-service would. */
+	/** A real post that has been through moderation: the verdict is delivered as moderation-service would. */
 	private Long publishedPost(String username) throws IOException {
 		AuthResponse author = register(username);
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", "sweeper test");
-		byte[] png = tinyPng();
-		body.add("image", new ByteArrayResource(png) {
-			@Override
-			public String getFilename() {
-				return "t.png";
-			}
-		});
-		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class)
+		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(newPost("sweeper test"), headers), PostResponse.class)
 				.getBody().id();
 		sendVerdict(id);
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(

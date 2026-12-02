@@ -13,9 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/posts")
@@ -37,22 +35,6 @@ public class PostController {
 			@RequestBody CreatePostRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(postService.createPostFromKey(principal.getUserId(), request.mediaKey(), request.caption()));
-	}
-
-	/**
-	 * The photo's bytes through the monolith, as before step 5. Deprecated: it stays only until step 6 removes the
-	 * monolith's media code, and nothing in the frontend or the benchmark calls it any more.
-	 *
-	 * @deprecated upload to {@code POST /api/media} and create the post with {@link #createPost}
-	 */
-	@Deprecated
-	@Operation(summary = "Create a post by uploading the photo through the monolith (deprecated, removed in ADR-0014 step 6)")
-	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public ResponseEntity<PostResponse> createPostWithUpload(@AuthenticationPrincipal UserPrincipal principal,
-			@RequestPart("caption") String caption,
-			@RequestPart("image") MultipartFile image) {
-		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(postService.createPost(principal.getUserId(), caption, image));
 	}
 
 	@GetMapping("/{id}")

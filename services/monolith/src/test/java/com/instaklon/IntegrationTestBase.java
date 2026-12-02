@@ -50,7 +50,7 @@ abstract class IntegrationTestBase {
 	/** Plays media-service (ADR-0014): the feed's image addresses come from it over gRPC, and here it answers on a random port. */
 	static final FakeMediaServer media = new FakeMediaServer();
 
-	private static final int MEDIA_PORT;
+	static final int MEDIA_PORT;
 
 	static {
 		postgres.start();
@@ -67,6 +67,14 @@ abstract class IntegrationTestBase {
 	@DynamicPropertySource
 	static void fakeMediaService(DynamicPropertyRegistry registry) {
 		registry.add("app.media.grpc-target", () -> "127.0.0.1:" + MEDIA_PORT);
+	}
+
+	/**
+	 * The body of POST /api/posts: a fresh media key, as POST /api/media would have returned it. The fake media-service
+	 * says the caller owns every key (unless a test tells it otherwise).
+	 */
+	protected static com.instaklon.post.dto.CreatePostRequest newPost(String caption) {
+		return new com.instaklon.post.dto.CreatePostRequest("posts/" + java.util.UUID.randomUUID() + ".png", caption);
 	}
 
 	@Autowired

@@ -8,7 +8,6 @@ import com.instaklon.outbox.OutboxRelay;
 import com.instaklon.outbox.OutboxRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
-import com.instaklon.post.PostService;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.events.post.PostUploadedEvent;
@@ -22,22 +21,15 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.testcontainers.DockerClientFactory;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -93,25 +85,9 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		return headers;
 	}
 
-	private byte[] tinyPng() throws IOException {
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", out);
-		return out.toByteArray();
-	}
-
 	private ResponseEntity<PostResponse> upload(AuthResponse who, String caption) throws IOException {
 		HttpHeaders headers = headers(who);
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("caption", caption);
-		byte[] png = tinyPng();
-		body.add("image", new ByteArrayResource(png) {
-			@Override
-			public String getFilename() {
-				return "p.png";
-			}
-		});
-		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), PostResponse.class);
+		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(newPost(caption), headers), PostResponse.class);
 	}
 
 	private PostStatus statusOf(Long postId) {
