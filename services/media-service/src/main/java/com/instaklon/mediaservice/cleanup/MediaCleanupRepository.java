@@ -25,15 +25,15 @@ public class MediaCleanupRepository {
 	}
 
 	/**
-	 * Of these keys (a batch), the ones that are in use: the photo or the thumbnail of a row that has a post, was claimed
-	 * at or after the cutoff, or was created at or after it.
+	 * Of these keys (a batch), the ones that are in use: the photo or the thumbnail of a row that has a post, was ever
+	 * claimed (a claimed row is never cleaned up), or was created at or after the cutoff.
 	 */
 	public Set<String> referencedAmong(Collection<String> keys, Instant cutoff) {
 		Set<String> referenced = new HashSet<>();
 		jdbc.sql("""
 				SELECT media_key, thumbnail_key FROM media_objects
 				WHERE (media_key IN (:keys) OR thumbnail_key IN (:keys))
-				  AND (post_id IS NOT NULL OR claimed_at >= :cutoff OR created_at >= :cutoff)
+				  AND (post_id IS NOT NULL OR claimed_at IS NOT NULL OR created_at >= :cutoff)
 				""")
 				.param("keys", keys).param("cutoff", Timestamp.from(cutoff))
 				.query((rs, n) -> new Row(rs.getString(1), rs.getString(2))).list().forEach(row -> {
@@ -45,11 +45,11 @@ public class MediaCleanupRepository {
 		return referenced;
 	}
 
-	/** Rows that have no post, were created before the cutoff and were not claimed at or after it. */
+	/** Rows that have no post, were never claimed and were created before the cutoff. */
 	public List<Row> orphanRows(Instant cutoff) {
 		return jdbc.sql("""
 				SELECT media_key, thumbnail_key FROM media_objects
-				WHERE post_id IS NULL AND created_at < :cutoff AND (claimed_at IS NULL OR claimed_at < :cutoff)
+				WHERE post_id IS NULL AND claimed_at IS NULL AND created_at < :cutoff
 				""")
 				.param("cutoff", Timestamp.from(cutoff)).query((rs, n) -> new Row(rs.getString(1), rs.getString(2))).list();
 	}
@@ -59,12 +59,12 @@ public class MediaCleanupRepository {
 	 * whether it did. The row stays locked until the caller's transaction ends, so a claim that arrives meanwhile waits and
 	 * then finds no row, the same answer as for a missing key.
 	 */
-	public boolean deleteIfStillOrphan(String mediaKey, Instant cutoff) {
+	public boolean deleteIfStillOrphan(String mediaKey) {
 		return jdbc.sql("""
 				DELETE FROM media_objects
-				WHERE media_key = :key AND post_id IS NULL AND (claimed_at IS NULL OR claimed_at < :cutoff)
+				WHERE media_key = :key AND post_id IS NULL AND claimed_at IS NULL
 				""")
-				.param("key", mediaKey).param("cutoff", Timestamp.from(cutoff)).update() > 0;
+				.param("key", mediaKey).update() > 0;
 	}
 
 }
