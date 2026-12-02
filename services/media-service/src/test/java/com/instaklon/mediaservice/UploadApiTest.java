@@ -125,6 +125,18 @@ class UploadApiTest extends ServiceTestBase {
 	}
 
 	@Test
+	void aTallImageIsDecodedSubsampledAndStillGetsAThreeHundredPixelWideThumbnail() throws Exception {
+		long user = USERS.incrementAndGet();
+
+		HttpResponse<String> response = upload(tokenOf(user), "image", "strip.png", "image/png", png(600, 12_000));
+
+		assertThat(response.statusCode()).isEqualTo(201);
+		String thumbnailKey = JSON.readTree(response.body()).get("thumbnailKey").asText();
+		BufferedImage thumbnail = ImageIO.read(new ByteArrayInputStream(storage.download(thumbnailKey).content()));
+		assertThat(thumbnail.getWidth()).isEqualTo(300);
+	}
+
+	@Test
 	void aSmallImageKeepsItsWidthAndABigOneIsStillAThreeHundredPixelThumbnail() throws Exception {
 		long user = USERS.incrementAndGet();
 
