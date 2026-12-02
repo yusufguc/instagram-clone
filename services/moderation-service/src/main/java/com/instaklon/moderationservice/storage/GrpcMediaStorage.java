@@ -77,6 +77,15 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 		this.signedUrlsTimeout = signedUrlsTimeout;
 		this.downloadBreaker = breaker("media-download");
 		this.signedUrlsBreaker = breaker("media-signed-urls");
+		// Same as the monolith's MediaServiceClient: a circuit that half-opens lets probes through, and they must find a channel
+		// that is connecting, not one sleeping in its reconnect backoff (which keeps growing while the circuit is open).
+		for (CircuitBreaker each : List.of(downloadBreaker, signedUrlsBreaker)) {
+			each.getEventPublisher().onStateTransition(event -> {
+				if (event.getStateTransition().getToState() == CircuitBreaker.State.HALF_OPEN) {
+					channel.resetConnectBackoff();
+				}
+			});
+		}
 		this.downloadRetry = Retry.of("media-download", RetryConfig.custom().maxAttempts(2).waitDuration(downloadRetryWait)
 				.retryOnException(e -> e instanceof MediaUnavailableException).build());
 	}
@@ -107,7 +116,7 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 
 	private byte[] callDownload(String key) {
 		try {
-			return stub.withDeadlineAfter(downloadTimeout.toMillis(), TimeUnit.MILLISECONDS)
+			return waitingWhenProbing(downloadBreaker).withDeadlineAfter(downloadTimeout.toMillis(), TimeUnit.MILLISECONDS)
 					.download(DownloadRequest.newBuilder().setKey(key).build()).getContent().toByteArray();
 		}
 		catch (StatusRuntimeException e) {
@@ -124,13 +133,21 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 
 	private Map<String, String> callSignedUrls(List<String> keys) {
 		try {
-			return stub.withDeadlineAfter(signedUrlsTimeout.toMillis(), TimeUnit.MILLISECONDS)
+			return waitingWhenProbing(signedUrlsBreaker).withDeadlineAfter(signedUrlsTimeout.toMillis(), TimeUnit.MILLISECONDS)
 					.getSignedUrls(SignedUrlsRequest.newBuilder().addAllKeys(keys).build()).getUrlsMap();
 		}
 		catch (StatusRuntimeException e) {
 			// Whatever went wrong, the queue is better served without images than not at all.
 			throw new MediaUnavailableException("media-service " + e.getStatus().getCode() + " on GetSignedUrls", e);
 		}
+	}
+
+	/**
+	 * A probe waits for the reconnect (within its deadline) instead of being rejected by a channel that has not yet left
+	 * TRANSIENT_FAILURE, as in the monolith's client; other calls stay fail-fast so that a down media-service costs nothing.
+	 */
+	private MediaGrpc.MediaBlockingStub waitingWhenProbing(CircuitBreaker circuit) {
+		return circuit.getState() == CircuitBreaker.State.HALF_OPEN ? stub.withWaitForReady() : stub;
 	}
 
 	private static boolean isUnreachable(Status.Code code) {
