@@ -26,3 +26,4 @@ later, a new ADR supersedes the old one rather than editing it in place.
 | [0014](0014-media-service.md) | Media moves into media-service, behind the first synchronous service call |
 | [0015](0015-memory-budget-without-swap.md) | Memory budget without swap |
 | [0016](0016-memory-budget-3-gib.md) | Application memory budget of 3 GiB from v4 |
+| [0017](0017-identity-service.md) | Accounts move into identity-service, the monolith's remainder becomes core-service |
