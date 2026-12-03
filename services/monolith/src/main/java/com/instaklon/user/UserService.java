@@ -1,6 +1,7 @@
 package com.instaklon.user;
 
 import com.instaklon.common.NotFoundException;
+import com.instaklon.common.security.UserPrincipal;
 import com.instaklon.user.dto.UserResponse;
 import com.instaklon.user.dto.UserSummaryResponse;
 import org.springframework.data.domain.PageRequest;
@@ -19,17 +20,20 @@ public class UserService {
 		this.userRepository = userRepository;
 	}
 
-	public UserResponse getMe(Long id) {
+	// Email and role are the token's (ADR-0017): a user created from user-events has neither in this table.
+	public UserResponse getMe(UserPrincipal caller) {
+		Long id = caller.getUserId();
 		User user = userRepository.findById(id)
 				.orElseThrow(() -> new NotFoundException("user not found: " + id));
-		return toResponse(user);
+		return toResponse(user, caller);
 	}
 
-	public UserResponse updatePrivacy(Long id, boolean privateAccount) {
+	public UserResponse updatePrivacy(UserPrincipal caller, boolean privateAccount) {
+		Long id = caller.getUserId();
 		User user = userRepository.findById(id)
 				.orElseThrow(() -> new NotFoundException("user not found: " + id));
 		user.setPrivateAccount(privateAccount);
-		return toResponse(userRepository.save(user));
+		return toResponse(userRepository.save(user), caller);
 	}
 
 	public List<UserSummaryResponse> searchUsers(String query) {
@@ -43,9 +47,9 @@ public class UserService {
 				.toList();
 	}
 
-	private UserResponse toResponse(User user) {
-		return new UserResponse(user.getId(), user.getUsername(), user.getEmail(),
-				user.isPrivateAccount(), user.getRole(), user.getCreatedAt());
+	private UserResponse toResponse(User user, UserPrincipal caller) {
+		return new UserResponse(user.getId(), user.getUsername(), caller.getUsername(),
+				user.isPrivateAccount(), caller.getRole(), user.getCreatedAt());
 	}
 
 	private UserSummaryResponse toSummary(User user) {

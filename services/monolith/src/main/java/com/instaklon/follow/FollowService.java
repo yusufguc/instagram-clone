@@ -78,7 +78,10 @@ public class FollowService {
 		List<Follow> pending = followRepository.findByFolloweeIdAndStatus(followeeId, FollowStatus.PENDING);
 		Map<Long, User> followersById = usersById(pending.stream().map(Follow::getFollowerId).toList());
 
+		// A follower core has not yet heard of (user-events is a moment behind, ADR-0017) has no username to show: it appears
+		// once the event has arrived.
 		return pending.stream()
+				.filter(follow -> followersById.containsKey(follow.getFollowerId()))
 				.map(follow -> {
 					User follower = followersById.get(follow.getFollowerId());
 					return new FollowRequestResponse(follow.getId(), follower.getId(), follower.getUsername(),
@@ -110,7 +113,9 @@ public class FollowService {
 
 	private List<FollowListEntryResponse> toEntries(List<Follow> follows, Function<Follow, Long> otherSide) {
 		Map<Long, User> users = usersById(follows.stream().map(otherSide).toList());
+		// Without foreign keys a follow may name a user whose event has not arrived yet; it is listed once it has.
 		return follows.stream()
+				.filter(follow -> users.containsKey(otherSide.apply(follow)))
 				.map(follow -> {
 					User user = users.get(otherSide.apply(follow));
 					return new FollowListEntryResponse(user.getId(), user.getUsername(), user.isPrivateAccount(),

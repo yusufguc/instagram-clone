@@ -33,13 +33,13 @@ public class UserController {
 
 	@GetMapping("/me")
 	public UserResponse getMe(@AuthenticationPrincipal UserPrincipal principal) {
-		return userService.getMe(principal.getUserId());
+		return userService.getMe(principal);
 	}
 
 	@PatchMapping("/me/privacy")
 	public UserResponse updatePrivacy(@AuthenticationPrincipal UserPrincipal principal,
 			@Valid @RequestBody UpdatePrivacyRequest request) {
-		return userService.updatePrivacy(principal.getUserId(), request.privateAccount());
+		return userService.updatePrivacy(principal, request.privateAccount());
 	}
 
 }
