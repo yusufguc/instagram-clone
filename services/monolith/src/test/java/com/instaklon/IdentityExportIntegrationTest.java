@@ -168,6 +168,24 @@ class IdentityExportIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
+	void aMonolithWithNoAccountsExportsOneEndMarkerWithZeroCounts() throws Exception {
+		// a fresh clone: nothing to copy, and identity-service must still get a run it can finish (its gate opens on a DONE run)
+		jdbc.update("DELETE FROM refresh_tokens");
+		jdbc.update("DELETE FROM users WHERE password_hash IS NOT NULL");
+
+		freezeAuth();
+		Exported response = export();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody().get("users").asLong()).isZero();
+		assertThat(response.getBody().get("refreshTokens").asLong()).isZero();
+		assertThat(response.getBody().get("links").asLong()).isZero();
+		List<Message> run = readRun(response.getBody().get("runId").asText());
+		assertThat(run).extracting(Message::type).containsExactly("identity-import-end");
+		assertThat(run.get(0).body().get("users").asLong()).isZero();
+	}
+
+	@Test
 	void sendsUsersThenTokensThenLinksThenTheEndMarkerWithTheCounts() throws Exception {
 		// two sessions, one of them refreshed twice (A -> B -> C), and an account the monolith only knows from user-events
 		String name = unique();

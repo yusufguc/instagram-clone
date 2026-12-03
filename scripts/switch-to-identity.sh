@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # The one-time switch of an existing stack from "the monolith serves accounts" to "identity-service serves accounts"
-# (ADR-0017 step 4b). Run it ONCE, against a stack that still runs the version BEFORE the switch (step 4a).
+# (ADR-0017 step 4b). Run it ONCE after pulling the 4b version, and also on a fresh clone (setup.sh --with-app does). Both starting
+# points work:
+#   (i)  the stack still runs the 4a values (the normal path): the gateway routes /api/auth/** to the monolith until step 5 below;
+#   (ii) the stack was already started with the 4b compose files without running this script: the monolith is frozen by its setting,
+#        the gateway already routes to identity-service, which answers 503 on /api/auth/** (IDENTITY_REQUIRE_IMPORT) until a run is DONE.
+#        Freezing again is harmless, the export works, and the DONE run opens identity-service; the redeploy steps then change nothing.
+#        The outage printed at step 5 counts from this script's freeze, but in (ii) people have been unable to sign in since the start.
+# On a monolith with no accounts (a fresh clone) the export is 0 users / 0 tokens / 0 links, which identity-service finishes as DONE.
 #
 #   scripts/switch-to-identity.sh [-f COMPOSE_FILE ...] [--no-build] [--help]
 #
@@ -60,6 +67,8 @@
 #   People who registered at identity after the switch exist in core without credentials and must register again; sessions rotated
 #   at identity are not in the monolith, so those people sign in again.
 set -euo pipefail
+# Numbers are printed and parsed by awk, python and sed: a locale with a decimal comma ("12,9") breaks the parsing.
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -153,10 +162,11 @@ gateway_code() { # status of a login with the given JSON body through the gatewa
 
 STEP="1 preconditions"
 say "1/8 preconditions"
-curl -fs "${IDENTITY_MGMT}/actuator/health/readiness" 2>/dev/null | grep -q '"UP"' \
-  || die "identity-service is not reachable on ${IDENTITY_MGMT} (start it: ${DC[*]} up -d identity-service)"
+# (right after setup.sh started the containers they may still be starting: wait for them)
+wait_ready identity-service 8096
+wait_ready app 8083
 curl -fs "${MONOLITH_MGMT}/actuator/authfreeze" >/dev/null 2>&1 \
-  || die "the monolith's management port ${MONOLITH_MGMT}/actuator/authfreeze does not answer (is this the 4a version, running?)"
+  || die "the monolith's management port ${MONOLITH_MGMT}/actuator/authfreeze does not answer (is this the 4a or 4b version, running?)"
 
 if [[ "$BUILD" == true ]]; then
   say "building the images from the working tree (this is not outage time)"

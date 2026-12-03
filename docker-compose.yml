@@ -272,7 +272,7 @@ services:
     cpus: 0.25
     mem_limit: 512m
     memswap_limit: 512m
-    # :8086 (the auth API, routed by the gateway) and the actuator on :8096 (not routed) are published on the loopback only.
+    # :8086 (the auth API, routed by the gateway; closed with 503 until the copy, see IDENTITY_REQUIRE_IMPORT) and the actuator on :8096 (not routed) are published on the loopback only.
     ports:
       - "127.0.0.1:8086:8086"
       - "127.0.0.1:8096:8096"
@@ -285,6 +285,10 @@ services:
       INSTAKLON_REDIS_HOST: redis
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       IDENTITY_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      # The auth API answers 503 until the monolith's accounts have been copied here (an import run is DONE). Without this, a stack
+      # started on this version before scripts/switch-to-identity.sh ran would sign every session out (refresh at an empty
+      # identity answers 401) and a registration would take id 1 and overwrite the username of the existing user 1 in core.
+      IDENTITY_REQUIRE_IMPORT: "true"
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     secrets:
       - jwt_private_key
