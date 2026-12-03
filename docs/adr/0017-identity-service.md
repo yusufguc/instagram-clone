@@ -76,6 +76,38 @@ monolith's own auth code are untouched), so the traffic is the same as after ste
   accepted by a decoder that knows only the published key set, with the claims, header and key set shape asserted) and a
   hash test (a hash made by the monolith's encoder, and one made by another bcrypt implementation, verify in login).
 
+#### Step 3 as built: core reads users from `user-events`, loses the foreign keys, verifies through the key set
+The monolith's behaviour does not change: it still serves `/api/auth/**`, signs tokens with its own key and publishes its JWKS.
+What changes is how it learns and checks users.
+- **The copy.** `UserEventConsumer` (consumer group `instaklon-core-users`, earliest offset, so a new group rebuilds the copy from the
+  compacted topic) upserts `users` by id: a missing row is inserted (public, role USER, `created_at` = now, since the event has no
+  date), an existing row only gets the username, and only if it differs. Email, password hash, privacy and role of an existing row
+  are never written from the event, so the monolith consuming its own registrations, or any message twice, changes nothing. Errors
+  follow the shared policy of `libs/outbox` like the other consumers: an unreadable message goes to `user-events.DLT` at once, a
+  failing write is retried with the usual back-off and then dead-lettered (the monolith declares the DLT, identically to the others).
+- **V25.** `users.email` and `users.password_hash` become nullable (a row from an event has neither; registrations through the
+  monolith still write both). The foreign keys to `users(id)` are dropped from `posts.user_id`, `follows.follower_id`,
+  `follows.followee_id`, `likes.user_id`, `comments.user_id` and `moderation_decisions.admin_user_id` (the Postgres default names
+  `<table>_<column>_fkey`). `refresh_tokens.user_id` keeps its key until step 5 removes the table, and the archived `notifications`
+  table is left as it is. Indexes are unchanged.
+- **Checks moved into code.** Where the user id comes from the token nothing is checked: the token proves the account exists, and
+  core may not have the copy yet. Where it comes from the request, the code already answered 404 through `findById` and now a test
+  holds each: follow (the followed user), the follower and following lists, the profile and its posts, unfollow (no follow row),
+  like and comment (the post), approving or rejecting a follow request (the request). Reading code that joined a follow to a user
+  tolerates a missing copy: the pending-request list and the follower/following lists leave out an entry whose user core has not
+  heard of yet, and show it once the event has arrived. `GET /api/users/me` and the privacy change answer with the email and role of
+  the token (the row may have neither).
+- **Verifying.** `AccessTokenVerifier` decodes with Nimbus over a JWKS URI (RS256 only, issuer `instaklon`, no clock skew, the key set
+  fetched again for an unknown `kid` at most every `INSTAKLON_JWKS_MIN_REFETCH_INTERVAL`, 5 s, and trusted for
+  `INSTAKLON_JWKS_CACHE_TTL`, 5 min), the same construction as notification-service. `INSTAKLON_JWKS_URI` defaults to the monolith's
+  own `http://localhost:<its port>/.well-known/jwks.json`, resolved on the first token because the port is only known once the server
+  runs; compose and the benchmark set it to `http://localhost:8082/.well-known/jwks.json` explicitly, the container's own port, so
+  verifying needs no DNS. Step 4 sets it to identity-service. The principal is the same (id, email, role from the claims) and an
+  invalid token is the same 401; a token that cannot be checked because the key set is unreachable is a 503, as in
+  notification-service, so the frontend does not take it for "signed out". `JwtService` only signs now. One difference to the
+  in-process check: a token is matched to a key by its `kid`, where the old parser tried every key, so a previous public key must
+  carry the `kid` its tokens were issued with (the default, the thumbprint, does).
+
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory
 limit is the measured peak plus about 10%, as in ADR-0016; 532 MiB are free.
