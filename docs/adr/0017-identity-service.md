@@ -74,7 +74,7 @@ monolith's own auth code are untouched), so the traffic is the same as after ste
   settings (compacted, 1 partition, 1 replica), so the three declarations agree whichever service starts first.
 - Security: only `/api/auth/**`, `/error` and the key set are open; everything else on :8086 is denied (401, no token is
   checked here), and actuator stays on :8096.
-- Differs: no OpenAPI document and no Swagger (nothing generates types from this service yet), and `JwtService.verify` is kept
+- Differs: no OpenAPI document and no Swagger (nothing generates types from this service yet; step 4b adds the document, not Swagger), and `JwtService.verify` is kept
   although identity itself only signs, because the ported tests use it (consumers verify through the key set). Unlike the monolith (an unhandled
   constraint violation, a 500), identity answers 409 `{"error":"username already taken: ..."}` for a taken username, also
   when two registrations race and only the unique constraint refuses the second.
@@ -165,6 +165,62 @@ The gateway still sends `/api/auth/**` to the monolith and every service keeps i
   meanwhile exist in core only as copy rows without credentials, and sessions rotated at identity are not in the monolith: those
   people must register or sign in again. After step 5 there is no way back. The topic declarations stay in the code until step 5, so
   deleting the topic at the end of 4b is undone by the next start of either service; the one-hour retention is what actually empties it.
+
+#### Step 4b as built: the switch, accounts are served by identity-service
+From here on `/api/auth/**` is answered by identity-service. The numbers of the rehearsal (outage, sign-outs) are measured by
+`bench/switch-rehearsal.sh` and recorded in the report of step 7; none are claimed here.
+- **Gateway.** Two routes before the monolith's catch-all, like the other services': `identity-service` for `/api/auth/**` (`GATEWAY_IDENTITY_URI`,
+  default `http://localhost:8086`; only `/api/auth` and what is under it, `/api/authx` and `/api/authors` stay the monolith's) and
+  `identity-service-api-docs` for the exact path `/v3/api-docs/identity`, rewritten to the service's `/v3/api-docs`. The edge treats the auth
+  paths as public and the limiter counts them exactly as before (the tests of both run against an identity stub now). The gateway does
+  not expose `/.well-known/jwks.json` (it never did): it fetches the key set itself from `GATEWAY_JWKS_URI`.
+- **identity's API document.** identity-service publishes its own OpenAPI document (springdoc, document only, no Swagger UI) at
+  `/v3/api-docs`, permitted without a token like the others: the four auth operations under the monolith's operation ids
+  (`register`, `login`, `refresh`, `logout`), `AuthResponse` with its three fields required, the same `bearerAuth` scheme, no bearer
+  requirement on the operations; the key set is hidden from it as the monolith's is. `IdentityOpenApiTest` holds this. The frontend's
+  `gen:api` fetches it as a fifth document and joins it. Until step 5 the monolith's document still lists the same four paths, and
+  `redocly join` stops on duplicate paths and operation ids ("Conflict on paths"), so `gen-api.sh` drops the monolith's `/api/auth/*`
+  paths before the join: the auth types come from identity's document. The three DTO schemas (`LoginRequest`, `RegisterRequest`,
+  `AuthResponse`) stay in both and are identical (same source, same `@Schema`), which the join accepts. Step 5 deletes the filter with
+  the endpoints. `gen:api` needs the running stack, so it was not run for this change; `schema.d.ts` should come out unchanged.
+- **Compose and the bench overlay.** The monolith gets `INSTAKLON_AUTH_FROZEN: "true"` (rule (a): after the export it never takes a
+  registration again, and a restart stays frozen). Every `*_JWKS_URI` (gateway, moderation, notification, media) and the monolith's
+  `INSTAKLON_JWKS_URI` point at `http://identity-service:8086/.well-known/jwks.json`. None of these need identity-service at
+  startup: every verifier fetches the key set on the first token and again for an unknown `kid` (`RefreshingJwkSource` in the gateway,
+  Nimbus' remote source elsewhere, the monolith's URI resolved on the first token), and no readiness group includes it; the gateway only
+  waits for it in `depends_on` for start order, and only `/api/auth/**` needs it up (503 otherwise). The bench stack therefore starts
+  already switched, and `bench/compose.pre-switch.yml` (environment values only: route to the monolith, unfrozen, key sets from the
+  monolith) restores the 4a configuration for the rehearsal. `scripts/set-role.sh` now changes `identity`'s database, the one the
+  role claim of a token comes from.
+- **`scripts/switch-to-identity.sh`**, run once against a stack that still runs 4a, after checking out the 4b version (its header says
+  so). With `-f` files or `COMPOSE_FILES`: preconditions (identity answers; a DONE run means the copy already happened and only the redeploy
+  runs again; RUNNING, MISMATCH or REFUSED stops with the recovery text), build and recreate identity-service from the 4b image (idle), freeze
+  (`authfreeze`), export (`identityexport`, counts printed), wait for the run to be DONE with counts equal to the export's, recreate the gateway,
+  wait until it answers a login from identity-service and print the seconds since the freeze, recreate the monolith (checked: it
+  comes back frozen), then moderation-, notification- and media-service one at a time, each until healthy (all verify the same key, so
+  tokens stay valid), a final check, and the deletion of the `identity-imports` topics (the services declare the topic again when they
+  start and its one-hour retention empties it anyway). How it tells that identity answered: an empty-body login through the gateway
+  is answered 400 only by identity (the frozen monolith's filter answers 503 first), a login with a wrong password must be 401, and
+  identity's own `http.server.requests` meter for `/api/auth/login` (:8096) must have risen since before the gateway was recreated.
+  Recovery after a failed copy (the monolith stays frozen, none of its data was touched): `TRUNCATE refresh_tokens, users,
+  identity_import_runs RESTART IDENTITY` in identity's database, then run the script again.
+- **Rehearsal.** `bench/switch-rehearsal.sh <version>` starts the bench stack in the 4a configuration (`bench/run.sh --prepare-only
+  --pre-switch`, which reuses the reset of the `*_bench` databases, Redis database 1 and the Kafka state), registers N users through the
+  gateway and keeps their refresh cookies, starts a probe (`bench/switch_probe.py`) that every 200 ms makes one login of a fixed user, one
+  refresh of the next session in turn (rotating its cookie) and one feed read, runs the switch script with the bench compose files,
+  probes 30 s more, then reports in `bench/results/<version>/<timestamp>-<sha7>-switch/`: the auth outage (first to last non-2xx login
+  and the 503 count), the seconds from the freeze to the first identity answer, refreshes answered 401 (a signed-out user, must be 0)
+  and 503, feed errors, and how many stored sessions still refresh at the end through identity. The images are the same in both phases,
+  so it measures the switch of the configuration, not a change of code.
+- **The bench run.** `run.sh` needed no change for the switch itself: with the 4b compose the setup phase of `load-test.js` registers and
+  signs in through the gateway, i.e. at identity-service, and the monolith (frozen) is never asked. `run.sh` already reset identity's
+  database and consumer groups in 4a; Prometheus now scrapes identity too. `bench/auth-parity.sh` is a pre-switch tool (the monolith
+  answers 503 on `/api/auth/**` from now on).
+- **Rollback (before step 5), not scripted** (the steps are in the script's `--help`). Rule (b), in this order: route `/api/auth/**` back to
+  the monolith and recreate the gateway; move the monolith's `users` and `refresh_tokens` sequences past `max(id)`; only then unfreeze
+  (`authfreeze` false, `INSTAKLON_AUTH_FROZEN=false`) and put the `*_JWKS_URI` back. The cost is as in 4a: accounts opened and sessions
+  rotated at identity meanwhile are not in the monolith.
+- identity-service's memory limit stays 512 MiB; it is set from a measurement (peak + about 10%) before this step is finished.
 
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory

@@ -4,6 +4,10 @@
 #
 #   bench/auth-parity.sh [MONOLITH_URL [IDENTITY_URL]]       defaults: http://localhost:8082 http://localhost:8086
 #
+# A PRE-SWITCH TOOL (ADR-0017 step 4a): it needs both services to take auth requests, so it works only on a stack that still runs the
+# 4a configuration (accounts at the monolith, monolith not frozen), i.e. bench/run.sh <version> --prepare-only --pre-switch. With the
+# 4b compose files the monolith is frozen for good and answers 503 on /api/auth/**; do not unfreeze it to run this (rule (a)).
+#
 # RUN IT AGAINST THE BENCH STACK ONLY (bench/run.sh recreates its databases; it brings identity-service up with the shared
 # signing key), and BEFORE the import: it registers users in whatever databases those two URLs use, and an identity-service
 # that has users refuses the import of the monolith's accounts (ADR-0017 step 4a). Never against the development stack.
