@@ -18,8 +18,38 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  data:
+    redis:
+      host: ${INSTAKLON_REDIS_HOST:localhost}
+      port: ${INSTAKLON_REDIS_PORT:6380}
+      # Short: Redis only guards the sign-in, so a request must not hang on it (the default waits a minute per command).
+      timeout: PT1S
+      connect-timeout: PT1S
+
+  kafka:
+    bootstrap-servers: ${INSTAKLON_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        # Fail fast: only the outbox relay talks to Kafka, and it must not hang a minute on an outage.
+        max.block.ms: 3000
+        request.timeout.ms: 4000
+        delivery.timeout.ms: 8000
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    template:
+      # Trace context travels in the Kafka headers (traceparent), so a trace continues across services.
+      observation-enabled: true
+
 server:
   port: ${IDENTITY_SERVER_PORT:8086}
+  # As in the monolith (ADR-0009): Tomcat's RemoteIpValve takes the client address from X-Forwarded-For, but only when the
+  # request comes from one of internal-proxies, so request.getRemoteAddr() (the key of the sign-in and registration limits)
+  # is the real client behind the gateway. Default: loopback and the private ranges Docker uses; in production list only
+  # the gateway's address.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '${IDENTITY_TRUSTED_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+}'
 
 management:
   server:
@@ -34,6 +64,11 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        # Ready means able to serve: the database is needed, Redis is not (the sign-in works without its limits), so a
+        # Redis outage must not take the instance out of rotation.
+        readiness:
+          include: readinessState,db
   tracing:
     sampling:
       probability: ${INSTAKLON_TRACING_SAMPLING:1.0}
@@ -53,3 +88,39 @@ management:
   metrics:
     tags:
       application: identity-service
+
+jwt:
+  # Derives the proof of the refresh-token cookie (access tokens are RS256, below). Step 4 moves the monolith's value here.
+  secret: ${IDENTITY_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
+  # Rotation of that proof: set secret to the new value and previous-secret to the old one, wait out
+  # refresh-expiration-ms, then drop previous-secret.
+  previous-secret: ${IDENTITY_JWT_PREVIOUS_SECRET:}
+  # Access-token signing key (ADR-0010): a PKCS#8 PEM, as content or as a file path. Neither set means an in-memory key
+  # is generated at startup with a WARN (tokens die on restart); fine for the shadow, never in production.
+  private-key: ${IDENTITY_JWT_PRIVATE_KEY:}
+  private-key-file: ${IDENTITY_JWT_PRIVATE_KEY_FILE:}
+  # Blank means the thumbprint of the public key.
+  key-id: ${IDENTITY_JWT_KEY_ID:}
+  # Rotation: the public keys (PEM) of keys that no longer sign but whose tokens are still accepted; they are published
+  # in the JWKS.
+  previous-public-keys: ${IDENTITY_JWT_PREVIOUS_PUBLIC_KEYS:}
+  previous-public-keys-file: ${IDENTITY_JWT_PREVIOUS_PUBLIC_KEYS_FILE:}
+  access-expiration-ms: 900000
+  refresh-expiration-ms: 604800000
+  # After a refresh token is rotated, the old one is still answered (with the same new token) for this long, in case
+  # the reply never reached the browser. Short: every second of it keeps a replaced token usable.
+  refresh-grace-ms: ${IDENTITY_JWT_REFRESH_GRACE_MS:60000}
+
+app:
+  auth:
+    # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
+    cookie-secure: ${IDENTITY_COOKIE_SECURE:false}
+  ratelimit:
+    # Its own prefix in the Redis the monolith and the gateway also use, so the counters of the two services never meet.
+    key-prefix: ${IDENTITY_RATELIMIT_KEY_PREFIX:idn}
+  outbox:
+    # user-events wait in Postgres and this relay sends them to Kafka.
+    poll-interval-ms: 500
+    batch-size: 100
+    send-timeout: PT10S
+    keep-sent: P1D

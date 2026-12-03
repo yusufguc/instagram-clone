@@ -1,0 +1,76 @@
+package com.instaklon.identity.security;
+
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+
+/**
+ * identity-service serves the auth API and the key set and nothing else: it checks no bearer token (it signs them), so
+ * every other path on this port is denied.
+ */
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+	private final CustomUserDetailsService userDetailsService;
+
+	public SecurityConfig(CustomUserDetailsService userDetailsService) {
+		this.userDetailsService = userDetailsService;
+	}
+
+	// The default strength (10), as in the monolith, so password hashes copied from it verify here (ADR-0017 step 4).
+	@Bean
+	public PasswordEncoder passwordEncoder() {
+		return new BCryptPasswordEncoder();
+	}
+
+	@Bean
+	public DaoAuthenticationProvider authenticationProvider() {
+		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+		provider.setPasswordEncoder(passwordEncoder());
+		return provider;
+	}
+
+	@Bean
+	public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
+		return config.getAuthenticationManager();
+	}
+
+	@Bean
+	public AuthenticationEntryPoint authenticationEntryPoint() {
+		return new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Bean
+	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+		http
+				.csrf(csrf -> csrf.disable())
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint()))
+				.authorizeHttpRequests(auth -> auth
+						.requestMatchers("/api/auth/**", "/error").permitAll()
+						.requestMatchers("/.well-known/jwks.json").permitAll()
+						// Actuator lives on the management port, which is not routed and not reachable from the network:
+						// there it needs no token. The matcher is the actuator's own, so on the public port it matches
+						// nothing and a request for /actuator/** falls through to "denied".
+						.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
+						.anyRequest().denyAll()
+				)
+				.authenticationProvider(authenticationProvider());
+
+		return http.build();
+	}
+
+}

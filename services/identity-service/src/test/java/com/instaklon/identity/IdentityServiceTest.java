@@ -11,8 +11,10 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The shadow service starts against a real Postgres and Flyway builds the schema step 2 will use. */
-@SpringBootTest(properties = { "management.tracing.export.otlp.enabled=false", "management.server.port=0" })
+/** The service starts against a real Postgres and Flyway builds the schema (the copy of step 4 inserts explicit ids). */
+// No Kafka runs here (nothing is registered, so nothing is sent): the admin client gives up quickly instead of for 40 s.
+@SpringBootTest(properties = { "management.tracing.export.otlp.enabled=false", "management.server.port=0",
+		"spring.kafka.admin.properties.default.api.timeout.ms=1000", "spring.kafka.admin.properties.request.timeout.ms=1000" })
 class IdentityServiceTest {
 
 	@ServiceConnection
