@@ -97,6 +97,13 @@ step 3 of ADR-0014 moderation-service calls it for every photo it scores; the mo
 feed and detail answer) and CheckOwner (when a post is created), the browser uploads photos to `POST /api/media` through the
 gateway, and the orphan cleanup runs in media-service. It also records photo ownership from Kafka. All five application containers are restarted before every run.
 
+## How identity-service is run (v5)
+
+`run.sh` starts it with the others, in its own database `identity_bench` owned by the `identity` role (created when missing), and no
+traffic reaches it until the switch (ADR-0017 step 4b). The monolith and identity-service share one signing key,
+`secrets/jwt-private.pem`, made once by `scripts/ensure-jwt-key.sh`. `bench/auth-parity.sh` runs the same auth scenarios against
+both services and diffs the answers (see its header; bench stack only, before the import, because it fills identity's tables).
+
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
 * `mixed` (the comparable numbers): 12 iterations/s for 2 min, ramp to 150/s over 30 s, hold 60 s, ramp back over

@@ -15,6 +15,8 @@
 #     memory numbers of v3 and earlier cannot be compared with v4's directly;
 #   * separate databases (instaklon_bench, moderation_bench, notification_bench, media_bench, identity_bench), Redis database 1 and
 #     bucket, so the developer's data is never touched.
+#   * the signing key: `app` and `identity-service` keep the `secrets: jwt_private_key` of docker-compose.yml (one file,
+#     secrets/jwt-private.pem, which run.sh makes once), so both sign with the same key and publish the same kid (ADR-0017).
 # Limits are ceilings, not reservations, so the sum of the CPU limits may exceed the Docker VM's CPU count.
 services:
   postgres:
@@ -78,6 +80,8 @@ services:
       INSTAKLON_JWKS_URI: http://localhost:8082/.well-known/jwks.json
       # The bench registers 50 users from one address; the default allows 10 per hour.
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
+      # bench/auth-parity.sh signs in with wrong passwords from one address, on both services.
+      APP_RATELIMIT_LOGIN_FAILURES_PER_IP: "100000"
 
   api-gateway:
     # v4: 0.75 CPUs / 400 MiB (ADR-0015: 368 MiB; v3 and v2: 0.75 / 384 MiB). Heap 144 MiB is tight: under stress it
@@ -145,12 +149,15 @@ services:
     environment:
       MALLOC_ARENA_MAX: "2"
       JAVA_TOOL_OPTIONS: "-Xmx128m"
-      # Its own database, never the dev `identity` one. run.sh does not start this service yet (it is a shadow); when it does
-      # it creates identity_bench like the other bench databases.
+      # Its own database, never the dev `identity` one; run.sh creates identity_bench (owned by the `identity` role) before every run
+      # and starts this service next to the others (no traffic reaches it until ADR-0017 step 4b).
       IDENTITY_DB_NAME: identity_bench
       # Redis database 1 like the monolith's (Spring Boot's own relaxed binding reads it), so the developer's counters are never touched.
       SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
+      # The same limits as the monolith's in the bench, for bench/auth-parity.sh.
+      APP_RATELIMIT_REGISTER_PER_IP: "100000"
+      APP_RATELIMIT_LOGIN_FAILURES_PER_IP: "100000"
 
   prometheus:
     profiles: ["bench"]
