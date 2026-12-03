@@ -21,6 +21,16 @@ describe('toApiError', () => {
     expect(toApiError(404, { error: 'post not found: 3' }).message).toBe('Aradığın şey bulunamadı.')
   })
 
+  it('keeps the API error text for code that must tell two failures of one status apart, but not as the message', () => {
+    const taken = toApiError(409, { error: 'username already taken: alice' })
+
+    expect(taken.serverError).toBe('username already taken: alice')
+    expect(taken.message).toBe('Bu işlem şu an yapılamıyor.')
+    expect(toApiError(409, null).serverError).toBeUndefined()
+    expect(toApiError(400, { username: 'çok kısa' }).serverError).toBeUndefined()
+    expect(toApiError(500, { error: 42 }).serverError).toBeUndefined()
+  })
+
   it('tells someone who has tried too often to wait, in Turkish', () => {
     expect(toApiError(429, { error: 'too many failed sign-ins, try again later' }).message)
       .toBe('Çok fazla deneme yaptın. Biraz bekleyip tekrar dene.')

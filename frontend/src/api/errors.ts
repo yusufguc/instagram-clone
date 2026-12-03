@@ -1,11 +1,15 @@
 export class ApiError extends Error {
   readonly status: number
   readonly fieldErrors: Record<string, string>
+  // The API's own { error } text, English and for developers: never shown, only used by code that has to tell apart two
+  // failures that share a status (a taken username and a taken e-mail are both 409).
+  readonly serverError: string | undefined
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, serverError?: string) {
     super(message)
     this.status = status
     this.fieldErrors = fieldErrors
+    this.serverError = serverError
   }
 }
 
@@ -29,7 +33,12 @@ export function toApiError(status: number, body: unknown): ApiError {
   if (Object.keys(fieldErrors).length > 0) {
     return new ApiError(status, FIELD_ERRORS_MESSAGE, fieldErrors)
   }
-  return new ApiError(status, MESSAGES[status] ?? DEFAULT_MESSAGE)
+  return new ApiError(status, MESSAGES[status] ?? DEFAULT_MESSAGE, {}, serverErrorOf(body))
+}
+
+function serverErrorOf(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body) || !('error' in body)) return undefined
+  return typeof body.error === 'string' ? body.error : undefined
 }
 
 function extractFieldErrors(body: unknown): Record<string, string> {
