@@ -3,11 +3,21 @@
 # bench/results/<version>/<UTC yyyymmdd-HHMM>-<sha7>/. See bench/README.md.
 #
 #   bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep]
+#   bench/run.sh <version> --prepare-only [--pre-switch] [--allow-dirty]       (used by bench/switch-rehearsal.sh)
+#
+# Since ADR-0017 step 4b the stack starts already switched: the gateway sends /api/auth/** to identity-service (which takes the
+# registrations and logins of the setup phase from the first request), the monolith is frozen for auth and every service
+# verifies tokens against identity's key set. Every run resets identity's database (identity_bench: users, refresh_tokens,
+# identity_import_runs, outbox) with the others.
+#
+# --prepare-only: build, start the infrastructure, reset the bench state, start the application, and stop there (no k6, no results
+# folder, the stack is left running). --pre-switch adds bench/compose.pre-switch.yml, which restores the configuration BEFORE the
+# switch (accounts at the monolith). Together they give bench/switch-rehearsal.sh its starting point, with the reset logic of this file.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep]" >&2
+  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep] [--prepare-only [--pre-switch]]" >&2
   exit 2
 }
 
@@ -17,6 +27,8 @@ MODE=full
 TRACED=false
 ALLOW_DIRTY=false
 KEEP=false
+PREPARE_ONLY=false
+PRE_SWITCH=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --runs) RUNS="${2:?--runs needs a number}"; shift 2 ;;
@@ -25,12 +37,15 @@ while [[ $# -gt 0 ]]; do
     --traced) TRACED=true; shift ;;
     --allow-dirty) ALLOW_DIRTY=true; shift ;;
     --keep) KEEP=true; shift ;;
+    --prepare-only) PREPARE_ONLY=true; shift ;;
+    --pre-switch) PRE_SWITCH=true; shift ;;
     -*) usage ;;
     *) [[ -z "$VERSION" ]] || usage; VERSION="$1"; shift ;;
   esac
 done
 [[ -n "$VERSION" ]] || usage
 [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || usage
+[[ "$PRE_SWITCH" == false || "$PREPARE_ONLY" == true ]] || { echo "--pre-switch is only for --prepare-only (a measured run is always of the switched stack)" >&2; exit 2; }
 
 # Never the developer's database: these are the only names this script ever drops or flushes.
 BENCH_DB="instaklon_bench"
@@ -45,7 +60,9 @@ IDENTITY_DB_USER="identity"
 
 # Measured runs are untraced (sampling 0, no Jaeger) so they stay comparable with versions before tracing existed.
 # --traced samples everything and starts Jaeger, to report what tracing costs; the compose overlay reads the variable.
-DC=(docker compose -f docker-compose.yml -f bench/compose.bench.yml --profile app --profile bench)
+DC=(docker compose -f docker-compose.yml -f bench/compose.bench.yml)
+[[ "$PRE_SWITCH" != true ]] || DC+=(-f bench/compose.pre-switch.yml)
+DC+=(--profile app --profile bench)
 if [[ "$TRACED" == true ]]; then
   export BENCH_TRACING_SAMPLING=1.0
   DC+=(--profile tracing)
@@ -56,9 +73,12 @@ PROM_URL="http://localhost:9090"
 
 # --- preconditions -----------------------------------------------------------------------------------------------
 
-command -v k6 >/dev/null || { echo "k6 is not installed (brew install k6)" >&2; exit 1; }
 command -v docker >/dev/null || { echo "docker is not installed" >&2; exit 1; }
-K6_VERSION="$(k6 version | head -n 1)"
+K6_VERSION="not used (--prepare-only)"
+if [[ "$PREPARE_ONLY" != true ]]; then
+  command -v k6 >/dev/null || { echo "k6 is not installed (brew install k6)" >&2; exit 1; }
+  K6_VERSION="$(k6 version | head -n 1)"
+fi
 
 # A laptop that goes to sleep mid-run breaks every open connection and stretches a 5-minute run over the sleep:
 # the first v0 attempt lost a whole run that way. caffeinate keeps the machine awake for as long as this script runs.
@@ -104,6 +124,8 @@ SUFFIX=""
 [[ "$MODE" == smoke ]] && SUFFIX="-smoke"
 [[ "$TRACED" == true ]] && SUFFIX="${SUFFIX}-traced"
 OUT="bench/results/${VERSION}/$(date -u +%Y%m%d-%H%M)-${SHA7}${SUFFIX}"
+# --prepare-only leaves no results folder; meta.json below goes to a scratch directory that is removed at the end.
+if [[ "$PREPARE_ONLY" == true ]]; then OUT="$(mktemp -d)"; fi
 mkdir -p "$OUT"
 echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$DIRTY)"
 
@@ -312,6 +334,14 @@ with open(os.environ["OUTFILE"], "w") as f:
     json.dump(result, f, indent=2)
 EOF
 }
+
+if [[ "$PREPARE_ONLY" == true ]]; then
+  reset_state
+  start_app
+  rm -rf "$OUT"
+  echo "Prepared (pre-switch=$PRE_SWITCH): the stack is up and left running."
+  exit 0
+fi
 
 for ((i = 1; i <= RUNS; i++)); do
   RUN_DIR="$OUT/run-$i"
