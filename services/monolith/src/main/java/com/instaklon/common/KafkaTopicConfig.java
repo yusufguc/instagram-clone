@@ -81,4 +81,11 @@ public class KafkaTopicConfig {
 		return TopicBuilder.name(Topics.MEDIA_IMPORTS).partitions(1).replicas(1).build();
 	}
 
+	// Consumed here too since ADR-0017 step 3 (the social profile is fed by it); dead letters as for the other topics we read,
+	// declared identically by notification-service and identity-service.
+	@Bean
+	public NewTopic userEventsDeadLetterTopic() {
+		return TopicBuilder.name(Topics.USER_EVENTS + ".DLT").partitions(1).replicas(1).build();
+	}
+
 }

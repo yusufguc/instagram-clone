@@ -33,10 +33,11 @@ public class User {
 	@Column(nullable = false, unique = true)
 	private String username;
 
-	@Column(nullable = false, unique = true)
+	// Null for a user the social side learned of from user-events: credentials live in identity-service (ADR-0017).
+	@Column(unique = true)
 	private String email;
 
-	@Column(name = "password_hash", nullable = false)
+	@Column(name = "password_hash")
 	private String passwordHash;
 
 	@Enumerated(EnumType.STRING)
