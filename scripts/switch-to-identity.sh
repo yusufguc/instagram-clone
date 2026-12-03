@@ -154,8 +154,8 @@ login_count() { # how many login requests identity-service has served (its own m
       | jq -r '[.measurements[] | select(.statistic == "COUNT") | .value][0] // 0')" || v=0
   echo "${v:-0}"
 }
-gateway_code() { # status of a login with the given JSON body through the gateway, 000 when nothing answers
-  curl -s -o /dev/null -w '%{http_code}' --max-time 3 -X POST -H 'Content-Type: application/json' -d "$1" "${GATEWAY_URL}/api/auth/login" || true
+gateway_code() { # status of a login with the given JSON body through the gateway (max time $2, default 3 s), 000 when nothing answers
+  curl -s -o /dev/null -w '%{http_code}' --max-time "${2:-3}" -X POST -H 'Content-Type: application/json' -d "$1" "${GATEWAY_URL}/api/auth/login" || true
 }
 
 # --- 1. preconditions -------------------------------------------------------------------------------------------------
@@ -269,8 +269,20 @@ done
 
 STEP="7 final check"
 say "7/8 final check: a login through the gateway must be answered by identity-service"
-CODE="$(gateway_code '{"email":"switch-check@invalid.example","password":"not-a-password"}')"
-[[ "$CODE" == "401" ]] || die "a login with a wrong password through the gateway answered $CODE, expected 401 from identity-service"
+# The first BCrypt login on a freshly started identity-service (0.25 CPU) can take longer than a few seconds, and the gateway or
+# identity may still answer 503 or nothing (000): retry those for up to 30 s, 10 s per try. Anything else that is not 401 is a
+# definite wrong answer and stops at once.
+CHECK_DEADLINE=$((SECONDS + 30))
+while true; do
+  CODE="$(gateway_code '{"email":"switch-check@invalid.example","password":"not-a-password"}' 10)"
+  [[ "$CODE" == "401" ]] && break
+  if [[ "$CODE" != "000" && "$CODE" != "503" ]]; then
+    die "a login with a wrong password through the gateway answered $CODE, expected 401 from identity-service"
+  fi
+  ((SECONDS < CHECK_DEADLINE)) || die "a login with a wrong password through the gateway still answered $CODE after 30 s, expected 401 from identity-service"
+  say "the check login answered $CODE (not ready yet), trying again"
+  sleep 1
+done
 AFTER="$(login_count)"
 if awk -v a="$BEFORE" -v b="$AFTER" 'BEGIN { exit !(b > a) }'; then
   say "identity-service served $(awk -v a="$BEFORE" -v b="$AFTER" 'BEGIN { print b - a }') login requests since the gateway was recreated (its own http.server.requests meter, ${BEFORE} -> ${AFTER}); the answer was 401"
