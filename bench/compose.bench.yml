@@ -146,6 +146,8 @@ services:
       # Its own database, never the dev `identity` one. run.sh does not start this service yet (it is a shadow); when it does
       # it creates identity_bench like the other bench databases.
       IDENTITY_DB_NAME: identity_bench
+      # Redis database 1 like the monolith's (Spring Boot's own relaxed binding reads it), so the developer's counters are never touched.
+      SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   prometheus:
