@@ -68,7 +68,7 @@ v4's. The reasoning and the measurements are in [ADR-0015](../docs/adr/0015-memo
   `moderation` is never touched); the monolith keeps `instaklon_bench`;
 * no Garage key since v4 step 3 (ADR-0014): it gets the photos from media-service over gRPC (`MODERATION_MEDIA_GRPC_TARGET=media-service:9085`),
   which reads the bench bucket with its own read and write key; `run.sh` no longer imports a moderation-service key;
-* Kafka: before every run `run.sh` deletes the 16 topics of the application (the eight in `Topics.java` and their `.DLT`; one
+* Kafka: before every run `run.sh` deletes the 18 topics of the application (the nine in `Topics.java` and their `.DLT`; one
   list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`,
   `notification-service` and `media-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
   `review-item-seeded` were missing, see the v3 report). The
@@ -99,10 +99,24 @@ gateway, and the orphan cleanup runs in media-service. It also records photo own
 
 ## How identity-service is run (v5)
 
-`run.sh` starts it with the others, in its own database `identity_bench` owned by the `identity` role (created when missing), and no
-traffic reaches it until the switch (ADR-0017 step 4b). The monolith and identity-service share one signing key,
-`secrets/jwt-private.pem`, made once by `scripts/ensure-jwt-key.sh`. `bench/auth-parity.sh` runs the same auth scenarios against
-both services and diffs the answers (see its header; bench stack only, before the import, because it fills identity's tables).
+`run.sh` starts it with the others, in its own database `identity_bench` owned by the `identity` role (created when missing, and
+reset with the other bench databases before every run). Since ADR-0017 step 4b the stack starts already switched: the gateway
+sends `/api/auth/**` to identity-service, so the setup phase of `load-test.js` registers and signs in its users there (nothing in the
+script changed), the monolith is frozen for auth, and every service verifies tokens against identity's key set. The two services share
+one signing key, `secrets/jwt-private.pem`, made once by `scripts/ensure-jwt-key.sh`. Prometheus scrapes identity-service too (job
+`identity-service`, :8096).
+
+Two pre-switch tools remain, both for a stack started with `bench/run.sh <version> --prepare-only --pre-switch` (the 4a
+configuration, `bench/compose.pre-switch.yml`; the stack is left running and no results folder is made):
+
+* `bench/auth-parity.sh` runs the same auth scenarios against both services and diffs the answers (see its header; before the import,
+  because it fills identity's tables, and impossible once the monolith is frozen).
+* `bench/switch-rehearsal.sh <version>` rehearses the switch itself and measures it: the stack as it was before the switch, N users
+  with live sessions, a probe through the whole switch (a login, a refresh with a rotating cookie and a feed read every 200 ms),
+  `scripts/switch-to-identity.sh` with the bench compose files, 30 s more of probing, and a report in
+  `bench/results/<version>/<timestamp>-<sha7>-switch/` (`summary.md`: auth outage, 503s, refreshes answered 401, feed errors,
+  sessions still refreshing; also `probe.tsv`, `switch.log`, `summary.json`). The prediction is an outage of at most 30 s and nobody
+  signed out.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 
