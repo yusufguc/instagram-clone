@@ -97,6 +97,9 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       # media-service's gRPC port, inside the compose network (ADR-0014): the feed's image addresses come from there.
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
+      # The key set that verifies access tokens (ADR-0017 step 3): its own, inside the container, so verifying does not
+      # depend on the compose network's DNS. Step 4 points it at identity-service.
+      INSTAKLON_JWKS_URI: http://localhost:8082/.well-known/jwks.json
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # The single entry point for the browser (ADR-0009): CORS, routing, token validation and the request limiter

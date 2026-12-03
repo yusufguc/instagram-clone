@@ -137,6 +137,14 @@ jwt:
 
 app:
   auth:
+    # Where the keys that verify access tokens are published (ADR-0017 step 3), as in the other services. Blank means this
+    # application's own key set, http://localhost:<its port>/.well-known/jwks.json, which is right while it still signs;
+    # the switch (step 4) points it at identity-service. Compose sets it explicitly.
+    jwks-uri: ${INSTAKLON_JWKS_URI:}
+    # A token with a key id this application does not know makes it fetch the key set again, at most this often.
+    jwks-min-refetch-interval: ${INSTAKLON_JWKS_MIN_REFETCH_INTERVAL:PT5S}
+    # How long a fetched key set is trusted before the next token triggers a refresh.
+    jwks-cache-ttl: ${INSTAKLON_JWKS_CACHE_TTL:PT5M}
     # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
     cookie-secure: ${INSTAKLON_COOKIE_SECURE:false}
   media:
