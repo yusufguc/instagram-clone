@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: identity-service
+
+  datasource:
+    # Same Postgres server as the other services, a database and a database user of its own (and its own Flyway history).
+    url: jdbc:postgresql://${IDENTITY_DB_HOST:localhost}:${IDENTITY_DB_PORT:5433}/${IDENTITY_DB_NAME:identity}
+    username: ${IDENTITY_DB_USER:identity}
+    password: ${IDENTITY_DB_PASSWORD:identity}
+    hikari:
+      maximum-pool-size: ${IDENTITY_DB_POOL_SIZE:10}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: ${IDENTITY_SERVER_PORT:8086}
+
+management:
+  server:
+    # Actuator is not on the port the gateway will route to (step 2 serves the auth API there), and metrics must not be
+    # readable through it. This one is not routed (compose publishes it on the host's loopback only).
+    port: ${IDENTITY_MANAGEMENT_PORT:8096}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${INSTAKLON_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${INSTAKLON_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  metrics:
+    tags:
+      application: identity-service

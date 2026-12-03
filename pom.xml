@@ -23,6 +23,7 @@
 		<module>services/moderation-service</module>
 		<module>services/notification-service</module>
 		<module>services/media-service</module>
+		<module>services/identity-service</module>
 		<!-- Listed so one build covers it; its own parent is Boot 4.0.9, see services/api-gateway/pom.xml. -->
 		<module>services/api-gateway</module>
 	</modules>
