@@ -220,6 +220,26 @@ From here on `/api/auth/**` is answered by identity-service. The numbers of the 
   the monolith and recreate the gateway; move the monolith's `users` and `refresh_tokens` sequences past `max(id)`; only then unfreeze
   (`authfreeze` false, `INSTAKLON_AUTH_FROZEN=false`) and put the `*_JWKS_URI` back. The cost is as in 4a: accounts opened and sessions
   rotated at identity meanwhile are not in the monolith.
+- **The guard.** `IDENTITY_REQUIRE_IMPORT` (`app.import.required`, default false; docker-compose.yml sets it true, the bench overlay false)
+  keeps identity-service's `/api/auth/**` at 503 with `Retry-After: 5` and `{"error":"accounts are being moved to this service, try again
+  shortly"}` until `identity_import_runs` has a DONE run (the key set, the API document and the actuator are not affected). `ImportGate`
+  re-reads the table at most every 3 s while closed and never again once open. The reason: a developer who pulls 4b and starts the stack
+  without running the switch would have the gateway route to an EMPTY identity-service, where every refresh answers 401 (everybody is
+  signed out) and a registration takes id 1, whose `user-events` copy then overwrites the username of the existing user 1 in core
+  (the split-brain of 4a). A 503 is "unreachable" to the frontend, which keeps the session. `scripts/switch-to-identity.sh` works from
+  both starting points: (i) the stack still on the 4a values (the normal path) and (ii) a stack already started with the 4b files (the
+  monolith frozen by its setting, the gateway routing to the closed identity-service): freezing again is harmless, the export works,
+  and the DONE run opens the gate. A monolith with no accounts exports 0 users / 0 tokens / 0 links, which identity-service finishes
+  as DONE (tests on both sides), so `scripts/setup.sh --with-app` runs the script on a fresh clone and the README tells everyone to run it
+  once after pulling this change.
+- **Rehearsal numbers** (bench stack, `bench/switch-rehearsal.sh`, 20 users with live sessions, commit 1160b07): the script exited 0;
+  20 users, 108 refresh tokens and 34 links were copied and the run was DONE in about 2 s with matching counts. Sign-in, registration and
+  refresh were unavailable for 10.8 s (probe, first to last failed login) and 12.9 s from the freeze to the gateway answering from
+  identity-service (the script's own clock). Nobody was signed out (0 refreshes answered 401, 20 of 20 sessions refresh at the end through
+  identity-service), and identity-service's login meter went from 0 to 245. The rest does not keep working through the whole switch: feed
+  reads failed for the roughly 8 s in which the single gateway was recreated (no answer) and briefly (7 answers of 503) while the monolith
+  was recreated, so "everything else keeps working" holds outside those two restarts. The rehearsal now reports this as a measured feed
+  outage rather than asserting none. Prediction (outage <= 30 s, nobody signed out): met.
 - identity-service's memory limit stays 512 MiB; it is set from a measurement (peak + about 10%) before this step is finished.
 
 ### Budget for v5
