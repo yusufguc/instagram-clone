@@ -85,7 +85,7 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void everyPublicPathOfTheMonolithPassesWithoutAToken() {
+	void everyPublicPathPassesWithoutAToken() {
 		client.post().uri("/api/auth/login").exchange().expectStatus().isOk();
 		client.post().uri("/api/auth/register").exchange().expectStatus().isOk();
 		client.post().uri("/api/auth/refresh").exchange().expectStatus().isOk();
@@ -95,7 +95,8 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 		client.get().uri("/v3/api-docs").exchange().expectStatus().isOk();
 		client.get().uri("/v3/api-docs/swagger-config").exchange().expectStatus().isOk();
 
-		assertThat(UPSTREAM.seen()).hasSize(8);
+		assertThat(IDENTITY.seen()).as("the auth paths are identity-service's").hasSize(4);
+		assertThat(UPSTREAM.seen()).as("Swagger and the API documents are the monolith's").hasSize(4);
 	}
 
 	@Test
@@ -103,7 +104,8 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 		client.post().uri("/api/auth/refresh").header(HttpHeaders.AUTHORIZATION, bearer(Tokens.expired(KEY, "42"))).exchange()
 				.expectStatus().isOk();
 
-		assertThat(UPSTREAM.seen()).hasSize(1);
+		assertThat(IDENTITY.seen()).hasSize(1);
+		assertThat(UPSTREAM.seen()).isEmpty();
 	}
 
 	@Test

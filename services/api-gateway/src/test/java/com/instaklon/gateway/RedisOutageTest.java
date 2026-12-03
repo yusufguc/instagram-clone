@@ -35,7 +35,8 @@ class RedisOutageTest extends GatewayTestBase {
 			client.post().uri("/api/auth/login").exchange().expectStatus().isOk();
 		});
 
-		assertThat(UPSTREAM.seen()).hasSize(40);
+		assertThat(UPSTREAM.seen()).hasSize(20);
+		assertThat(IDENTITY.seen()).hasSize(20);
 		assertThat(Duration.ofNanos(System.nanoTime() - started)).as("40 requests with Redis down").isLessThan(Duration.ofSeconds(10));
 	}
 

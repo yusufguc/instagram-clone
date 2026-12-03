@@ -99,6 +99,60 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
+	void theAuthPathsGoToIdentityServiceAndNotToTheMonolith() {
+		String[] auth = { "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/", "/api/auth/anything/else" };
+		for (String path : auth) {
+			client.post().uri(path).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("identity:" + path);
+		}
+
+		assertThat(IDENTITY.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(auth);
+		assertThat(UPSTREAM.seen()).as("the monolith sees none of them").isEmpty();
+	}
+
+	@Test
+	void pathsThatOnlyLookLikeTheAuthOnesStayWithTheMonolith() {
+		// /api/authx and /api/authors are the monolith's, as /api/mediax is: the route owns /api/auth and what is under it.
+		String[] others = { "/api/authx", "/api/authors", "/api/author/1", "/api/users/me/api/auth/x" };
+		for (String path : others) {
+			client.get().uri(path).header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
+					.expectBody(String.class).isEqualTo("upstream:" + path);
+		}
+
+		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(others);
+		assertThat(IDENTITY.seen()).isEmpty();
+	}
+
+	@Test
+	void theAuthPathsStillNeedNoTokenAtTheEdgeAndTheCookieAndQueryPassUnchanged() {
+		client.post().uri("/api/auth/refresh?x=1").header(HttpHeaders.COOKIE, "refresh_token=abc").exchange().expectStatus().isOk()
+				.expectHeader().valueEquals(HttpHeaders.SET_COOKIE, "refresh_token=abc; Path=/api/auth; HttpOnly");
+
+		assertThat(IDENTITY.seen()).singleElement().satisfies(seen -> {
+			assertThat(seen.uri()).isEqualTo("/api/auth/refresh?x=1");
+			assertThat(seen.headers().getFirst(HttpHeaders.COOKIE)).isEqualTo("refresh_token=abc");
+			assertThat(seen.headers().getFirst("X-Forwarded-For")).isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
+		});
+	}
+
+	@Test
+	void theKeySetIsNotRoutedThroughTheGateway() {
+		client.get().uri("/.well-known/jwks.json").exchange().expectStatus().isNotFound();
+
+		assertThat(IDENTITY.seen()).isEmpty();
+		assertThat(UPSTREAM.seen()).isEmpty();
+	}
+
+	@Test
+	void theIdentityApiDocumentIsServedByIdentityServiceAtItsOwnPathWithoutAToken() {
+		client.get().uri("/v3/api-docs/identity").exchange().expectStatus().isOk()
+				.expectBody(String.class).isEqualTo("identity:/v3/api-docs");
+
+		assertThat(IDENTITY.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
+		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+		assertThat(MEDIA.seen()).isEmpty();
+	}
+
+	@Test
 	void theCatchAllStillSendsOtherPathsToTheMonolith() {
 		// Paths that look close to the notification and media ones, and ordinary ones: none may leave for another service.
 		String[] others = { "/api/notification", "/api/notificationsx", "/api/mediax", "/api/medias/1", "/api/users/me", "/api/feed", "/api/posts/3/like" };
@@ -168,13 +222,14 @@ class GatewayRoutingTest extends GatewayTestBase {
 	@Test
 	void theMonolithsApiDocumentStaysWhereItWas() {
 		for (String path : List.of("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx",
-				"/v3/api-docs/mediax")) {
+				"/v3/api-docs/mediax", "/v3/api-docs/identityx")) {
 			client.get().uri(path).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("upstream:" + path);
 		}
 
 		assertThat(UPSTREAM.seen()).extracting(UpstreamStub.Seen::uri)
 				.containsExactly("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx",
-						"/v3/api-docs/mediax");
+						"/v3/api-docs/mediax", "/v3/api-docs/identityx");
+		assertThat(IDENTITY.seen()).isEmpty();
 		assertThat(NOTIFICATION.seen()).isEmpty();
 		assertThat(MODERATION.seen()).isEmpty();
 		assertThat(MEDIA.seen()).isEmpty();
@@ -206,6 +261,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 
 	@Test
 	void theRefreshCookieComesBackToTheBrowserUntouched() {
+		// From identity-service now; the stub sets the cookie the way the services do.
 		client.post().uri("/api/auth/refresh").exchange()
 				.expectHeader().valueEquals(HttpHeaders.SET_COOKIE, "refresh_token=abc; Path=/api/auth; HttpOnly");
 	}

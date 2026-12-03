@@ -41,6 +41,7 @@ class UpstreamDownTest {
 		registry.add("GATEWAY_JWKS_URI", JWKS::uri);
 		registry.add("GATEWAY_MONOLITH_URI", () -> DEAD);
 		registry.add("GATEWAY_MODERATION_URI", () -> DEAD);
+		registry.add("GATEWAY_IDENTITY_URI", () -> DEAD);
 		registry.add("spring.data.redis.host", SharedRedis::host);
 		registry.add("spring.data.redis.port", SharedRedis::port);
 	}
@@ -79,6 +80,7 @@ class UpstreamDownTest {
 
 	@Test
 	void aPublicPathAnswers503Too() {
+		// /api/auth/login is identity-service's since ADR-0017 step 4b.
 		client.post().uri("/api/auth/login").header(HttpHeaders.ORIGIN, FRONTEND_ORIGIN).exchange()
 				.expectStatus().isEqualTo(503)
 				.expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONTEND_ORIGIN);

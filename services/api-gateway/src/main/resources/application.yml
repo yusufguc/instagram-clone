@@ -71,6 +71,23 @@ spring:
                 - Path=/v3/api-docs/media
               filters:
                 - RewritePath=/v3/api-docs/media,/v3/api-docs
+            # Accounts and sessions live in identity-service since ADR-0017 step 4b: /api/auth/** (register, login, refresh,
+            # logout) goes there, with the same URLs and JSON. Before the catch-all, like the routes above. Only /api/auth
+            # and what is under it: /api/authx and /api/authors stay the monolith's. The edge still treats these paths as
+            # public (PublicPaths) and the limiter counts them exactly as before. The key set is not routed: the gateway
+            # fetches it itself (gateway.auth.jwks-uri).
+            - id: identity-service
+              uri: ${GATEWAY_IDENTITY_URI:http://localhost:8086}
+              predicates:
+                - Path=/api/auth/**
+            # identity-service's own OpenAPI document, like the others: rewritten to the service's /v3/api-docs, exact path.
+            # The frontend's type generator joins it with the rest (the auth types come from here).
+            - id: identity-service-api-docs
+              uri: ${GATEWAY_IDENTITY_URI:http://localhost:8086}
+              predicates:
+                - Path=/v3/api-docs/identity
+              filters:
+                - RewritePath=/v3/api-docs/identity,/v3/api-docs
             - id: monolith
               uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
               predicates:

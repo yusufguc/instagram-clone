@@ -131,7 +131,8 @@ class RateLimitTest extends GatewayTestBase {
 		client.post().uri("/api/auth/login").header("X-Forwarded-For", "2.2.2.2").exchange()
 				.expectStatus().isEqualTo(429).expectHeader().exists(HttpHeaders.RETRY_AFTER);
 		client.post().uri("/api/auth/register").header("X-Forwarded-For", "3.3.3.3").exchange().expectStatus().isEqualTo(429);
-		assertThat(UPSTREAM.seen()).hasSize(allowed);
+		assertThat(IDENTITY.seen()).as("only what was allowed reached identity-service").hasSize(allowed);
+		assertThat(UPSTREAM.seen()).isEmpty();
 	}
 
 	@Test
