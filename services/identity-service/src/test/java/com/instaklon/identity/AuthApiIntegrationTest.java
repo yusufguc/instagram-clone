@@ -230,7 +230,7 @@ class AuthApiIntegrationTest extends IdentityIntegrationTestBase {
 
 	@Test
 	void everythingElseOnThePublicPortIsDenied() {
-		String[] paths = { "/api/users/me", "/api/users/1", "/api/posts", "/actuator/health", "/actuator/prometheus", "/v3/api-docs",
+		String[] paths = { "/api/users/me", "/api/users/1", "/api/posts", "/actuator/health", "/actuator/prometheus",
 				"/swagger-ui.html", "/api/admin/anything", "/", "/anything" };
 		for (String path : paths) {
 			ResponseEntity<String> response = restTemplate.getForEntity(path, String.class);

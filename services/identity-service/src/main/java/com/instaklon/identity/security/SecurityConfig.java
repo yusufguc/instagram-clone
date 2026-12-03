@@ -17,7 +17,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 /**
- * identity-service serves the auth API and the key set and nothing else: it checks no bearer token (it signs them), so
+ * identity-service serves the auth API, its API document and the key set and nothing else: it checks no bearer token (it signs them), so
  * every other path on this port is denied.
  */
 @Configuration
@@ -63,6 +63,8 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/auth/**", "/error").permitAll()
 						.requestMatchers("/.well-known/jwks.json").permitAll()
+						// The API document, as the other services' are: the frontend's type generator fetches it without a token.
+						.requestMatchers("/v3/api-docs", "/v3/api-docs/**").permitAll()
 						// Actuator lives on the management port, which is not routed and not reachable from the network:
 						// there it needs no token. The matcher is the actuator's own, so on the public port it matches
 						// nothing and a request for /actuator/** falls through to "denied".
