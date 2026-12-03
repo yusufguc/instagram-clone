@@ -97,9 +97,12 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       # media-service's gRPC port, inside the compose network (ADR-0014): the feed's image addresses come from there.
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
-      # The key set that verifies access tokens (ADR-0017 step 3): its own, inside the container, so verifying does not
-      # depend on the compose network's DNS. Step 4 points it at identity-service.
-      INSTAKLON_JWKS_URI: http://localhost:8082/.well-known/jwks.json
+      # The key set that verifies access tokens (ADR-0017 steps 3 and 4b): identity-service's, since it signs them now. Fetched
+      # on the first token, not at startup, so the monolith does not wait for identity-service to start.
+      INSTAKLON_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
+      # Accounts moved to identity-service (ADR-0017 step 4b): this service never takes a registration or a sign-in again, and
+      # a restart stays frozen. Rule (a) of step 4a: only one of the two services may ever accept registrations.
+      INSTAKLON_AUTH_FROZEN: "true"
       # The signing key: the same file identity-service gets (see `secrets` below), so the kid is the same too (ADR-0017 K3).
       INSTAKLON_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
@@ -121,6 +124,7 @@ services:
       - notification-service
       - media-service
       - redis
+      - identity-service
     # Actuator (health, metrics, prometheus) is on :8090, which is not routed; published on loopback only for readiness
     # checks. Prometheus reaches it inside the compose network.
     ports:
@@ -134,8 +138,11 @@ services:
       GATEWAY_NOTIFICATION_URI: http://notification-service:8084
       # The upload (/api/media/**, step 5) and media-service's API document are answered by media-service (ADR-0014).
       GATEWAY_MEDIA_URI: http://media-service:8085
-      # The keys that verify access tokens, fetched from the monolith's container (never through a route).
-      GATEWAY_JWKS_URI: http://app:8082/.well-known/jwks.json
+      # The accounts and sessions API (/api/auth/**) and its API document are answered by identity-service (ADR-0017 step 4b).
+      GATEWAY_IDENTITY_URI: http://identity-service:8086
+      # The keys that verify access tokens, fetched from identity-service's container (never through a route), on the first
+      # token and again for an unknown key id, so the gateway starts without identity-service; only /api/auth/** needs it up.
+      GATEWAY_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
       INSTAKLON_REDIS_HOST: redis
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
@@ -162,8 +169,8 @@ services:
       - "127.0.0.1:8091:8091"
     environment:
       MODERATION_DB_HOST: postgres
-      # The monolith's public keys (ADR-0010), for the access tokens of the admin API.
-      MODERATION_JWKS_URI: http://app:8082/.well-known/jwks.json
+      # identity-service's public keys (ADR-0010, ADR-0017 step 4b), for the access tokens of the admin API.
+      MODERATION_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
       MODERATION_DB_PORT: 5432
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # media-service's gRPC port, inside the compose network (ADR-0014).
@@ -192,8 +199,8 @@ services:
     environment:
       NOTIFICATION_DB_HOST: postgres
       NOTIFICATION_DB_PORT: 5432
-      # The monolith's public keys (ADR-0010), for the access tokens of the notifications API.
-      NOTIFICATION_JWKS_URI: http://app:8082/.well-known/jwks.json
+      # identity-service's public keys (ADR-0010, ADR-0017 step 4b), for the access tokens of the notifications API.
+      NOTIFICATION_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
@@ -236,16 +243,16 @@ services:
       MALLOC_ARENA_MAX: "2"
       MEDIA_DB_HOST: postgres
       MEDIA_DB_PORT: 5432
-      # The monolith's public keys (ADR-0010), for the access tokens of the upload.
-      MEDIA_JWKS_URI: http://app:8082/.well-known/jwks.json
+      # identity-service's public keys (ADR-0010, ADR-0017 step 4b), for the access tokens of the upload.
+      MEDIA_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_MEDIA_ENDPOINT: http://garage:3900
       # The address the browser loads images from (links are signed for it).
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
-  # Owns accounts and sessions (ADR-0017). Serves the auth API on :8086, but no route points here yet; the monolith still does
-  # all of the authentication (step 4 switches the gateway). Needs the 'identity' database and its database user
+  # Owns accounts and sessions (ADR-0017): serves the auth API on :8086 (the gateway routes /api/auth/** here since step 4b),
+  # signs the access tokens and publishes the key set every other service verifies them with. Needs the 'identity' database and its database user
   # (scripts/setup.sh creates them), Kafka (user-events) and Redis (sign-in limits).
   # Start with scripts/setup.sh --with-app, or: docker compose --profile app up -d --build identity-service
   identity-service:
@@ -261,11 +268,11 @@ services:
       - redis
     # The budget the benchmark gives it (ADR-0017, method of ADR-0016): 0.25 CPUs taken from the monolith, so the
     # application still sums to 4 CPUs. The memory limit is temporarily wide; the final one is set from a measurement
-    # (peak + about 10%) before the switch (ADR-0017 step 4). memswap_limit = mem_limit turns swap off.
+    # (peak + about 10%) at the switch (ADR-0017 step 4b). memswap_limit = mem_limit turns swap off.
     cpus: 0.25
     mem_limit: 512m
     memswap_limit: 512m
-    # :8086 (the auth API, nothing routes there yet) and the actuator on :8096 (not routed) are published on the loopback only.
+    # :8086 (the auth API, routed by the gateway) and the actuator on :8096 (not routed) are published on the loopback only.
     ports:
       - "127.0.0.1:8086:8086"
       - "127.0.0.1:8096:8096"

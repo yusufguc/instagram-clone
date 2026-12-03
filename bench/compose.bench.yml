@@ -57,7 +57,7 @@ services:
     memswap_limit: 512m
 
   # The five application containers share the budget of 4 CPUs / 3072 MiB (ADR-0014 "A" split for the CPUs, ADR-0016 for
-  # the memory): 800 + 400 + 470 + 410 + 460 = 2540 MiB, the other 532 MiB are room for v5's sixth service. Each limit is
+  # the memory): 800 + 400 + 470 + 410 + 460 = 2540 MiB, the other 532 MiB are room for v5's sixth service, identity-service. Each limit is
   # the measured peak of the service with 9 MB photos plus 10 to 16% (ADR-0016 and its step-5 addendum), and the heap is fixed with -Xmx instead of a
   # percentage of the limit (ADR-0015). MALLOC_ARENA_MAX=2 stops glibc from keeping a malloc arena per thread (about 110
   # to 175 MiB per service when unset); no latency cost was seen.
@@ -76,8 +76,9 @@ services:
       SPRING_DATA_REDIS_DATABASE: "1"
       # The feed's image addresses come from media-service over gRPC (ADR-0014).
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
-      # Verifies access tokens against its own key set, inside the container (ADR-0017 step 3), as docker-compose.yml does.
-      INSTAKLON_JWKS_URI: http://localhost:8082/.well-known/jwks.json
+      # Verifies access tokens against identity-service's key set and takes no registration or sign-in (ADR-0017 step 4b): both
+      # come from docker-compose.yml (INSTAKLON_JWKS_URI, INSTAKLON_AUTH_FROZEN=true), so the bench stack starts already switched.
+      # bench/compose.pre-switch.yml restores the 4a values for bench/switch-rehearsal.sh.
       # The bench registers 50 users from one address; the default allows 10 per hour.
       APP_RATELIMIT_REGISTER_PER_IP: "100000"
       # bench/auth-parity.sh signs in with wrong passwords from one address, on both services.
@@ -150,7 +151,7 @@ services:
       MALLOC_ARENA_MAX: "2"
       JAVA_TOOL_OPTIONS: "-Xmx128m"
       # Its own database, never the dev `identity` one; run.sh creates identity_bench (owned by the `identity` role) before every run
-      # and starts this service next to the others (no traffic reaches it until ADR-0017 step 4b).
+      # and starts this service next to the others (the gateway routes /api/auth/** to it since ADR-0017 step 4b).
       IDENTITY_DB_NAME: identity_bench
       # Redis database 1 like the monolith's (Spring Boot's own relaxed binding reads it), so the developer's counters are never touched.
       SPRING_DATA_REDIS_DATABASE: "1"
@@ -176,6 +177,7 @@ services:
       - moderation-service
       - notification-service
       - media-service
+      - identity-service
 
   grafana:
     profiles: ["bench"]
