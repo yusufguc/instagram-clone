@@ -41,6 +41,12 @@ identity's JWKS.
    refresh tokens rotate on every refresh, so the copy and the switch are one deployment; the outage is measured. The
    accounts and refresh tokens travel through a Kafka topic created only for the copy and deleted once it is done, so
    password hashes do not stay in Kafka (retention is short, and the topic is removed as soon as identity has read it).
+   The step is split in two PRs, because it is the only one that changes traffic:
+   - **4a, dormant preparation** (no traffic changes, nothing is frozen by default): one persistent signing key shared by the
+     monolith and identity, the auth freeze, the export and the import, a golden-master script that compares the two
+     services' answers, and two leftovers of earlier reviews.
+   - **4b, the switch:** freeze, export, verify, route `/api/auth/**` to identity, delete the topic, then point the JWKS URIs of
+     the services at identity one by one (no hurry: the key is the same, so both key sets verify every token).
 5. The monolith's account code and columns are removed.
 6. The monolith is renamed core-service. The database keeps its name `instaklon`: renaming it brings risk and nothing
    else.
@@ -107,6 +113,58 @@ What changes is how it learns and checks users.
   notification-service, so the frontend does not take it for "signed out". `JwtService` only signs now. One difference to the
   in-process check: a token is matched to a key by its `kid`, where the old parser tried every key, so a previous public key must
   carry the `kid` its tokens were issued with (the default, the thumbprint, does).
+
+#### Step 4a as built: a shared key, the freeze, the export and the import, all dormant
+The gateway still sends `/api/auth/**` to the monolith and every service keeps its JWKS URI; nothing below runs until 4b triggers it.
+- **One signing key.** Development and the benchmark had no persistent key (each monolith start generated one in memory), so K3 had
+  no file to move. `scripts/ensure-jwt-key.sh` (called by `scripts/setup.sh` and `bench/run.sh`) writes a PKCS#8 RSA-2048 key to
+  `secrets/jwt-private.pem` if it does not exist and never overwrites one; `secrets/` is gitignored. Compose mounts that one file as
+  the secret `jwt_private_key` (read-only, `/run/secrets/jwt_private_key`) and sets `INSTAKLON_JWT_PRIVATE_KEY_FILE` for the monolith
+  and `IDENTITY_JWT_PRIVATE_KEY_FILE` for identity; the kid is left blank on both, so both derive the thumbprint. A missing file is
+  a compose error at `up` (`config` does not check it, so CI generates the key in its own step and checks it is not replaced). A
+  test in each service holds the same PEM, the same expected kid and the same JWKS entry, so the two key classes cannot drift. Side
+  effect: access tokens now survive a monolith restart in development. Refresh secrets already default to the same value.
+- **The freeze** (`com.instaklon.identitymove`, monolith). While on, only `/api/auth/**` answers `503` with `Retry-After` (5 s,
+  `INSTAKLON_AUTH_FROZEN_RETRY_AFTER`) and `{"error":"..."}`, from a servlet filter, so an invalid body or a rate limit cannot answer
+  differently; the JWKS and every social endpoint work, and the frontend treats the 503 on refresh as "unreachable" and keeps the
+  session. Two switches: the setting `INSTAKLON_AUTH_FROZEN` (default false; 4b sets it so that a restart stays frozen) and the
+  actuator endpoint `authfreeze` on the management port (8083) only: `GET`, and `POST` with `{"frozen":true|false}`. Unfreezing is
+  refused (409) while an export runs.
+- **The export** (`POST /actuator/identityexport`, management port). Refused (409) unless frozen. It sends to the topic
+  `identity-imports` (one partition, `retention.ms` 1 h, `segment.ms` 10 min; declared identically by the monolith and identity,
+  identity also declares `.DLT` with the same retention) one run identified by a UUID run id, directly with the Kafka producer and not
+  through the outbox (which would keep the hashes in a table), waiting for the acknowledgements, and returns the counts only when
+  Kafka has everything. Inside one repeatable-read snapshot: every user with a password hash by id, every refresh token of those users by
+  id without its successor link, then the links (`token id -> replaced_by_id`, sent last because a token points at a later row), then
+  an end marker with the three counts. Times travel as epoch microseconds so the copy is exact. The event records are in
+  `libs/events` (`IdentityImportedUser`, `IdentityImportedToken`, `IdentityImportedLink`, `IdentityImportEnd`) and the user record's
+  `toString` leaves the hash out.
+- **The import** (identity, `com.instaklon.identity.importer`). A consumer in its own group (`identity-service-import`, earliest) that
+  records every run in `identity_import_runs` (V3): `RUNNING`, `DONE`, `REFUSED`, `MISMATCH`, with the counts sent and found and a
+  detail. The first message of an unknown run decides: if `users` is not empty the run is `REFUSED` and all its messages are skipped
+  (copied ids would collide, and `user-events` would overwrite the usernames core and notification hold). Rows are inserted with their
+  ids and `ON CONFLICT (id) DO NOTHING`, so a duplicate delivery or a restart in the middle changes nothing, and a message of a finished
+  run is skipped. The end marker compares the counts with the tables, moves both identity sequences past the highest id
+  (`setval(pg_get_serial_sequence(...), max + 1, false)`, because explicit ids do not advance a `GENERATED BY DEFAULT` identity) and marks
+  the run `DONE` or `MISMATCH`. Imported users are not published to `user-events`. `GET /actuator/identityimport` on identity's
+  management port (8096) shows the last runs.
+- **The golden master** `bench/auth-parity.sh` runs about twenty auth scenarios against both services, normalises tokens, ids,
+  dates, cookie values and the random names, and diffs the rest (statuses, JSON, error messages, cookie attributes). The one intended
+  difference, a taken username (monolith 500, identity 409), is allow-listed with its exact statuses. Bench stack only and before the
+  import, because it fills identity's tables. `bench/run.sh` now starts identity and creates `identity_bench` owned by the `identity`
+  role (it did neither), and also resets the consumer groups of core and identity.
+- **Leftovers.** The sign-up form tells a taken username from a taken e-mail by the 409 body's `error` text; the comment in identity's
+  `SecurityConfig` no longer claims the matching bcrypt strength makes copied hashes verify (the cost is stored in each hash).
+- **Two rules, and why.** The bench rehearsal showed what happens when both services accept registrations after the copy: identity
+  registered id 61, its `user-events` copy row took id 61 in the monolith, whose own sequence had not moved, so the monolith's next
+  registration failed on `users_pkey` (500); then identity's user 62 overwrote the username of the monolith's own user 62 (the core row
+  had identity's username with the other person's e-mail). Hence (a) after the export the monolith stays frozen for good (4b sets
+  `INSTAKLON_AUTH_FROZEN=true`), and never do both services accept registrations; (b) a rollback first stops identity's registrations
+  (route `/api/auth/**` back), then moves the monolith's `users` and `refresh_tokens` sequences past `max(id)`, and only then unfreezes.
+- **Rollback before step 5.** As in (b). The monolith's own tables were not touched by the copy, but accounts created at identity
+  meanwhile exist in core only as copy rows without credentials, and sessions rotated at identity are not in the monolith: those
+  people must register or sign in again. After step 5 there is no way back. The topic declarations stay in the code until step 5, so
+  deleting the topic at the end of 4b is undone by the next start of either service; the one-hour retention is what actually empties it.
 
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory
