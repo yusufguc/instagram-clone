@@ -214,7 +214,15 @@ generates one in memory at startup and logs a WARN, so tokens stop working when 
 automatically. The compose stack has a stable key already: `scripts/setup.sh` (and `bench/run.sh`) generate `secrets/jwt-private.pem`
 once (gitignored, never replaced) and compose mounts that one file read-only into the monolith and identity-service, so both sign
 with the same key and publish the same `kid` ([ADR-0017](docs/adr/0017-identity-service.md)); `docker compose up` without the file
-fails with a clear error, `scripts/ensure-jwt-key.sh` makes it. For a service started with `mvnw`, a stable key:
+fails with a clear error, `scripts/ensure-jwt-key.sh` makes it.
+
+**After pulling ADR-0017 step 4b, run `scripts/switch-to-identity.sh` once** (`scripts/setup.sh --with-app` does it for you). Accounts
+and sessions are served by identity-service from then on: the script freezes the monolith's `/api/auth/**`, copies its accounts and
+refresh tokens, and restarts the gateway and the services against identity's key set. Until it has run, the compose identity-service
+answers 503 on `/api/auth/**` (`IDENTITY_REQUIRE_IMPORT`), so nothing signs you out and no account gets a wrong id in the meantime;
+sessions survive the switch. Its `--help` has the recovery and the rollback.
+
+For a service started with `mvnw`, a stable key:
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem   # never commit it
@@ -413,5 +421,5 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
 | notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the monolith's access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
-| identity-service      | 8086 | `./mvnw -pl services/identity-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0017; shadow, serves nothing but its actuator and nothing routes to it). Own database `identity` and database user `identity` (`users`, `refresh_tokens`, empty until the copy in step 4); actuator on :8096 |
+| identity-service      | 8086 | `./mvnw -pl services/identity-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0017; serves `/api/auth/**` and the key set since step 4b, 503 until `scripts/switch-to-identity.sh` has copied the accounts). Own database `identity` and database user `identity` (`users`, `refresh_tokens`, empty until the copy in step 4); actuator on :8096 |
 | media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, the monolith's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own, the only Garage key (read and write, not owner; `scripts/setup-garage.sh`); removes photos that were uploaded and never posted, after 24 hours (`instaklon.media.cleanup.*`, ADR-0014 step 6); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |

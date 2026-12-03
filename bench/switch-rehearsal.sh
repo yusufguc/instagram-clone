@@ -27,6 +27,8 @@
 # measures the switch of the configuration (freeze, copy, gateway, restarts), not a change of code. It needs a Docker VM as
 # bench/run.sh does (stop everything else on the bench ports first), jq and python3; no k6.
 set -euo pipefail
+# A decimal comma in a number (macOS with a Turkish locale printed "12,9") breaks the parsing of the switch script's output.
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 usage() { echo "usage: bench/switch-rehearsal.sh <version> [--users N] [--tail SECONDS] [--allow-dirty] [--keep]" >&2; exit 2; }

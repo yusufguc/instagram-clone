@@ -150,6 +150,9 @@ services:
     environment:
       MALLOC_ARENA_MAX: "2"
       JAVA_TOOL_OPTIONS: "-Xmx128m"
+      # A fresh bench stack has nothing to import and starts switched, so the 503 guard of docker-compose.yml is off here. (The rehearsal
+      # keeps it off too: its pre-switch identity takes no traffic, and the switch script does not recreate identity again.)
+      IDENTITY_REQUIRE_IMPORT: "false"
       # Its own database, never the dev `identity` one; run.sh creates identity_bench (owned by the `identity` role) before every run
       # and starts this service next to the others (the gateway routes /api/auth/** to it since ADR-0017 step 4b).
       IDENTITY_DB_NAME: identity_bench
