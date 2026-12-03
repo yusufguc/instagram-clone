@@ -240,11 +240,23 @@ From here on `/api/auth/**` is answered by identity-service. The numbers of the 
   reads failed for the roughly 8 s in which the single gateway was recreated (no answer) and briefly (7 answers of 503) while the monolith
   was recreated, so "everything else keeps working" holds outside those two restarts. The rehearsal now reports this as a measured feed
   outage rather than asserting none. Prediction (outage <= 30 s, nobody signed out): met.
-- identity-service's memory limit stays 512 MiB; it is set from a measurement (peak + about 10%) before this step is finished.
+- **Order (ii) rehearsed** on the bench: the 4a stack with live sessions, then a plain `up` with the 4b files and the guard on. Login,
+  refresh and register answered 503 with `Retry-After: 5` and the guard's message, identity-service stayed empty, the monolith came up
+  frozen. Then `scripts/switch-to-identity.sh`: 3 users and 4 tokens copied, DONE, the gateway answered from identity-service 1.6 s after
+  the freeze, the old sessions refreshed with 200 afterwards, and the next registration got id 4. Its final check timed out (the first
+  BCrypt login on a cold identity-service at 0.25 CPU took longer than the 3 s limit, 0.35 to 0.57 s when warm); it now retries for up to
+  30 s with 10 s per try (87fc7bb).
+- **Memory limit: 448 MiB** (was 512 MiB while unmeasured), by the method of ADR-0016: bench stress, 3 runs, `memory.stat` anon sampled every
+  2 s for the whole run (606 samples): idle after start 380.0 MiB, peak 401.4 MiB, end 392.1 MiB, `memory.current` peak 408.7 MiB, no
+  OOM kill and no restart; 401.4 + about 10% gives 448 MiB. Caveat: the bench load reaches identity-service only through the setup
+  registrations and logins, so this peak is close to idle; a heavy sign-in burst (BCrypt threads and their garbage) was not measured. CPU
+  stays 0.25 and the heap `-Xmx128m`. For context only, not the v5 measurement (that is step 7): the same stress runs gave a mixed p95 median of
+  933 ms, an error rate of 0% and at most 2,061 MiB across the application containers.
 
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory
-limit is the measured peak plus about 10%, as in ADR-0016; 532 MiB are free.
+limit is the measured peak plus about 10%, as in ADR-0016: 448 MiB. The six application limits add up to 800 + 400 + 470 + 410 + 460
++ 448 = 2,988 MiB of the 3,072 MiB budget; 84 MiB are free.
 
 ### Prediction (checked in step 7)
 Normal load p95 11 → 11–13 ms, upload → published and like → notification unchanged, stress p95 912 → 900–1,100 ms,

@@ -267,11 +267,12 @@ services:
       - kafka
       - redis
     # The budget the benchmark gives it (ADR-0017, method of ADR-0016): 0.25 CPUs taken from the monolith, so the
-    # application still sums to 4 CPUs. The memory limit is temporarily wide; the final one is set from a measurement
-    # (peak + about 10%) at the switch (ADR-0017 step 4b). memswap_limit = mem_limit turns swap off.
+    # application still sums to 4 CPUs. The memory limit is the measured peak plus about 10% (ADR-0016 method, ADR-0017 step 4b:
+    # anon peak 401.4 MiB in the bench stress run, 448 MiB with the margin; the bench load reaches this service only through the
+    # setup registrations and logins, so a heavy sign-in burst was not measured). memswap_limit = mem_limit turns swap off.
     cpus: 0.25
-    mem_limit: 512m
-    memswap_limit: 512m
+    mem_limit: 448m
+    memswap_limit: 448m
     # :8086 (the auth API, routed by the gateway; closed with 503 until the copy, see IDENTITY_REQUIRE_IMPORT) and the actuator on :8096 (not routed) are published on the loopback only.
     ports:
       - "127.0.0.1:8086:8086"
