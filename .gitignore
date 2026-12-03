@@ -53,6 +53,9 @@ dist/
 .env.*
 !.env.example
 
+### Signing key (scripts/ensure-jwt-key.sh) ###
+secrets/
+
 ### Logs ###
 *.log
 

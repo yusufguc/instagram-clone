@@ -100,7 +100,11 @@ services:
       # The key set that verifies access tokens (ADR-0017 step 3): its own, inside the container, so verifying does not
       # depend on the compose network's DNS. Step 4 points it at identity-service.
       INSTAKLON_JWKS_URI: http://localhost:8082/.well-known/jwks.json
+      # The signing key: the same file identity-service gets (see `secrets` below), so the kid is the same too (ADR-0017 K3).
+      INSTAKLON_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    secrets:
+      - jwt_private_key
 
   # The single entry point for the browser (ADR-0009): CORS, routing, token validation and the request limiter
   # (ADR-0011), in front of the monolith.
@@ -273,7 +277,18 @@ services:
       INSTAKLON_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       INSTAKLON_REDIS_HOST: redis
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
+      IDENTITY_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    secrets:
+      - jwt_private_key
+
+# The access-token signing key, one file for the monolith and identity-service (ADR-0017 K3: same key, same kid), mounted
+# read-only at /run/secrets/jwt_private_key. scripts/setup.sh and bench/run.sh generate it once with
+# scripts/ensure-jwt-key.sh; compose refuses to start the two services without it. The kid is left blank on both sides, so
+# both derive the thumbprint of the same public key.
+secrets:
+  jwt_private_key:
+    file: ./secrets/jwt-private.pem
 
 volumes:
   instaklon_pg_data:
