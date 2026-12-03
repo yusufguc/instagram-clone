@@ -17,6 +17,7 @@ COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
 COPY services/notification-service/pom.xml services/notification-service/pom.xml
 COPY services/media-service/pom.xml services/media-service/pom.xml
+COPY services/identity-service/pom.xml services/identity-service/pom.xml
 COPY services/moderation-service/src services/moderation-service/src
 # maven.test.skip leaves the tests uncompiled, so none of the test dependencies are downloaded for an image that does
 # not contain them. The cache mount keeps ~/.m2 between builds.
