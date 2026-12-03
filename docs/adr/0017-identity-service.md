@@ -46,6 +46,36 @@ identity's JWKS.
    else.
 7. Measurement, report, `v5` tag.
 
+#### Step 2 as built: the auth API, the key set and the sign-in limits
+identity-service now serves the monolith's auth API on :8086; nothing routes there (the gateway, every JWKS URI and the
+monolith's own auth code are untouched), so the traffic is the same as after step 1.
+- Ported, not redesigned: `POST /api/auth/register` (201), `/login`, `/refresh`, `/logout` (204) with the same request and
+  response JSON (`accessToken`, `userId`, `username`), statuses, error bodies and refresh cookie (`refresh_token`,
+  `HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, 7 days). Refresh rotation is the monolith's code: a grace period in which
+  a lost reply is answered with the same successor, reuse after it revokes the chain (and the revocation survives the
+  refusal), the row is locked on lookup, and the token is `<id>.<HMAC(id, nonce)>` under `jwt.secret` with `jwt.previous-secret`.
+  The cleaner runs on the same schedule.
+- Access tokens: `JwtKeys`, `JwtKeysConfiguration`, `JwtService` and `GET /.well-known/jwks.json` are the monolith's classes: RS256,
+  claims `sub`, `email`, `role`, `iss=instaklon`, `iat`, `exp` (15 minutes), the `kid` the thumbprint unless configured,
+  the key as PEM content or file, previous public keys published. The `jwt.*` properties keep their names; the variables are
+  `IDENTITY_JWT_*`. With no key configured an in-memory key is generated, which is fine while nothing routes here.
+- Passwords: `new BCryptPasswordEncoder()` as in the monolith (strength 10), so the hashes copied in step 4 verify.
+- Limits: `AuthRateLimits` and `RateLimiter` with the same limits, windows and fail-open behaviour, in Redis under the prefix
+  `idn:` (the monolith's is `ratelimit:`, so the counters of the two never meet). The client address comes from
+  `X-Forwarded-For` only when the request comes from a trusted proxy, with the monolith's list.
+- `user-events`: registration writes the user and `UserEvent(id, username)` in one transaction (outbox V2, key = user id),
+  the relay of `libs/outbox` sends it. identity declares the topic with exactly the monolith's and notification-service's
+  settings (compacted, 1 partition, 1 replica), so the three declarations agree whichever service starts first.
+- Security: only `/api/auth/**`, `/error` and the key set are open; everything else on :8086 is denied (401, no token is
+  checked here), and actuator stays on :8096.
+- Differs: no OpenAPI document and no Swagger (nothing generates types from this service yet), and `JwtService.verify` is kept
+  although identity itself only signs, because the ported tests use it (consumers verify through the key set). Unlike the monolith (an unhandled
+  constraint violation, a 500), identity answers 409 `{"error":"username already taken: ..."}` for a taken username, also
+  when two registrations race and only the unique constraint refuses the second.
+- Tests: the monolith's tests for what moved, ported, plus a compatibility test (a token issued with a configured key is
+  accepted by a decoder that knows only the published key set, with the claims, header and key set shape asserted) and a
+  hash test (a hash made by the monolith's encoder, and one made by another bcrypt implementation, verify in login).
+
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory
 limit is the measured peak plus about 10%, as in ADR-0016; 532 MiB are free.
