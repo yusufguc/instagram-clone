@@ -150,6 +150,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0012: The admin review queue moves to moderation-service](docs/adr/0012-admin-review-in-moderation-service.md)
 - [ADR-0013: Notifications move into notification-service](docs/adr/0013-notification-service.md)
 - [ADR-0014: Media moves into media-service, behind the first synchronous service call](docs/adr/0014-media-service.md)
+- [ADR-0017: Accounts move into identity-service, the monolith's remainder becomes core-service](docs/adr/0017-identity-service.md)
 
 ## Tech Stack
 
@@ -409,4 +410,5 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
 | notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the monolith's access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
+| identity-service      | 8086 | `./mvnw -pl services/identity-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0017; shadow, serves nothing but its actuator and nothing routes to it). Own database `identity` and database user `identity` (`users`, `refresh_tokens`, empty until the copy in step 4); actuator on :8096 |
 | media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, the monolith's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own, the only Garage key (read and write, not owner; `scripts/setup-garage.sh`); removes photos that were uploaded and never posted, after 24 hours (`instaklon.media.cleanup.*`, ADR-0014 step 6); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |

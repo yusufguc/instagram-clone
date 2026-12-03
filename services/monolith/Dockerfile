@@ -15,6 +15,7 @@ COPY libs/contracts/src libs/contracts/src
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
 COPY services/notification-service/pom.xml services/notification-service/pom.xml
 COPY services/media-service/pom.xml services/media-service/pom.xml
+COPY services/identity-service/pom.xml services/identity-service/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/monolith/pom.xml services/monolith/pom.xml
 COPY services/monolith/src services/monolith/src

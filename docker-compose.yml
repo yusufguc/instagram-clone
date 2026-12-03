@@ -237,6 +237,35 @@ services:
       INSTAKLON_MEDIA_PUBLIC_ENDPOINT: http://localhost:3900
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
+  # Owns accounts and sessions (ADR-0017). Shadow for now: it serves nothing but its actuator and no route points here; the
+  # monolith still does all of the authentication. Needs the 'identity' database and its database user (scripts/setup.sh
+  # creates them). Start with scripts/setup.sh --with-app, or: docker compose --profile app up -d --build identity-service
+  identity-service:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: services/identity-service/Dockerfile
+    container_name: instaklon-identity-service
+    restart: "no"
+    depends_on:
+      - postgres
+    # The budget the benchmark gives it (ADR-0017, method of ADR-0016): 0.25 CPUs taken from the monolith, so the
+    # application still sums to 4 CPUs. The memory limit is temporarily wide; the final one is set from a measurement
+    # (peak + about 10%) before the switch (ADR-0017 step 4). memswap_limit = mem_limit turns swap off.
+    cpus: 0.25
+    mem_limit: 512m
+    memswap_limit: 512m
+    # :8086 (HTTP, nothing served yet) and the actuator on :8096 (not routed) are published on the loopback only.
+    ports:
+      - "127.0.0.1:8086:8086"
+      - "127.0.0.1:8096:8096"
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      JAVA_TOOL_OPTIONS: "-Xmx128m"
+      IDENTITY_DB_HOST: postgres
+      IDENTITY_DB_PORT: 5432
+      INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+
 volumes:
   instaklon_pg_data:
   instaklon_garage_meta:

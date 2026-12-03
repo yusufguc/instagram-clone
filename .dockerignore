@@ -11,6 +11,7 @@ services/*
 !services/moderation-service
 !services/notification-service
 !services/media-service
+!services/identity-service
 !services/api-gateway
 frontend
 tools
