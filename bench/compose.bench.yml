@@ -6,7 +6,7 @@
 #   * a resource budget: the application under test gets 4 CPUs in total in every version, and 2 GiB of memory up to v3,
 #     3 GiB from v4 (ADR-0016), divided among its services (v4: monolith 2 CPUs / 800 MiB + api-gateway 0.75 / 400 MiB +
 #     moderation-service 0.25 / 470 MiB + notification-service 0.5 / 410 MiB + media-service 0.5 / 460 MiB = 2540 MiB,
-#     v5 adds identity-service 0.25 / 512 MiB (temporary, to be measured), taking 0.25 CPU from the monolith, 3052 MiB in
+#     v5 adds identity-service 0.25 / 448 MiB (measured peak 401 MiB + about 10%), taking 0.25 CPU from the monolith, 2988 MiB in
 #     all; v3: monolith 2.25 / 896 MiB + gateway 0.75 / 384 MiB + moderation-service
 #     0.5 / 512 MiB + notification-service 0.5 / 256 MiB; v2: monolith 2.75 / 1152 MiB + the same gateway and
 #     moderation-service; v1: monolith 3 / 1536 MiB + moderation-service 1 / 512 MiB; v0: monolith 4 / 2048 MiB), and the infrastructure gets fixed limits of its own;
@@ -57,7 +57,7 @@ services:
     memswap_limit: 512m
 
   # The five application containers share the budget of 4 CPUs / 3072 MiB (ADR-0014 "A" split for the CPUs, ADR-0016 for
-  # the memory): 800 + 400 + 470 + 410 + 460 = 2540 MiB, the other 532 MiB are room for v5's sixth service, identity-service. Each limit is
+  # the memory): 800 + 400 + 470 + 410 + 460 = 2540 MiB, v5 adds identity-service with 448 MiB: 2988 MiB in all, 84 MiB of the budget left. Each limit is
   # the measured peak of the service with 9 MB photos plus 10 to 16% (ADR-0016 and its step-5 addendum), and the heap is fixed with -Xmx instead of a
   # percentage of the limit (ADR-0015). MALLOC_ARENA_MAX=2 stops glibc from keeping a malloc arena per thread (about 110
   # to 175 MiB per service when unset); no latency cost was seen.
@@ -142,11 +142,11 @@ services:
 
   identity-service:
     # New in v5 (ADR-0017): 0.25 CPUs, taken from the monolith (2.0 -> 1.75), so the application still sums to 4 CPUs.
-    # The memory limit is temporarily wide: 512 MiB (total 2540 + 512 = 3052 of 3072 MiB). Before the switch (step 4) it is
-    # set from a measurement, peak + about 10%, as in ADR-0016.
+    # Memory: 448 MiB (total 2540 + 448 = 2988 of 3072 MiB), the measured peak of the stress run (401.4 MiB anon) + about 10%, as in
+    # ADR-0016 (ADR-0017 step 4b). That load reaches identity-service only through the setup registrations and logins.
     cpus: 0.25
-    mem_limit: 512m
-    memswap_limit: 512m
+    mem_limit: 448m
+    memswap_limit: 448m
     environment:
       MALLOC_ARENA_MAX: "2"
       JAVA_TOOL_OPTIONS: "-Xmx128m"
