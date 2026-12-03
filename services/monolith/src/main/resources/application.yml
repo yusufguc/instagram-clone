@@ -77,7 +77,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health,info,metrics,prometheus,authfreeze,identityexport
   endpoint:
     health:
       probes:
@@ -137,6 +137,11 @@ jwt:
 
 app:
   auth:
+    # The freeze of ADR-0017 step 4: true makes /api/auth/** answer 503 with Retry-After (everything else works), so no account
+    # is created and no refresh token rotates while accounts are copied to identity-service. Also switchable at runtime on the
+    # management port (/actuator/authfreeze). Off unless the switch sets it, so a restart during the switch stays frozen.
+    frozen: ${INSTAKLON_AUTH_FROZEN:false}
+    frozen-retry-after: ${INSTAKLON_AUTH_FROZEN_RETRY_AFTER:PT5S}
     # Where the keys that verify access tokens are published (ADR-0017 step 3), as in the other services. Blank means this
     # application's own key set, http://localhost:<its port>/.well-known/jwks.json, which is right while it still signs;
     # the switch (step 4) points it at identity-service. Compose sets it explicitly.
