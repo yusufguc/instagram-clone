@@ -30,7 +30,8 @@ export default function RegisterPage() {
       if (e instanceof ApiError) {
         setFieldErrors(e.fieldErrors)
         if (e.status === 409) {
-          setError('Bu e-posta zaten kayıtlı.')
+          // The API says which one is taken: "username already taken: ..." or "email already registered: ...".
+          setError(e.serverError?.startsWith('username already taken') ? 'Bu kullanıcı adı alınmış.' : 'Bu e-posta zaten kayıtlı.')
         } else if (Object.keys(e.fieldErrors).length === 0) {
           setError(e.message)
         }
