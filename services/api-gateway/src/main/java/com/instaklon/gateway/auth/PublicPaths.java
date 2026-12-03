@@ -7,8 +7,9 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
 import org.springframework.web.cors.reactive.CorsUtils;
 
 /**
- * The paths that need no token at the edge. The routed ones are the monolith's own permitAll list for the paths this
- * gateway routes (its SecurityConfig: /api/auth/**, Swagger and the API docs); when that list changes, this one must.
+ * The paths that need no token at the edge. The routed ones are the permitAll list of the services behind the gateway for the
+ * paths it routes: /api/auth/** is identity-service's since ADR-0017 step 4b (the monolith's own list still has it until
+ * step 5), Swagger and the API docs are the monolith's; when those lists change, this one must.
  * Everything else under /api needs a valid token, and anything the gateway does not route falls through to its 404.
  */
 final class PublicPaths {
