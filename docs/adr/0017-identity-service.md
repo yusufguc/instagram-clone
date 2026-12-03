@@ -187,7 +187,7 @@ From here on `/api/auth/**` is answered by identity-service. The numbers of the 
   registration again, and a restart stays frozen). Every `*_JWKS_URI` (gateway, moderation, notification, media) and the monolith's
   `INSTAKLON_JWKS_URI` point at `http://identity-service:8086/.well-known/jwks.json`. None of these need identity-service at
   startup: every verifier fetches the key set on the first token and again for an unknown `kid` (`RefreshingJwkSource` in the gateway,
-  Nimbus' remote source elsewhere, the monolith's URI resolved on the first token), and no readiness group includes it; the gateway only
+  Nimbus' JWKSourceBuilder (no prefetch) elsewhere, the monolith's URI resolved on the first token), and no readiness group includes it; the gateway only
   waits for it in `depends_on` for start order, and only `/api/auth/**` needs it up (503 otherwise). The bench stack therefore starts
   already switched, and `bench/compose.pre-switch.yml` (environment values only: route to the monolith, unfrozen, key sets from the
   monolith) restores the 4a configuration for the rehearsal. `scripts/set-role.sh` now changes `identity`'s database, the one the
