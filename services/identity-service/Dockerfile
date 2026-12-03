@@ -5,7 +5,9 @@ WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
 COPY libs/events/pom.xml libs/events/pom.xml
+COPY libs/events/src libs/events/src
 COPY libs/outbox/pom.xml libs/outbox/pom.xml
+COPY libs/outbox/src libs/outbox/src
 COPY libs/contracts/pom.xml libs/contracts/pom.xml
 # Maven reads every module the root pom lists, so the other services' poms must be present (their sources need not be).
 COPY services/monolith/pom.xml services/monolith/pom.xml
