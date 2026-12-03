@@ -169,20 +169,29 @@ class IdentityExportIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aMonolithWithNoAccountsExportsOneEndMarkerWithZeroCounts() throws Exception {
-		// a fresh clone: nothing to copy, and identity-service must still get a run it can finish (its gate opens on a DONE run)
-		jdbc.update("DELETE FROM refresh_tokens");
-		jdbc.update("DELETE FROM users WHERE password_hash IS NOT NULL");
+		// A fresh clone: nothing to copy, and identity-service must still get a run it can finish (its gate opens on a DONE run).
+		// The database is shared with other tests, so no row is deleted (archived notifications point at users): the exporter only
+		// sends users with a password hash and the tokens of those users, so taking the hashes away for the length of the export
+		// leaves it with no accounts, and they are put back afterwards.
+		List<Map<String, Object>> hashes = jdbc.queryForList("SELECT id, password_hash FROM users WHERE password_hash IS NOT NULL");
+		jdbc.update("UPDATE users SET password_hash = NULL WHERE password_hash IS NOT NULL");
+		try {
+			freezeAuth();
+			Exported response = export();
 
-		freezeAuth();
-		Exported response = export();
-
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody().get("users").asLong()).isZero();
-		assertThat(response.getBody().get("refreshTokens").asLong()).isZero();
-		assertThat(response.getBody().get("links").asLong()).isZero();
-		List<Message> run = readRun(response.getBody().get("runId").asText());
-		assertThat(run).extracting(Message::type).containsExactly("identity-import-end");
-		assertThat(run.get(0).body().get("users").asLong()).isZero();
+			assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+			assertThat(response.getBody().get("users").asLong()).isZero();
+			assertThat(response.getBody().get("refreshTokens").asLong()).isZero();
+			assertThat(response.getBody().get("links").asLong()).isZero();
+			List<Message> run = readRun(response.getBody().get("runId").asText());
+			assertThat(run).extracting(Message::type).containsExactly("identity-import-end");
+			assertThat(run.get(0).body().get("users").asLong()).isZero();
+		}
+		finally {
+			for (Map<String, Object> row : hashes) {
+				jdbc.update("UPDATE users SET password_hash = ? WHERE id = ?", row.get("password_hash"), row.get("id"));
+			}
+		}
 	}
 
 	@Test
