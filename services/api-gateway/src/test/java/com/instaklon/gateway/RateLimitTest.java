@@ -24,8 +24,13 @@ class RateLimitTest extends GatewayTestBase {
 		sharedRedis(registry);
 		registry.add("gateway.rate-limit.user.replenish-rate", () -> "1");
 		registry.add("gateway.rate-limit.user.burst-capacity", () -> "3");
+		// The address bucket must stay empty once drained for as long as a test runs. With one token a request and a refill of
+		// one token a second, a slow runner (class loading, a busy CI machine) let a token come back between two requests
+		// and a request that should get 429 got 200. A request now takes 30 tokens of a bucket of 60 that refills 1 a
+		// second: two requests get through, and the next one is 30 seconds away however slow the machine is.
 		registry.add("gateway.rate-limit.ip.replenish-rate", () -> "1");
-		registry.add("gateway.rate-limit.ip.burst-capacity", () -> "2");
+		registry.add("gateway.rate-limit.ip.burst-capacity", () -> "60");
+		registry.add("gateway.rate-limit.ip.requested-tokens", () -> "30");
 	}
 
 	@Autowired
@@ -122,7 +127,7 @@ class RateLimitTest extends GatewayTestBase {
 		int[] attempt = {0};
 		int allowed = drain(() -> client.post().uri("/api/auth/login").header("X-Forwarded-For", "1.1.1." + attempt[0]++).exchange());
 
-		assertThat(allowed).as("a new forwarded address each time did not earn a new bucket").isBetween(2, 4);
+		assertThat(allowed).as("a new forwarded address each time did not earn a new bucket").isEqualTo(2);
 		client.post().uri("/api/auth/login").header("X-Forwarded-For", "2.2.2.2").exchange()
 				.expectStatus().isEqualTo(429).expectHeader().exists(HttpHeaders.RETRY_AFTER);
 		client.post().uri("/api/auth/register").header("X-Forwarded-For", "3.3.3.3").exchange().expectStatus().isEqualTo(429);
@@ -135,7 +140,7 @@ class RateLimitTest extends GatewayTestBase {
 
 		int allowed = drain(() -> client.post().uri("/api/auth/refresh").header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange());
 
-		assertThat(allowed).as("the address bucket (burst 2), not the user's (burst 3)").isLessThanOrEqualTo(3);
+		assertThat(allowed).as("2 = the address bucket; 3 would have been the user's").isEqualTo(2);
 	}
 
 	@Test

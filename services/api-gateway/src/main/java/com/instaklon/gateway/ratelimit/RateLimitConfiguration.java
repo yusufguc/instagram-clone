@@ -17,18 +17,21 @@ class RateLimitConfiguration {
 			@Value("${gateway.rate-limit.user.burst-capacity}") int userBurst,
 			@Value("${gateway.rate-limit.ip.replenish-rate}") int addressRate,
 			@Value("${gateway.rate-limit.ip.burst-capacity}") int addressBurst,
+			@Value("${gateway.rate-limit.user.requested-tokens:1}") int userRequested,
+			@Value("${gateway.rate-limit.ip.requested-tokens:1}") int addressRequested,
 			RedisRateLimiterFactory limiters, ClientAddress clientAddress) {
 		return new RateLimitFilter(
-				new Limit("edge-user", userRate, userBurst, limiters.create(userRate, userBurst)),
-				new Limit("edge-ip", addressRate, addressBurst, limiters.create(addressRate, addressBurst)),
+				new Limit("edge-user", userRate, userBurst, userRequested, limiters.create(userRate, userBurst, userRequested)),
+				new Limit("edge-ip", addressRate, addressBurst, addressRequested,
+						limiters.create(addressRate, addressBurst, addressRequested)),
 				clientAddress);
 	}
 
 	/** RedisRateLimiter finds its Redis template and script through the application context it is registered in. */
 	@Bean
 	RedisRateLimiterFactory redisRateLimiterFactory(org.springframework.context.ApplicationContext context) {
-		return (rate, burst) -> {
-			RedisRateLimiter limiter = new RedisRateLimiter(rate, burst, 1);
+		return (rate, burst, requested) -> {
+			RedisRateLimiter limiter = new RedisRateLimiter(rate, burst, requested);
 			limiter.setApplicationContext(context);
 			return limiter;
 		};
@@ -48,7 +51,7 @@ class RateLimitConfiguration {
 
 	interface RedisRateLimiterFactory {
 
-		RedisRateLimiter create(int replenishRate, int burstCapacity);
+		RedisRateLimiter create(int replenishRate, int burstCapacity, int requestedTokens);
 
 	}
 

@@ -106,6 +106,8 @@ gateway:
     ip:
       replenish-rate: ${GATEWAY_RATE_LIMIT_IP_REPLENISH_RATE:50}
       burst-capacity: ${GATEWAY_RATE_LIMIT_IP_BURST_CAPACITY:100}
+    # requested-tokens (optional, per limit, default 1) is how many tokens one request takes. Only the tests change it: a
+    # request taking N tokens at a refill of R per second makes the bucket give one request back every N/R seconds.
 
 server:
   port: 8080
