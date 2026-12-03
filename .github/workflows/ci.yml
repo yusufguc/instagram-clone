@@ -72,6 +72,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Signing key is generated once and is a readable PKCS#8 RSA key
+        run: |
+          scripts/ensure-jwt-key.sh
+          openssl pkey -in secrets/jwt-private.pem -noout
+          before="$(sha256sum secrets/jwt-private.pem)"
+          scripts/ensure-jwt-key.sh
+          test "$before" = "$(sha256sum secrets/jwt-private.pem)"
+
       - name: Compose file is valid
         run: docker compose --profile app config --quiet
 

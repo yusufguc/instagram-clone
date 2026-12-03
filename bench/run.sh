@@ -39,6 +39,9 @@ BENCH_BUCKET="instaklon-bench"
 MOD_BENCH_DB="moderation_bench"
 NOTIF_BENCH_DB="notification_bench"
 MEDIA_BENCH_DB="media_bench"
+# identity-service has a database user of its own (ADR-0017): the bench database is owned by it, like `identity` is in development.
+IDENTITY_BENCH_DB="identity_bench"
+IDENTITY_DB_USER="identity"
 
 # Measured runs are untraced (sampling 0, no Jaeger) so they stay comparable with versions before tracing existed.
 # --traced samples everything and starts Jaeger, to report what tracing costs; the compose overlay reads the variable.
@@ -74,9 +77,9 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
 fi
 
 # The harness owns the application containers; stop leftovers first so they are not mistaken for something else on their ports.
-APP_SERVICES=(api-gateway app moderation-service notification-service media-service)
+APP_SERVICES=(api-gateway app moderation-service notification-service media-service identity-service)
 "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null 2>&1 || true
-for port in 8080 8081 8082 8083 8084 8090 8091 8094 8095 8085 9085; do
+for port in 8080 8081 8082 8083 8084 8090 8091 8094 8095 8085 9085 8086 8096; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Something else is listening on :$port (a dev service started with mvnw?). Stop it first." >&2
     exit 1
@@ -106,6 +109,10 @@ echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$D
 
 # --- infrastructure ----------------------------------------------------------------------------------------------
 
+# The monolith and identity-service sign with one key (ADR-0017): a file in secrets/, made once and never replaced, mounted by
+# the compose files (docker-compose.yml, `secrets:`). Without it compose would refuse to start them.
+./scripts/ensure-jwt-key.sh
+
 echo "Building the app image from the working tree..."
 "${DC[@]}" build "${APP_SERVICES[@]}"
 
@@ -115,6 +122,12 @@ echo "Starting infrastructure..."
 [[ "$TRACED" != true ]] || "${DC[@]}" up -d --no-deps jaeger
 
 until "${DC[@]}" exec -T postgres pg_isready -U instaklon -d postgres >/dev/null 2>&1; do sleep 1; done
+
+# identity-service's database user: scripts/setup.sh makes it for the development database, and the bench database is owned by
+# it too, so the role has to exist here even on a Postgres volume that never saw setup.sh. Created only when missing.
+if ! "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname = '${IDENTITY_DB_USER}'" | grep -q 1; then
+  "${DC[@]}" exec -T postgres psql -U instaklon -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE ${IDENTITY_DB_USER} LOGIN PASSWORD 'identity'" >/dev/null
+fi
 
 echo "Preparing the Garage bucket $BENCH_BUCKET..."
 until "${DC[@]}" exec -T garage /garage status >/dev/null 2>&1; do sleep 1; done
@@ -187,11 +200,12 @@ KAFKA_BIN="/opt/kafka/bin"
 # review-item-seeded were in neither). The names are those of libs/events Topics.java; every topic the services declare
 # has a .DLT sibling in the list too, whether or not a service creates it (deleting a missing topic is harmless).
 # The groups are the ones the services use: instaklon-moderation is the monolith's default group (post-moderated,
-# post-reviewed), moderation-service, notification-service and media-service name theirs.
-BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports)
+# post-reviewed), instaklon-core-users (user-events, ADR-0017 step 3), moderation-service, notification-service, media-service and
+# identity-service (its default group; identity-service-import reads identity-imports) name theirs.
+BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports identity-imports)
 KAFKA_TOPICS=("${BASE_TOPICS[@]}")
-for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 16 in all
-KAFKA_GROUPS=(instaklon-moderation moderation-service notification-service media-service)
+for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 18 in all
+KAFKA_GROUPS=(instaklon-moderation instaklon-core-users moderation-service notification-service media-service identity-service identity-service-import)
 # Kafka keeps them across runs, so a message a service had not read when the previous run ended (or a group's old
 # offset) would otherwise leak into the next run: the moderation-service would score photos of a database that no longer
 # exists. Deleting both makes every run start from an empty log; the services declare the topics again when they start.
@@ -213,7 +227,7 @@ reset_kafka() {
 }
 
 reset_state() {
-  echo "Resetting state: databases $BENCH_DB, $MOD_BENCH_DB and $NOTIF_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
+  echo "Resetting state: databases $BENCH_DB, $MOD_BENCH_DB, $NOTIF_BENCH_DB, $MEDIA_BENCH_DB and $IDENTITY_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
   # The gateway too: it keeps the address it resolved for the monolith and its cached token keys, so a gateway left
   # over from the previous run answered 503 (connection refused) in the second run of the first v2 attempt.
   "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null
@@ -223,7 +237,8 @@ reset_state() {
     -c "DROP DATABASE IF EXISTS ${BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${BENCH_DB}" \
     -c "DROP DATABASE IF EXISTS ${MOD_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MOD_BENCH_DB}" \
     -c "DROP DATABASE IF EXISTS ${NOTIF_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${NOTIF_BENCH_DB}" \
-    -c "DROP DATABASE IF EXISTS ${MEDIA_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MEDIA_BENCH_DB}" >/dev/null
+    -c "DROP DATABASE IF EXISTS ${MEDIA_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${MEDIA_BENCH_DB}" \
+    -c "DROP DATABASE IF EXISTS ${IDENTITY_BENCH_DB} WITH (FORCE)" -c "CREATE DATABASE ${IDENTITY_BENCH_DB} OWNER ${IDENTITY_DB_USER}" >/dev/null
   "${DC[@]}" exec -T redis redis-cli -n "$BENCH_REDIS_DB" FLUSHDB >/dev/null
   reset_kafka
 }
@@ -243,11 +258,12 @@ wait_ready() {
 }
 
 start_app() {
-  "${DC[@]}" up -d --no-deps app moderation-service notification-service media-service api-gateway >/dev/null
+  "${DC[@]}" up -d --no-deps app moderation-service notification-service media-service identity-service api-gateway >/dev/null
   wait_ready app 8083
   wait_ready moderation-service 8091
   wait_ready notification-service 8094
   wait_ready media-service 8095
+  wait_ready identity-service 8096
   wait_ready api-gateway 8090
 }
 

@@ -211,7 +211,10 @@ their verdict once it is back. moderation-service has its own database `moderati
 authenticates a request from the token alone ([ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)); the public keys are
 at `http://localhost:8082/.well-known/jwks.json` (not routed through the gateway). Without a configured key the monolith
 generates one in memory at startup and logs a WARN, so tokens stop working when it restarts; the frontend then refreshes
-automatically. For a stable key:
+automatically. The compose stack has a stable key already: `scripts/setup.sh` (and `bench/run.sh`) generate `secrets/jwt-private.pem`
+once (gitignored, never replaced) and compose mounts that one file read-only into the monolith and identity-service, so both sign
+with the same key and publish the same `kid` ([ADR-0017](docs/adr/0017-identity-service.md)); `docker compose up` without the file
+fails with a clear error, `scripts/ensure-jwt-key.sh` makes it. For a service started with `mvnw`, a stable key:
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem   # never commit it

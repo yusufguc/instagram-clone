@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# One signing key for the monolith and identity-service (ADR-0017): generated once, never replaced.
+./scripts/ensure-jwt-key.sh
+
 echo "Starting Postgres, Kafka, Redis, Garage, Jaeger, and the NSFW model (first run builds its image)..."
 docker compose up -d
 
