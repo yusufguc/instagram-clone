@@ -1,6 +1,6 @@
 spring:
   application:
-    name: instaklon
+    name: core-service
 
   datasource:
     url: jdbc:postgresql://${INSTAKLON_DB_HOST:localhost}:${INSTAKLON_DB_PORT:5433}/${INSTAKLON_DB_NAME:instaklon}
@@ -108,7 +108,7 @@ management:
         enabled: false
   metrics:
     tags:
-      application: instaklon
+      application: core-service
     distribution:
       percentiles:
         http.server.requests: 0.5,0.95,0.99

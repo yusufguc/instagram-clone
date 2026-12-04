@@ -8,9 +8,9 @@
 		<version>0.0.1-SNAPSHOT</version>
 		<relativePath>../../pom.xml</relativePath>
 	</parent>
-	<artifactId>instaklon</artifactId>
-	<name>instaklon</name>
-	<description>InstaKlon backend monolith</description>
+	<artifactId>core-service</artifactId>
+	<name>core-service</name>
+	<description>InstaKlon core-service: posts, follows, feed, likes, comments and the social profile of a user</description>
 
 	<dependencies>
 		<dependency>
