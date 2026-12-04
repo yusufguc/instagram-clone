@@ -83,6 +83,9 @@ jobs:
       - name: Compose file is valid
         run: docker compose --profile app config --quiet
 
+      - name: Benchmark overlay is valid
+        run: docker compose -f docker-compose.yml -f bench/compose.bench.yml --profile app --profile bench --profile tracing config --quiet
+
       - name: Build the API image
         run: docker build -f services/core-service/Dockerfile -t instaklon-core-service:ci .
 
