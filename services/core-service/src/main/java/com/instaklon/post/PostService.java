@@ -7,6 +7,7 @@ import com.instaklon.media.MediaServiceClient;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.events.Topics;
 import com.instaklon.events.post.PostUploadedEvent;
+import com.instaklon.user.AccountNotReadyException;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
 import com.instaklon.outbox.OutboxPublisher;
@@ -53,6 +54,9 @@ public class PostService {
 	 * keys exist). An outage of media-service is a {@link MediaUnavailableException} (503): a post is never accepted on a key
 	 * nobody could check.
 	 *
+	 * A caller whose user row has not arrived from identity yet gets a 503 with Retry-After ({@link AccountNotReadyException})
+	 * before anything else happens.
+	 *
 	 * A failed save does not delete anything: the upload stays valid and the user may try again; an upload that is never
 	 * posted is cleaned up later (ADR-0014).
 	 */
@@ -60,6 +64,11 @@ public class PostService {
 		validateCaption(caption);
 		if (mediaKey == null || mediaKey.isBlank()) {
 			throw new BadRequestException("mediaKey must not be blank");
+		}
+		// Right after registration the user-events copy may not have reached this service yet. A post saved now would go
+		// out without its author's name and moderation would skip it, so refuse before anything is checked or claimed.
+		if (!userRepository.existsById(userId)) {
+			throw new AccountNotReadyException(userId);
 		}
 		MediaServiceClient.OwnedMedia owned = mediaClient.checkOwner(mediaKey, userId)
 				.orElseThrow(() -> new BadRequestException("mediaKey is not valid"));

@@ -237,6 +237,21 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
+	void anAuthorWhoseUserRowHasNotArrivedYetGetsA503WithRetryAfterAndNothingIsSavedOrChecked() {
+		long unknown = 7_000_000_000L + System.nanoTime() % 1_000_000_000L; // a valid token, but no row in users
+		Account ghost = new Account(unknown, "mk9_ghost", "mk9_ghost@example.com", com.instaklon.user.Role.USER,
+				accounts.tokenFor(unknown, "mk9_ghost@example.com", com.instaklon.user.Role.USER));
+
+		ResponseEntity<Map> response = create(ghost, newKey(), "too early", Map.class);
+
+		assertThat(response.getStatusCode().value()).isEqualTo(503);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("2");
+		assertThat(response.getBody().get("error").toString()).contains("still being set up");
+		assertThat(postsOf(ghost)).isZero();
+		assertThat(media.checkOwnerCalls.get()).as("the media key was not even looked at").isZero();
+	}
+
+	@Test
 	void creatingAPostNeedsAToken() {
 		assertThat(create(null, newKey(), "anon", Map.class).getStatusCode().value()).isEqualTo(401);
 

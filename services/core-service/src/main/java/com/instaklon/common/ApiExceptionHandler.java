@@ -1,6 +1,8 @@
 package com.instaklon.common;
 
 import com.instaklon.media.MediaUnavailableException;
+import com.instaklon.user.AccountNotReadyException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -43,6 +45,13 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(MediaUnavailableException.class)
 	public ResponseEntity<Map<String, String>> handleMediaUnavailable(MediaUnavailableException ex) {
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "photo service is unavailable, try again"));
+	}
+
+	/** The user-events copy of the caller has not arrived yet: retry shortly, nothing was saved. */
+	@ExceptionHandler(AccountNotReadyException.class)
+	public ResponseEntity<Map<String, String>> handleAccountNotReady(AccountNotReadyException ex) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, "2")
+				.body(Map.of("error", "your account is still being set up, try again in a moment"));
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
