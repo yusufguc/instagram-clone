@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# One signing key for core-service and identity-service (ADR-0017): generated once, never replaced.
+# The signing key of identity-service (ADR-0017), the only service that signs tokens: generated once, never replaced.
 ./scripts/ensure-jwt-key.sh
 
 echo "Starting Postgres, Kafka, Redis, Garage, Jaeger, and the NSFW model (first run builds its image)..."
