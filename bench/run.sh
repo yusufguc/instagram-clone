@@ -91,7 +91,7 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
 fi
 
 # The harness owns the application containers; stop leftovers first so they are not mistaken for something else on their ports.
-APP_SERVICES=(api-gateway app moderation-service notification-service media-service identity-service)
+APP_SERVICES=(api-gateway core-service moderation-service notification-service media-service identity-service)
 "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null 2>&1 || true
 for port in 8080 8081 8082 8083 8084 8090 8091 8094 8095 8085 9085 8086 8096; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -125,7 +125,7 @@ echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$D
 
 # --- infrastructure ----------------------------------------------------------------------------------------------
 
-# The monolith and identity-service sign with one key (ADR-0017): a file in secrets/, made once and never replaced, mounted by
+# core-service and identity-service sign with one key (ADR-0017): a file in secrets/, made once and never replaced, mounted by
 # the compose files (docker-compose.yml, `secrets:`). Without it compose would refuse to start them.
 ./scripts/ensure-jwt-key.sh
 
@@ -155,7 +155,7 @@ fi
 if ! "${DC[@]}" exec -T garage /garage bucket list 2>/dev/null | grep -q "$BENCH_BUCKET"; then
   "${DC[@]}" exec -T garage /garage bucket create "$BENCH_BUCKET"
 fi
-# Only media-service has a Garage key (ADR-0014): the monolith has none since step 6 and moderation-service none since step 3.
+# Only media-service has a Garage key (ADR-0014): core-service has none since step 6 and moderation-service none since step 3.
 # media-service's key is imported by scripts/setup-garage.sh, here only when missing.
 MEDIA_KEY_ID="$(sed -n 's/^MEDIA_SERVICE_MEDIA_ACCESS_KEY=//p' .env.example)"
 MEDIA_SECRET_KEY="$(sed -n 's/^MEDIA_SERVICE_MEDIA_SECRET_KEY=//p' .env.example)"
@@ -215,7 +215,7 @@ KAFKA_BIN="/opt/kafka/bin"
 # from these two lists, so they cannot drift apart (v0 to v2 listed six topics in two places, and post-reviewed and
 # review-item-seeded were in neither). The names are those of libs/events Topics.java; every topic the services declare
 # has a .DLT sibling in the list too, whether or not a service creates it (deleting a missing topic is harmless).
-# The groups are the ones the services use: instaklon-moderation is the monolith's default group (post-moderated,
+# The groups are the ones the services use: instaklon-moderation is core-service's default group (post-moderated,
 # post-reviewed), instaklon-core-users (user-events, ADR-0017 step 3), moderation-service, notification-service, media-service and
 # identity-service (its default group) name theirs.
 BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports)
@@ -244,7 +244,7 @@ reset_kafka() {
 
 reset_state() {
   echo "Resetting state: databases $BENCH_DB, $MOD_BENCH_DB, $NOTIF_BENCH_DB, $MEDIA_BENCH_DB and $IDENTITY_BENCH_DB, Redis db $BENCH_REDIS_DB, Kafka topics and groups..."
-  # The gateway too: it keeps the address it resolved for the monolith and its cached token keys, so a gateway left
+  # The gateway too: it keeps the address it resolved for core-service and its cached token keys, so a gateway left
   # over from the previous run answered 503 (connection refused) in the second run of the first v2 attempt.
   "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null
   # FORCE ends any connection still open (a leftover app); the database names are the constants above, never a
@@ -274,8 +274,8 @@ wait_ready() {
 }
 
 start_app() {
-  "${DC[@]}" up -d --no-deps app moderation-service notification-service media-service identity-service api-gateway >/dev/null
-  wait_ready app 8083
+  "${DC[@]}" up -d --no-deps core-service moderation-service notification-service media-service identity-service api-gateway >/dev/null
+  wait_ready core-service 8083
   wait_ready moderation-service 8091
   wait_ready notification-service 8094
   wait_ready media-service 8095
@@ -303,15 +303,15 @@ query_prometheus() {
 import json, os, urllib.parse, urllib.request
 base, end, w = os.environ["PROM_URL"], os.environ["END"], os.environ["WINDOW"]
 queries = {
-    "max_outbox_unsent_events": f'max_over_time(sum(instaklon_outbox_unsent_events{{job="instaklon"}})[{w}s:5s])',
+    "max_outbox_unsent_events": f'max_over_time(sum(instaklon_outbox_unsent_events{{job="core-service"}})[{w}s:5s])',
     "max_moderation_outbox_unsent_events": f'max_over_time(sum(instaklon_outbox_unsent_events{{job="moderation-service"}})[{w}s:5s])',
     "max_posts_pending_moderation": f"max_over_time(sum(instaklon_posts_pending_moderation)[{w}s:5s])",
     "max_hikari_pending_connections": f"max_over_time(sum(hikaricp_connections_pending)[{w}s:5s])",
-    "max_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="instaklon"}})[{w}s:5s])',
+    "max_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="core-service"}})[{w}s:5s])',
     "max_moderation_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="moderation-service"}})[{w}s:5s])',
     "max_notification_jvm_heap_used_bytes": f'max_over_time(sum(jvm_memory_used_bytes{{area="heap",job="notification-service"}})[{w}s:5s])',
     "max_notification_process_cpu_usage": f'max_over_time(max(process_cpu_usage{{job="notification-service"}})[{w}s:5s])',
-    "app_target_up": f"max_over_time(max(up{{job=\"instaklon\"}})[{w}s:5s])",
+    "app_target_up": f"max_over_time(max(up{{job=\"core-service\"}})[{w}s:5s])",
     "moderation_target_up": f"max_over_time(max(up{{job=\"moderation-service\"}})[{w}s:5s])",
     "notification_target_up": f"max_over_time(max(up{{job=\"notification-service\"}})[{w}s:5s])",
 }

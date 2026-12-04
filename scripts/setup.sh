@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# One signing key for the monolith and identity-service (ADR-0017): generated once, never replaced.
+# One signing key for core-service and identity-service (ADR-0017): generated once, never replaced.
 ./scripts/ensure-jwt-key.sh
 
 echo "Starting Postgres, Kafka, Redis, Garage, Jaeger, and the NSFW model (first run builds its image)..."
@@ -45,10 +45,10 @@ fi
 
 if [[ "${1:-}" == "--with-app" ]]; then
   echo "Starting the gateway, API, moderation-service, notification-service, media-service and identity-service containers (built from services/*/Dockerfile; first build is slow)..."
-  docker compose --profile app up -d --build app moderation-service notification-service media-service identity-service api-gateway
-  echo "API through the gateway on http://localhost:8080 (docs: /swagger-ui.html), monolith itself on 127.0.0.1:8082 (actuator on 127.0.0.1:8083), moderation-service health on http://localhost:8091/actuator/health, notification-service health on http://localhost:8094/actuator/health, media-service health on http://localhost:8095/actuator/health (gRPC on 127.0.0.1:9085), identity-service health on http://localhost:8096/actuator/health"
+  docker compose --profile app up -d --build core-service moderation-service notification-service media-service identity-service api-gateway
+  echo "API through the gateway on http://localhost:8080 (docs: /swagger-ui.html), core-service itself on 127.0.0.1:8082 (actuator on 127.0.0.1:8083), moderation-service health on http://localhost:8091/actuator/health, notification-service health on http://localhost:8094/actuator/health, media-service health on http://localhost:8095/actuator/health (gRPC on 127.0.0.1:9085), identity-service health on http://localhost:8096/actuator/health"
 fi
 
 echo "Postgres on localhost:5433, Kafka on localhost:9092, Redis on localhost:6380, Garage (S3) on localhost:3900, NSFW model on localhost:8001, Jaeger UI on http://localhost:16686 (OTLP on 4318)"
-echo "Next: ./mvnw -pl services/monolith -am spring-boot:run (API, :8082), ./mvnw -pl services/api-gateway spring-boot:run (gateway, :8080)"
-echo "and ./mvnw -pl services/moderation-service -am spring-boot:run for moderation (without it uploaded posts stay PENDING), ./mvnw -pl services/notification-service -am spring-boot:run for notification-service, ./mvnw -pl services/media-service -am spring-boot:run for media-service (reads Garage, answers gRPC on :9085 to moderation-service), ./mvnw -pl services/identity-service -am spring-boot:run for identity-service (accounts: /api/auth/** and the key set that every service verifies tokens with, on :8086; actuator on :8096; the monolith needs INSTAKLON_JWKS_URI=http://localhost:8086/.well-known/jwks.json, see .env.example), or ./scripts/seed.sh for fake data"
+echo "Next: ./mvnw -pl services/core-service -am spring-boot:run (API, :8082), ./mvnw -pl services/api-gateway spring-boot:run (gateway, :8080)"
+echo "and ./mvnw -pl services/moderation-service -am spring-boot:run for moderation (without it uploaded posts stay PENDING), ./mvnw -pl services/notification-service -am spring-boot:run for notification-service, ./mvnw -pl services/media-service -am spring-boot:run for media-service (reads Garage, answers gRPC on :9085 to moderation-service), ./mvnw -pl services/identity-service -am spring-boot:run for identity-service (accounts: /api/auth/** and the key set that every service verifies tokens with, on :8086; actuator on :8096; core-service needs INSTAKLON_JWKS_URI=http://localhost:8086/.well-known/jwks.json, see .env.example), or ./scripts/seed.sh for fake data"

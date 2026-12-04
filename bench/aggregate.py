@@ -35,8 +35,18 @@ def k6_metric(summary, name, field):
 
 # The containers that share the application budget (4 CPUs in every version; 2 GiB in total up to v3, 3 GiB from v4); v0 had only the first,
 # v1 added moderation-service, v2 the api-gateway, v3 notification-service, v4 media-service.
-APP_BUDGET = ("instaklon-app", "instaklon-moderation-service", "instaklon-api-gateway",
+APP_BUDGET = ("instaklon-core-service", "instaklon-moderation-service", "instaklon-api-gateway",
               "instaklon-notification-service", "instaklon-media-service")
+
+
+# Result folders written before ADR-0017 step 6 call the container `instaklon-app`; it is the same service as today's
+# `instaklon-core-service`. Mapping the old name to the new one keeps older results in the same row (and in the application
+# budget), so a report can put v4's row next to v5's.
+CONTAINER_ALIASES = {"instaklon-app": "instaklon-core-service"}
+
+
+def canonical_container(name):
+    return CONTAINER_ALIASES.get(name, name)
 
 
 def read_stats(path):
@@ -53,7 +63,7 @@ def read_stats(path):
                 mem = parse_bytes(row["mem_used"]) / 1024**2
             except (ValueError, KeyError):
                 continue
-            name = row["container"]
+            name = canonical_container(row["container"])
             max_cpu[name] = max(max_cpu.get(name, 0.0), cpu)
             max_mem[name] = max(max_mem.get(name, 0.0), mem)
             per_time[row["time"]] = per_time.get(row["time"], 0.0) + mem
@@ -159,11 +169,11 @@ LABELS = [
     ("max_memory_total_mib", "max memory, all containers summed (MiB)"),
     ("max_memory_app_budget_mib", "max memory, application containers summed (MiB; budget 2048 up to v3, 3072 from v4)"),
     ("max_cpu_percent_app_budget", "max CPU, application containers summed (% of one core; budget 400)"),
-    ("max_outbox_unsent_events", "max outbox unsent events (monolith)"),
+    ("max_outbox_unsent_events", "max outbox unsent events (core-service)"),
     ("max_moderation_outbox_unsent_events", "max outbox unsent events (moderation-service)"),
     ("max_posts_pending_moderation", "max posts pending moderation"),
     ("max_hikari_pending_connections", "max Hikari pending connections"),
-    ("max_jvm_heap_used_mib", "max JVM heap used (MiB, monolith)"),
+    ("max_jvm_heap_used_mib", "max JVM heap used (MiB, core-service)"),
     ("max_moderation_jvm_heap_used_mib", "max JVM heap used (MiB, moderation-service)"),
     ("max_notification_jvm_heap_used_mib", "max JVM heap used (MiB, notification-service)"),
     ("max_notification_process_cpu_usage", "max process CPU usage (fraction of all Docker VM CPUs, notification-service)"),

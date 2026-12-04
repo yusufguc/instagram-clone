@@ -10,7 +10,7 @@ if [ $# -ne 2 ] || [[ ! "$2" =~ ^(USER|ADMIN)$ ]]; then
 fi
 EMAIL="$1"
 ROLE="$2"
-# Accounts live in identity-service's database (ADR-0017), and the role in the access token comes from there. The monolith has
+# Accounts live in identity-service's database (ADR-0017), and the role in the access token comes from there. core-service has
 # no role column since step 5: it reads the role from the token.
 DB="${IDENTITY_DB:-identity}"
 
