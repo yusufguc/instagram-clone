@@ -210,7 +210,6 @@ class RefreshTokenGraceIntegrationTest extends IdentityIntegrationTestBase {
 		String c3 = cookieOf(refresh(c2)); // c2 was received and used: the chain moved on
 
 		assertThat(refresh(c1).getStatusCode()).as("c1's successor c2 is itself spent").isEqualTo(HttpStatus.UNAUTHORIZED);
-		assertThat(refresh(c3).getStatusCode()).isEqualTo(HttpStatus.OK);
 	}
 
 	@Test
@@ -238,14 +237,14 @@ class RefreshTokenGraceIntegrationTest extends IdentityIntegrationTestBase {
 	}
 
 	@Test
-	void aReplayInsideTheWindowOfASpentTokenDoesNotEndTheSession() {
+	void aReplayInsideTheWindowOfASpentTokenEndsTheSessionSoAThiefTwoStepsAheadGainsNothing() {
 		String c1 = register("gr11");
 		String c2 = cookieOf(refresh(c1));
-		String c3 = cookieOf(refresh(c2));
+		String c3 = cookieOf(refresh(c2)); // a thief rotated c1 to c2 to c3, all inside the window
 
-		assertThat(refresh(c1).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(refresh(c1).getStatusCode()).as("the victim still holds c1").isEqualTo(HttpStatus.UNAUTHORIZED);
 
-		assertThat(refresh(c3).getStatusCode()).as("could be a stale tab, not theft").isEqualTo(HttpStatus.OK);
+		assertThat(refresh(c3).getStatusCode()).as("the thief's live token goes with the chain").isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test

@@ -127,8 +127,9 @@ public class AuthService {
 	 * old token is dead. The row is locked, so two requests with the same token at once end up sharing one new
 	 * token rather than creating two.
 	 *
-	 * A rotated token presented after the grace period cannot be a lost reply: either a copy of it was stolen or
-	 * the browser is badly out of step. Either way the session is ended for everyone holding any token of the
+	 * A rotated token presented when it is not such a retry (after the grace period, or because the chain has
+	 * already moved past its replacement) cannot be a lost reply: either a copy of it was stolen or the browser
+	 * is badly out of step. Either way the session is ended for everyone holding any token of the
 	 * chain, so a thief cannot keep it alive by staying a step ahead. That revocation must survive the refusal,
 	 * hence no rollback on the exception.
 	 */
@@ -157,10 +158,12 @@ public class AuthService {
 				&& !replacement.isRevoked()
 				&& replacement.getExpiresAt().isAfter(now);
 		if (!retryOfALostReply) {
-			boolean reuse = stored.getRotatedAt() != null && !now.isBefore(stored.getRotatedAt().plus(refreshGrace));
-			if (reuse) {
+			// A token that was rotated and is not a retry of a lost reply is reuse, inside the grace period or after it.
+			// Inside it, a thief can rotate twice (T1 to T2 to T3) and leave the victim's T1 looking like a plain
+			// refusal while T3 stays alive; so the whole chain goes. A token revoked by logout was never rotated.
+			if (stored.getRotatedAt() != null) {
 				revokeChain(stored);
-				log.warn("rotated refresh token reused after the grace period, session revoked: userId={}",
+				log.warn("rotated refresh token reused and not a retry of a lost reply, session revoked: userId={}",
 						stored.getUser().getId());
 			}
 			throw new BadCredentialsException("invalid refresh token");
