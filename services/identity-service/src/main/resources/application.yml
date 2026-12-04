@@ -68,7 +68,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,identityimport
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -121,12 +121,6 @@ jwt:
   refresh-grace-ms: ${IDENTITY_JWT_REFRESH_GRACE_MS:60000}
 
 app:
-  import:
-    # ADR-0017 step 4b: true keeps /api/auth/** at 503 until the monolith's accounts have been copied (an import run is DONE), so a
-    # stack started on this version without scripts/switch-to-identity.sh cannot sign everybody out or hand out id 1 twice.
-    # Development compose sets it; the bench starts switched with nothing to import and sets it false.
-    required: ${IDENTITY_REQUIRE_IMPORT:false}
-    recheck-interval: PT3S
   auth:
     # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
     cookie-secure: ${IDENTITY_COOKIE_SECURE:false}
