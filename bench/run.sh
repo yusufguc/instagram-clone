@@ -91,7 +91,9 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
 fi
 
 # The harness owns the application containers; stop leftovers first so they are not mistaken for something else on their ports.
-APP_SERVICES=(api-gateway core-service moderation-service notification-service media-service)
+# identity-service is one of them (ADR-0017): left out, it was neither rebuilt nor restarted between runs, so a run could measure
+# whatever identity image was built last and keep its database connections across the reset.
+APP_SERVICES=(api-gateway core-service moderation-service notification-service media-service identity-service)
 "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null 2>&1 || true
 for port in 8080 8081 8082 8083 8084 8090 8091 8094 8095 8085 9085 8086 8096; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
