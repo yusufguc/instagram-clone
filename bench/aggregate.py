@@ -34,9 +34,9 @@ def k6_metric(summary, name, field):
 
 
 # The containers that share the application budget (4 CPUs in every version; 2 GiB in total up to v3, 3 GiB from v4); v0 had only the first,
-# v1 added moderation-service, v2 the api-gateway, v3 notification-service, v4 media-service.
+# v1 added moderation-service, v2 the api-gateway, v3 notification-service, v4 media-service, v5 identity-service (ADR-0017).
 APP_BUDGET = ("instaklon-core-service", "instaklon-moderation-service", "instaklon-api-gateway",
-              "instaklon-notification-service", "instaklon-media-service")
+              "instaklon-notification-service", "instaklon-media-service", "instaklon-identity-service")
 
 
 # Result folders written before ADR-0017 step 6 call the container `instaklon-app`; it is the same service as today's
