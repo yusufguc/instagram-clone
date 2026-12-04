@@ -1,5 +1,6 @@
 package com.instaklon.common.security;
 
+import com.instaklon.support.TestSigningKey;
 import com.instaklon.user.Role;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,8 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class JwtAuthenticationFilterTest {
 
-	private final JwtKeys keys = JwtKeys.generate("k1");
-	private final JwtService jwt = new JwtService(keys, 900_000);
+	private final TestSigningKey keys = TestSigningKey.generate("k1");
 	private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(TestVerifiers.over(keys));
 
 	@AfterEach
@@ -42,7 +42,7 @@ class JwtAuthenticationFilterTest {
 
 	@Test
 	void thePrincipalComesFromTheClaims() throws Exception {
-		String token = jwt.generateToken(new UserPrincipal(5L, "c@example.com", Role.ADMIN));
+		String token = keys.accessToken(5L, "c@example.com", Role.ADMIN);
 
 		Authentication auth = run("Bearer " + token);
 
@@ -64,17 +64,14 @@ class JwtAuthenticationFilterTest {
 
 	@Test
 	void aTokenOfAnotherKeyLeavesTheRequestAnonymous() throws Exception {
-		String foreign = new JwtService(JwtKeys.generate("k1"), 900_000).generateToken(new UserPrincipal(5L, "c@example.com", Role.ADMIN));
+		String foreign = TestSigningKey.generate("k1").accessToken(5L, "c@example.com", Role.ADMIN);
 
 		assertThat(run("Bearer " + foreign)).isNull();
 	}
 
 	@Test
 	void anExpiredTokenLeavesTheRequestAnonymous() throws Exception {
-		long now = System.currentTimeMillis();
-		String expired = io.jsonwebtoken.Jwts.builder().header().keyId(keys.kid()).and().issuer("instaklon").subject("5")
-				.claim("email", "c@example.com").claim("role", "USER").issuedAt(new java.util.Date(now - 600_000))
-				.expiration(new java.util.Date(now - 60_000)).signWith(keys.signingKey(), io.jsonwebtoken.Jwts.SIG.RS256).compact();
+		String expired = keys.expiredToken(5L, "c@example.com", Role.USER);
 
 		assertThat(run("Bearer " + expired)).isNull();
 	}
@@ -86,7 +83,7 @@ class JwtAuthenticationFilterTest {
 				() -> "http://127.0.0.1:1/.well-known/jwks.json", java.time.Duration.ofSeconds(5), java.time.Duration.ofMinutes(5)));
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
-		Authentication auth = run(unreachable, "Bearer " + jwt.generateToken(new UserPrincipal(5L, "c@example.com", Role.USER)), response);
+		Authentication auth = run(unreachable, "Bearer " + keys.accessToken(5L, "c@example.com", Role.USER), response);
 
 		assertThat(auth).isNull();
 		assertThat(response.getStatus()).isEqualTo(503);

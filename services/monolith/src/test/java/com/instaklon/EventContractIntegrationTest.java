@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.EventTypes;
 import com.instaklon.events.Topics;
 import com.instaklon.events.post.PostUploadedEvent;
@@ -10,8 +11,6 @@ import com.instaklon.outbox.OutboxRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -66,12 +65,11 @@ class EventContractIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private ResponseEntity<PostResponse> upload(AuthResponse who, String caption) throws IOException {
+	private ResponseEntity<PostResponse> upload(Account who, String caption) throws IOException {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(newPost(caption), headers), PostResponse.class);
@@ -184,7 +182,7 @@ class EventContractIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anUploadPublishesTheAuthorAndTheMediaKeyOfThePost() throws Exception {
-		AuthResponse author = register("contract_author");
+		Account author = register("contract_author");
 		ResponseEntity<PostResponse> response = upload(author, "with fields");
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		Long postId = response.getBody().id();

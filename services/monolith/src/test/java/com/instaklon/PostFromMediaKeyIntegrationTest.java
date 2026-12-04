@@ -1,10 +1,9 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.media.MediaServiceClient;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.grpc.Status;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,16 +62,15 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 		return metrics.counter("instaklon.posts.create_unavailable", "reason", "media_unavailable").count();
 	}
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
 	private static String newKey() {
 		return "posts/" + UUID.randomUUID() + ".png";
 	}
 
-	private <T> ResponseEntity<T> create(AuthResponse who, String mediaKey, String caption, Class<T> type) {
+	private <T> ResponseEntity<T> create(Account who, String mediaKey, String caption, Class<T> type) {
 		HttpHeaders headers = new HttpHeaders();
 		if (who != null) {
 			headers.setBearerAuth(who.accessToken());
@@ -83,13 +81,13 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(body, headers), type);
 	}
 
-	private long postsOf(AuthResponse who) {
+	private long postsOf(Account who) {
 		return jdbc.queryForObject("SELECT count(*) FROM posts WHERE user_id = ?", Long.class, who.userId());
 	}
 
 	@Test
 	void anOwnedKeyBecomesAPendingPostWithTheKeysAndTheEventCarriesThem() {
-		AuthResponse alice = register("mk1_alice");
+		Account alice = register("mk1_alice");
 		String key = newKey();
 		media.thumbnailKey = "posts/thumbnails/" + UUID.randomUUID() + ".jpg";
 
@@ -114,7 +112,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aKeyWithoutAThumbnailGivesAPostWithoutOne() {
-		AuthResponse alice = register("mk1b_alice");
+		Account alice = register("mk1b_alice");
 		media.thumbnailKey = "";
 
 		PostResponse card = create(alice, newKey(), "no thumb", PostResponse.class).getBody();
@@ -124,7 +122,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aKeyThatIsNotTheCallersIsABadRequestWithOneGenericMessageAndNothingIsSaved() {
-		AuthResponse alice = register("mk2_alice");
+		Account alice = register("mk2_alice");
 		media.owned = false;
 
 		ResponseEntity<Map> response = create(alice, newKey(), "not mine", Map.class);
@@ -138,7 +136,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void notOwnedAndUnknownLookTheSameAndAreNotFailuresForTheCircuit() {
-		AuthResponse alice = register("mk2b_alice");
+		Account alice = register("mk2b_alice");
 		media.owned = false;
 
 		// media-service answers owned=false for both; 12 answers in a row must not open the circuit
@@ -152,7 +150,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void whenMediaServiceIsUnavailableTheAnswerIs503TheCounterGoesUpAndNothingIsSaved() {
-		AuthResponse alice = register("mk3_alice");
+		Account alice = register("mk3_alice");
 		media.failWith = Status.UNAVAILABLE;
 		double before = unavailable();
 
@@ -166,7 +164,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void whenMediaServiceIsSlowerThanTheDeadlineTheAnswerIs503WellWithinTwoSeconds() {
-		AuthResponse alice = register("mk4_alice");
+		Account alice = register("mk4_alice");
 		media.delayMillis = 3_000;
 		double before = unavailable();
 
@@ -182,7 +180,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void afterEnoughFailuresTheCircuitOpensAndMediaServiceSeesNoMoreCheckOwnerCalls() {
-		AuthResponse alice = register("mk5_alice");
+		Account alice = register("mk5_alice");
 		media.failWith = Status.UNAVAILABLE;
 		for (int i = 0; i < 10; i++) {
 			create(alice, newKey(), "tripping", Map.class);
@@ -202,7 +200,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aKeyThatAlreadyHasAPostIs409ForItsOwner() {
-		AuthResponse alice = register("mk6_alice");
+		Account alice = register("mk6_alice");
 		String key = newKey();
 		assertThat(create(alice, key, "first", PostResponse.class).getStatusCode().value()).isEqualTo(201);
 
@@ -218,7 +216,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theCallCarriesTheTraceContextToMediaService() {
-		AuthResponse alice = register("mk7_alice");
+		Account alice = register("mk7_alice");
 
 		create(alice, newKey(), "traced", PostResponse.class);
 
@@ -228,7 +226,7 @@ class PostFromMediaKeyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aBadCaptionOrAMissingKeyIsRefusedWithoutAskingMediaService() {
-		AuthResponse alice = register("mk8_alice");
+		Account alice = register("mk8_alice");
 
 		assertThat(create(alice, newKey(), "  ", Map.class).getStatusCode().value()).isEqualTo(400);
 		assertThat(create(alice, newKey(), "x".repeat(2201), Map.class).getStatusCode().value()).isEqualTo(400);

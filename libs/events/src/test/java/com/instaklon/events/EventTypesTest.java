@@ -1,10 +1,6 @@
 package com.instaklon.events;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.instaklon.events.identity.IdentityImportEnd;
-import com.instaklon.events.identity.IdentityImportedLink;
-import com.instaklon.events.identity.IdentityImportedToken;
-import com.instaklon.events.identity.IdentityImportedUser;
 import com.instaklon.events.media.MediaImportedEvent;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
@@ -37,11 +33,7 @@ class EventTypesTest {
 			new ReviewItemSeededEvent(7L, 3L, "ayse", "sunset", "posts/abc.png", 1_700_000_000_123L, ModerationVerdict.FLAGGED),
 			new UserEvent(7L, "ayse"),
 			new NotificationImportedEvent(UUID.randomUUID(), 7L, NotificationType.LIKE, 3L, 9L, true, 1_700_000_000_789L),
-			new MediaImportedEvent("posts/abc.png", "posts/t_abc.png", 3L, 7L, 1_700_000_000_123L),
-			new IdentityImportedUser("run-1", 7L, "ayse", "a@x.io", "$2a$10$abc", "USER", 1_700_000_000_123_456L),
-			new IdentityImportedToken("run-1", 11L, 7L, "nonce", 1_700_000_000_123_456L, false, 1_700_000_000_123_456L, null),
-			new IdentityImportedLink("run-1", 11L, 12L),
-			new IdentityImportEnd("run-1", 1, 2, 1));
+			new MediaImportedEvent("posts/abc.png", "posts/t_abc.png", 3L, 7L, 1_700_000_000_123L));
 
 	@Test
 	void everyRegisteredTypeHasASampleHere() {

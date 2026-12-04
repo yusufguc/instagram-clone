@@ -1,10 +1,9 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -24,15 +23,14 @@ class PostMediaKeyUniqueTest extends IntegrationTestBase {
 	@Autowired
 	PostRepository posts;
 
-	private Post post(AuthResponse author, String mediaKey) {
+	private Post post(Account author, String mediaKey) {
 		return posts.saveAndFlush(Post.builder().userId(author.userId()).caption("uniq").status(PostStatus.PUBLISHED)
 				.mediaKey(mediaKey).build());
 	}
 
 	@Test
 	void aSecondPostWithAnExistingMediaKeyIsRefused() {
-		AuthResponse author = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("uniq_author", "uniq_author@example.com", "password123"), AuthResponse.class).getBody();
+		Account author = accounts.register("uniq_author", "uniq_author@example.com");
 		String key = "m/uniq-" + UUID.randomUUID();
 		post(author, key);
 
@@ -42,8 +40,7 @@ class PostMediaKeyUniqueTest extends IntegrationTestBase {
 
 	@Test
 	void postsWithoutAPhotoMayBeManyAndDifferentKeysAreFine() {
-		AuthResponse author = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("uniq_author2", "uniq_author2@example.com", "password123"), AuthResponse.class).getBody();
+		Account author = accounts.register("uniq_author2", "uniq_author2@example.com");
 		post(author, null);
 		post(author, null);
 		post(author, "m/uniq-" + UUID.randomUUID());

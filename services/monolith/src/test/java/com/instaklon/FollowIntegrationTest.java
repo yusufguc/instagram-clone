@@ -1,11 +1,10 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.follow.FollowStatus;
 import com.instaklon.follow.dto.FollowRequestResponse;
 import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.follow.dto.PendingCountResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
 import com.instaklon.user.dto.UserResponse;
 import com.instaklon.user.dto.UserSummaryResponse;
@@ -30,11 +29,8 @@ class FollowIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	TestRestTemplate restTemplate;
 
-	private AuthResponse register(String username, String email) {
-		ResponseEntity<AuthResponse> response = restTemplate.postForEntity(
-				"/api/auth/register", new RegisterRequest(username, email, "password123"), AuthResponse.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		return response.getBody();
+	private Account register(String username, String email) {
+		return accounts.register(username, email);
 	}
 
 	private HttpHeaders authHeaders(String accessToken) {
@@ -45,8 +41,8 @@ class FollowIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void followingAPublicAccountIsImmediatelyAccepted() {
-		AuthResponse follower = register("pub_follower", "pub_follower@example.com");
-		AuthResponse followee = register("pub_followee", "pub_followee@example.com");
+		Account follower = register("pub_follower", "pub_follower@example.com");
+		Account followee = register("pub_followee", "pub_followee@example.com");
 
 		ResponseEntity<FollowResponse> response = restTemplate.exchange(
 				"/api/users/" + followee.userId() + "/follow", HttpMethod.POST,
@@ -58,8 +54,8 @@ class FollowIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void followingAPrivateAccountRequiresApproval() {
-		AuthResponse follower = register("priv_follower", "priv_follower@example.com");
-		AuthResponse followee = register("priv_followee", "priv_followee@example.com");
+		Account follower = register("priv_follower", "priv_follower@example.com");
+		Account followee = register("priv_followee", "priv_followee@example.com");
 
 		ResponseEntity<UserResponse> privacyResponse = restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
 				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(followee.accessToken())),
@@ -93,9 +89,9 @@ class FollowIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void followersAndFollowingListsAreVisibleToAnyoneForAPublicAccount() {
-		AuthResponse userA = register("list_user_a", "list_user_a@example.com");
-		AuthResponse userB = register("list_user_b", "list_user_b@example.com");
-		AuthResponse stranger = register("list_stranger", "list_stranger@example.com");
+		Account userA = register("list_user_a", "list_user_a@example.com");
+		Account userB = register("list_user_b", "list_user_b@example.com");
+		Account stranger = register("list_stranger", "list_stranger@example.com");
 
 		restTemplate.exchange("/api/users/" + userA.userId() + "/follow", HttpMethod.POST,
 				new HttpEntity<>(authHeaders(userB.accessToken())), FollowResponse.class);
@@ -119,10 +115,10 @@ class FollowIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPrivateAccountsFollowListsAreOpenToItsOwnerAndApprovedFollowersOnly() {
-		AuthResponse owner = register("private_owner", "private_owner@example.com");
-		AuthResponse stranger = register("private_stranger", "private_stranger@example.com");
-		AuthResponse insider = register("private_insider", "private_insider@example.com");
-		AuthResponse applicant = register("private_applicant", "private_applicant@example.com");
+		Account owner = register("private_owner", "private_owner@example.com");
+		Account stranger = register("private_stranger", "private_stranger@example.com");
+		Account insider = register("private_insider", "private_insider@example.com");
+		Account applicant = register("private_applicant", "private_applicant@example.com");
 
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
 				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())),
@@ -150,8 +146,8 @@ class FollowIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anApprovedFollowerLosesAccessToTheListsWhenTheyUnfollow() {
-		AuthResponse owner = register("private_owner2", "private_owner2@example.com");
-		AuthResponse insider = register("private_insider2", "private_insider2@example.com");
+		Account owner = register("private_owner2", "private_owner2@example.com");
+		Account insider = register("private_insider2", "private_insider2@example.com");
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH,
 				new HttpEntity<>(new UpdatePrivacyRequest(true), authHeaders(owner.accessToken())),
 				UserResponse.class);
@@ -168,17 +164,17 @@ class FollowIntegrationTest extends IntegrationTestBase {
 		assertThat(listStatus(url, insider)).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
-	private HttpStatus listStatus(String url, AuthResponse viewer) {
+	private HttpStatus listStatus(String url, Account viewer) {
 		return (HttpStatus) restTemplate.exchange(url, HttpMethod.GET,
 				new HttpEntity<>(authHeaders(viewer.accessToken())), String.class).getStatusCode();
 	}
 
 	@Test
 	void thePendingRequestCountIgnoresAcceptedFollowsAndTracksApprovals() {
-		AuthResponse owner = register("fr_cnt_owner", "fr_cnt_owner@example.com");
-		AuthResponse a = register("fr_cnt_a", "fr_cnt_a@example.com");
-		AuthResponse b = register("fr_cnt_b", "fr_cnt_b@example.com");
-		AuthResponse other = register("fr_cnt_other", "fr_cnt_other@example.com");
+		Account owner = register("fr_cnt_owner", "fr_cnt_owner@example.com");
+		Account a = register("fr_cnt_a", "fr_cnt_a@example.com");
+		Account b = register("fr_cnt_b", "fr_cnt_b@example.com");
+		Account other = register("fr_cnt_other", "fr_cnt_other@example.com");
 		assertThat(pendingCount(owner)).isZero();
 
 		// a public account's follows are accepted at once and are not requests
@@ -200,7 +196,7 @@ class FollowIntegrationTest extends IntegrationTestBase {
 		assertThat(pendingCount(owner)).isEqualTo(1);
 	}
 
-	private long pendingCount(AuthResponse who) {
+	private long pendingCount(Account who) {
 		return restTemplate.exchange("/api/follow-requests/count", HttpMethod.GET,
 				new HttpEntity<>(authHeaders(who.accessToken())), PendingCountResponse.class).getBody().count();
 	}

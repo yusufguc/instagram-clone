@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.outbox.OutboxRelay;
 import com.instaklon.outbox.OutboxRepository;
@@ -7,8 +8,6 @@ import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import jakarta.persistence.EntityManagerFactory;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
@@ -57,59 +56,58 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	EntityManagerFactory entityManagerFactory;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private HttpEntity<Void> as(AuthResponse who) {
+	private HttpEntity<Void> as(Account who) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(headers);
 	}
 
-	private <B> HttpEntity<B> as(AuthResponse who, B body) {
+	private <B> HttpEntity<B> as(Account who, B body) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(body, headers);
 	}
 
-	private Post publishedPost(AuthResponse author, String caption) {
+	private Post publishedPost(Account author, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption)
 				.status(PostStatus.PUBLISHED).build());
 	}
 
-	private void follow(AuthResponse follower, AuthResponse followee) {
+	private void follow(Account follower, Account followee) {
 		restTemplate.exchange("/api/users/" + followee.userId() + "/follow", HttpMethod.POST, as(follower), String.class);
 	}
 
-	private void like(AuthResponse who, Post post) {
+	private void like(Account who, Post post) {
 		restTemplate.exchange("/api/posts/" + post.getId() + "/like", HttpMethod.POST, as(who), String.class);
 	}
 
-	private void comment(AuthResponse who, Post post, String body) {
+	private void comment(Account who, Post post, String body) {
 		restTemplate.exchange("/api/posts/" + post.getId() + "/comments", HttpMethod.POST,
 				as(who, new CommentRequest(body)), String.class);
 	}
 
-	private List<PostResponse> feed(AuthResponse who) {
+	private List<PostResponse> feed(Account who) {
 		return Arrays.asList(restTemplate.exchange("/api/feed", HttpMethod.GET, as(who), PostResponse[].class).getBody());
 	}
 
-	private List<PostResponse> discover(AuthResponse who) {
+	private List<PostResponse> discover(Account who) {
 		return Arrays.asList(restTemplate.exchange("/api/discover", HttpMethod.GET, as(who), PostResponse[].class).getBody());
 	}
 
-	private PostResponse byId(AuthResponse who, Post post) {
+	private PostResponse byId(Account who, Post post) {
 		return restTemplate.exchange("/api/posts/" + post.getId(), HttpMethod.GET, as(who), PostResponse.class).getBody();
 	}
 
 	@Test
 	void feedCardsCarryAuthorCountsAndWhetherTheViewerLikedIt() {
-		AuthResponse alice = register("enr_alice");
-		AuthResponse bob = register("enr_bob");
-		AuthResponse carol = register("enr_carol");
-		AuthResponse dave = register("enr_dave");
+		Account alice = register("enr_alice");
+		Account bob = register("enr_bob");
+		Account carol = register("enr_carol");
+		Account dave = register("enr_dave");
 		Post post = publishedPost(alice, "hello");
 		follow(bob, alice);
 		follow(dave, alice);
@@ -135,9 +133,9 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void discoverAndSinglePostAreEnrichedPerViewerToo() {
-		AuthResponse alice = register("enr2_alice");
-		AuthResponse bob = register("enr2_bob");
-		AuthResponse eve = register("enr2_eve");
+		Account alice = register("enr2_alice");
+		Account bob = register("enr2_bob");
+		Account eve = register("enr2_eve");
 		Post post = publishedPost(alice, "trending");
 		like(bob, post);
 		comment(bob, post, "first");
@@ -160,8 +158,8 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPostNobodyTouchedHasZeroCountsAndNoImage() {
-		AuthResponse alice = register("enr3_alice");
-		AuthResponse bob = register("enr3_bob");
+		Account alice = register("enr3_alice");
+		Account bob = register("enr3_bob");
 		Post post = publishedPost(alice, "quiet");
 		follow(bob, alice);
 
@@ -180,9 +178,9 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void unlikingIsReflectedInTheCard() {
-		AuthResponse alice = register("enr4_alice");
-		AuthResponse bob = register("enr4_bob");
-		AuthResponse carol = register("enr4_carol");
+		Account alice = register("enr4_alice");
+		Account bob = register("enr4_bob");
+		Account carol = register("enr4_carol");
 		Post post = publishedPost(alice, "toggle");
 		follow(bob, alice);
 		like(bob, post);
@@ -197,9 +195,9 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPostWhoseLastLikeWasTakenBackLeavesDiscover() {
-		AuthResponse alice = register("enr6_alice");
-		AuthResponse bob = register("enr6_bob");
-		AuthResponse carol = register("enr6_carol");
+		Account alice = register("enr6_alice");
+		Account bob = register("enr6_bob");
+		Account carol = register("enr6_carol");
 		Post kept = publishedPost(alice, "keeps one like");
 		Post dropped = publishedPost(alice, "loses its only like");
 		like(bob, kept);
@@ -227,8 +225,8 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 	// depend on how many posts it holds.
 	@Test
 	void feedCostsTheSameNumberOfQueriesForTwoPostsAndForTwelve() throws InterruptedException {
-		AuthResponse viewer = register("enr5_viewer");
-		List<AuthResponse> authors = List.of(register("enr5_a1"), register("enr5_a2"), register("enr5_a3"));
+		Account viewer = register("enr5_viewer");
+		List<Account> authors = List.of(register("enr5_a1"), register("enr5_a2"), register("enr5_a3"));
 		authors.forEach((author) -> follow(viewer, author));
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 

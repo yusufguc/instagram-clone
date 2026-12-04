@@ -1,11 +1,10 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.engagement.dto.CommentResponse;
 import com.instaklon.engagement.dto.LikeResponse;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -30,10 +29,8 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	TestRestTemplate restTemplate;
 
-	private AuthResponse register(String username, String email) {
-		return restTemplate.postForEntity(
-				"/api/auth/register", new RegisterRequest(username, email, "password123"), AuthResponse.class)
-				.getBody();
+	private Account register(String username, String email) {
+		return accounts.register(username, email);
 	}
 
 	private HttpHeaders authHeaders(String accessToken) {
@@ -63,8 +60,8 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void likingTwiceIsRejectedAndUnlikeRemovesIt() throws Exception {
-		AuthResponse author = register("eng_author", "eng_author@example.com");
-		AuthResponse liker = register("eng_liker", "eng_liker@example.com");
+		Account author = register("eng_author", "eng_author@example.com");
+		Account liker = register("eng_liker", "eng_liker@example.com");
 		PostResponse post = createPublishedPost(author.accessToken(), "likeable post");
 
 		ResponseEntity<LikeResponse> likeResponse = restTemplate.exchange(
@@ -87,8 +84,8 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void commentsCanBeAddedAndListed() throws Exception {
-		AuthResponse author = register("eng_author2", "eng_author2@example.com");
-		AuthResponse commenter = register("eng_commenter", "eng_commenter@example.com");
+		Account author = register("eng_author2", "eng_author2@example.com");
+		Account commenter = register("eng_commenter", "eng_commenter@example.com");
 		PostResponse post = createPublishedPost(author.accessToken(), "commentable post");
 
 		restTemplate.exchange("/api/posts/" + post.id() + "/comments", HttpMethod.POST,
@@ -105,9 +102,9 @@ class EngagementIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void feedShowsFollowedUsersPostsAndDiscoverShowsTrending() throws Exception {
-		AuthResponse follower = register("eng_follower", "eng_follower@example.com");
-		AuthResponse followee = register("eng_followee", "eng_followee@example.com");
-		AuthResponse liker = register("eng_liker2", "eng_liker2@example.com");
+		Account follower = register("eng_follower", "eng_follower@example.com");
+		Account followee = register("eng_followee", "eng_followee@example.com");
+		Account liker = register("eng_liker2", "eng_liker2@example.com");
 
 		PostResponse post = createPublishedPost(followee.accessToken(), "feed post");
 

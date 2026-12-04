@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
@@ -12,8 +13,6 @@ import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -60,14 +59,13 @@ class PendingPostSweeperIntegrationTest extends IntegrationTestBase {
 	@Value("${app.moderation.max-attempts}")
 	int maxAttempts;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
 	/** A real post that has been through moderation: the verdict is delivered as moderation-service would. */
 	private Long publishedPost(String username) throws IOException {
-		AuthResponse author = register(username);
+		Account author = register(username);
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
 		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(newPost("sweeper test"), headers), PostResponse.class)

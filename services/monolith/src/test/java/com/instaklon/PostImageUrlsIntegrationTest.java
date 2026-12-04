@@ -1,12 +1,11 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.media.MediaServiceClient;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.grpc.Status;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -61,39 +60,38 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 		return metrics.counter("instaklon.posts.images_skipped", "reason", "media_unavailable").count();
 	}
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private HttpEntity<Void> as(AuthResponse who) {
+	private HttpEntity<Void> as(Account who) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(headers);
 	}
 
-	private Post publishedPostWithImage(AuthResponse author, String caption) {
+	private Post publishedPostWithImage(Account author, String caption) {
 		String key = "posts/" + UUID.randomUUID() + ".png";
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED)
 				.mediaKey(key).thumbnailKey(key + ".thumb.jpg").build());
 	}
 
-	private Post publishedPostWithoutImage(AuthResponse author, String caption) {
+	private Post publishedPostWithoutImage(Account author, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED).build());
 	}
 
-	private void follow(AuthResponse follower, AuthResponse followee) {
+	private void follow(Account follower, Account followee) {
 		restTemplate.exchange("/api/users/" + followee.userId() + "/follow", HttpMethod.POST, as(follower), String.class);
 	}
 
-	private List<PostResponse> feed(AuthResponse who) {
+	private List<PostResponse> feed(Account who) {
 		return Arrays.asList(restTemplate.exchange("/api/feed", HttpMethod.GET, as(who), PostResponse[].class).getBody());
 	}
 
 	@Test
 	void aPageOfPostsCostsOneCallThatCarriesEveryPhotoAndThumbnailKey() {
-		AuthResponse alice = register("img1_alice");
-		AuthResponse bob = register("img1_bob");
+		Account alice = register("img1_alice");
+		Account bob = register("img1_bob");
 		Post first = publishedPostWithImage(alice, "first");
 		Post second = publishedPostWithImage(alice, "second");
 		Post third = publishedPostWithImage(alice, "third");
@@ -118,8 +116,8 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPageWithoutAnyImageMakesNoCall() {
-		AuthResponse alice = register("img2_alice");
-		AuthResponse bob = register("img2_bob");
+		Account alice = register("img2_alice");
+		Account bob = register("img2_bob");
 		publishedPostWithoutImage(alice, "text only");
 		follow(bob, alice);
 
@@ -132,7 +130,7 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aSinglePostAndAProfilePageAskForTheirImagesTheSameWay() {
-		AuthResponse alice = register("img3_alice");
+		Account alice = register("img3_alice");
 		Post post = publishedPostWithImage(alice, "mine");
 
 		PostResponse single = restTemplate.exchange("/api/posts/" + post.getId(), HttpMethod.GET, as(alice), PostResponse.class).getBody();
@@ -144,8 +142,8 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void whenMediaServiceIsUnavailableThePageIsAnsweredWithoutImagesAndTheCounterGoesUp() {
-		AuthResponse alice = register("img4_alice");
-		AuthResponse bob = register("img4_bob");
+		Account alice = register("img4_alice");
+		Account bob = register("img4_bob");
 		publishedPostWithImage(alice, "no picture today");
 		follow(bob, alice);
 		media.failWith = Status.UNAVAILABLE;
@@ -160,8 +158,8 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void whenMediaServiceIsSlowerThanTheDeadlineThePageIsAnsweredWithoutImagesQuickly() {
-		AuthResponse alice = register("img5_alice");
-		AuthResponse bob = register("img5_bob");
+		Account alice = register("img5_alice");
+		Account bob = register("img5_bob");
 		publishedPostWithImage(alice, "slow");
 		follow(bob, alice);
 		media.delayMillis = 3_000;
@@ -179,8 +177,8 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void afterEnoughFailuresTheCircuitOpensAndMediaServiceSeesNoMoreCalls() {
-		AuthResponse alice = register("img6_alice");
-		AuthResponse bob = register("img6_bob");
+		Account alice = register("img6_alice");
+		Account bob = register("img6_bob");
 		publishedPostWithImage(alice, "tripping");
 		follow(bob, alice);
 		media.failWith = Status.UNAVAILABLE;
@@ -201,8 +199,8 @@ class PostImageUrlsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theCallCarriesTheTraceContextToMediaService() {
-		AuthResponse alice = register("img7_alice");
-		AuthResponse bob = register("img7_bob");
+		Account alice = register("img7_alice");
+		Account bob = register("img7_bob");
 		publishedPostWithImage(alice, "traced");
 		follow(bob, alice);
 

@@ -27,8 +27,7 @@ import java.util.function.Supplier;
 
 /**
  * Verifies access tokens the way every other service does (ADR-0017 step 3): against the key set at a JWKS URI, RS256 only,
- * issuer {@code instaklon}, no clock skew. Today that URI is this application's own (it still signs), after the switch it
- * is identity-service's; nothing here changes then.
+ * issuer {@code instaklon}, no clock skew. The URI is identity-service's key set; this application signs nothing.
  *
  * A token that is not valid is a {@link BadJwtException}. Any other {@link JwtException} means the token could not be
  * checked (the key set is unreachable and nothing is cached): not the caller's fault, so not a verdict on the token.
@@ -50,8 +49,7 @@ public class AccessTokenVerifier {
 	}
 
 	/**
-	 * The URI is resolved on the first token, not at startup: its default is this application's own address, whose port
-	 * is only known once the web server runs.
+	 * The URI is resolved on the first token, not at startup, so identity-service need not be up when this one starts.
 	 */
 	public static AccessTokenVerifier overJwksUri(Supplier<String> jwksUri, Duration minRefetchInterval, Duration cacheTtl) {
 		return new AccessTokenVerifier(new Supplier<>() {

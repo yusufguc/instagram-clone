@@ -1,13 +1,12 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.Table;
@@ -52,12 +51,11 @@ class NotificationsTableIsArchiveIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	KafkaListenerEndpointRegistry listeners;
 
-	private AuthResponse register(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account register(String name) {
+		return accounts.register(name, name + "@example.com");
 	}
 
-	private HttpEntity<Object> as(AuthResponse who, Object body) {
+	private HttpEntity<Object> as(Account who, Object body) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(body, headers);
@@ -73,8 +71,8 @@ class NotificationsTableIsArchiveIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void likeCommentFollowAndRejectionQueueEventsAndLeaveTheTableAlone() throws Exception {
-		AuthResponse author = register("arch_author");
-		AuthResponse fan = register("arch_fan");
+		Account author = register("arch_author");
+		Account fan = register("arch_fan");
 		Post post = posts.save(Post.builder().userId(author.userId()).caption("arch").status(PostStatus.PUBLISHED)
 				.mediaKey("m/arch-" + java.util.UUID.randomUUID()).thumbnailKey("t/arch").build());
 		Post pending = posts.save(Post.builder().userId(author.userId()).caption("arch pending").status(PostStatus.PENDING)
