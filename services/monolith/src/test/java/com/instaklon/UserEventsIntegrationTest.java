@@ -3,75 +3,28 @@ package com.instaklon;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.Topics;
 import com.instaklon.events.user.UserEvent;
-import com.instaklon.outbox.OutboxEvent;
-import com.instaklon.outbox.OutboxRepository;
-import com.instaklon.user.AuthService;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
+import com.instaklon.support.TestAccounts.Account;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.common.config.ConfigResource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** user-events (ADR-0013): one message per user created, in the registration's transaction, and a seed for the users that exist. */
+/** user-events (ADR-0013): the topic is compacted, and a seed writes a message for the users that exist (the events themselves are identity-service's since ADR-0017). */
 class UserEventsIntegrationTest extends IntegrationTestBase {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	@Autowired
-	TestRestTemplate restTemplate;
-
-	@Autowired
-	OutboxRepository outboxRepository;
-
-	@Autowired
-	AuthService authService;
-
-	@Autowired
-	TransactionTemplate transactionTemplate;
-
-	@Autowired
 	JdbcTemplate jdbc;
-
-	private List<OutboxEvent> userRows(String key) {
-		return outboxRepository.findAll().stream()
-				.filter(e -> e.getTopic().equals(Topics.USER_EVENTS) && e.getEventKey().equals(key)).toList();
-	}
-
-	@Test
-	void registrationWritesOneUserEventKeyedByTheUserId() throws Exception {
-		AuthResponse user = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("ue_ayse", "ue_ayse@example.com", "password123"), AuthResponse.class).getBody();
-
-		List<OutboxEvent> rows = userRows(user.userId().toString());
-
-		assertThat(rows).hasSize(1);
-		assertThat(rows.get(0).getPayloadType()).isEqualTo("user");
-		assertThat(JSON.readValue(rows.get(0).getPayload(), UserEvent.class)).isEqualTo(new UserEvent(user.userId(), "ue_ayse"));
-	}
-
-	@Test
-	void aRolledBackRegistrationLeavesNoUserEvent() {
-		assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
-			authService.register(new RegisterRequest("ue_ghost", "ue_ghost@example.com", "password123"));
-			throw new IllegalStateException("something later in the same transaction failed");
-		})).isInstanceOf(IllegalStateException.class);
-
-		assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE username = 'ue_ghost'", Long.class)).isZero();
-		assertThat(outboxRepository.findAll()).noneMatch(e -> e.getTopic().equals(Topics.USER_EVENTS) && e.getPayload().contains("ue_ghost"));
-	}
 
 	@Test
 	void theTopicIsCompacted() throws Exception {
@@ -85,10 +38,8 @@ class UserEventsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theSeedWritesOneEventPerExistingUser() throws Exception {
-		AuthResponse first = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("seed_u1", "seed_u1@example.com", "password123"), AuthResponse.class).getBody();
-		AuthResponse second = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("seed_u2", "seed_u2@example.com", "password123"), AuthResponse.class).getBody();
+		Account first = accounts.register("seed_u1");
+		Account second = accounts.register("seed_u2");
 		jdbc.update("DELETE FROM outbox_events WHERE topic = ?", Topics.USER_EVENTS);
 
 		jdbc.execute(new String(new ClassPathResource("db/migration/V21__seed_user_events.sql").getInputStream().readAllBytes(),

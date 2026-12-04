@@ -1,9 +1,5 @@
 package com.instaklon.events;
 
-import com.instaklon.events.identity.IdentityImportEnd;
-import com.instaklon.events.identity.IdentityImportedLink;
-import com.instaklon.events.identity.IdentityImportedToken;
-import com.instaklon.events.identity.IdentityImportedUser;
 import com.instaklon.events.media.MediaImportedEvent;
 import com.instaklon.events.moderation.PostModeratedEvent;
 import com.instaklon.events.moderation.PostReviewedEvent;
@@ -33,9 +29,6 @@ import java.util.Map;
  * <li>{@value #USER} -> {@link UserEvent}, on {@link Topics#USER_EVENTS}</li>
  * <li>{@value #NOTIFICATION_IMPORTED} -> {@link NotificationImportedEvent}, on {@link Topics#NOTIFICATION_IMPORTS}</li>
  * <li>{@value #MEDIA_IMPORTED} -> {@link MediaImportedEvent}, on {@link Topics#MEDIA_IMPORTS}</li>
- * <li>{@value #IDENTITY_IMPORTED_USER}, {@value #IDENTITY_IMPORTED_TOKEN}, {@value #IDENTITY_IMPORTED_LINK}, {@value #IDENTITY_IMPORT_END}
- * -> {@link IdentityImportedUser}, {@link IdentityImportedToken}, {@link IdentityImportedLink}, {@link IdentityImportEnd},
- * on {@link Topics#IDENTITY_IMPORTS}</li>
  * </ul>
  *
  * Each entry also remembers the class name the type had before the registry existed ({@code legacyClassName}).
@@ -52,10 +45,6 @@ public final class EventTypes {
 	public static final String USER = "user";
 	public static final String NOTIFICATION_IMPORTED = "notification-imported";
 	public static final String MEDIA_IMPORTED = "media-imported";
-	public static final String IDENTITY_IMPORTED_USER = "identity-imported-user";
-	public static final String IDENTITY_IMPORTED_TOKEN = "identity-imported-token";
-	public static final String IDENTITY_IMPORTED_LINK = "identity-imported-link";
-	public static final String IDENTITY_IMPORT_END = "identity-import-end";
 
 	/** One registered type. {@code legacyClassName} is null for types that never travelled under a class name. */
 	public record Entry(String name, Class<?> type, String legacyClassName) {
@@ -70,11 +59,7 @@ public final class EventTypes {
 			new Entry(REVIEW_ITEM_SEEDED, ReviewItemSeededEvent.class, null),
 			new Entry(USER, UserEvent.class, null),
 			new Entry(NOTIFICATION_IMPORTED, NotificationImportedEvent.class, null),
-			new Entry(MEDIA_IMPORTED, MediaImportedEvent.class, null),
-			new Entry(IDENTITY_IMPORTED_USER, IdentityImportedUser.class, null),
-			new Entry(IDENTITY_IMPORTED_TOKEN, IdentityImportedToken.class, null),
-			new Entry(IDENTITY_IMPORTED_LINK, IdentityImportedLink.class, null),
-			new Entry(IDENTITY_IMPORT_END, IdentityImportEnd.class, null));
+			new Entry(MEDIA_IMPORTED, MediaImportedEvent.class, null));
 
 	private EventTypes() {
 	}

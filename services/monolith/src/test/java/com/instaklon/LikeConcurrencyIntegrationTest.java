@@ -1,11 +1,10 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.engagement.LikeRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -47,13 +46,12 @@ class LikeConcurrencyIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	StringRedisTemplate redis;
 
-	private AuthResponse register(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account register(String name) {
+		return accounts.register(name, name + "@example.com");
 	}
 
 	/** Sends the same request from many threads at the same moment and returns every status. */
-	private List<Integer> together(HttpMethod method, String path, AuthResponse who) throws Exception {
+	private List<Integer> together(HttpMethod method, String path, Account who) throws Exception {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		ExecutorService pool = Executors.newFixedThreadPool(THREADS);
@@ -81,8 +79,8 @@ class LikeConcurrencyIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void concurrentLikesAndUnlikesNeverAnswerWithAServerError() throws Exception {
-		AuthResponse author = register("lc_author");
-		AuthResponse fan = register("lc_fan");
+		Account author = register("lc_author");
+		Account fan = register("lc_fan");
 		Long post = postRepository.save(Post.builder().userId(author.userId()).caption("race").status(PostStatus.PUBLISHED).build()).getId();
 		String path = "/api/posts/" + post + "/like";
 

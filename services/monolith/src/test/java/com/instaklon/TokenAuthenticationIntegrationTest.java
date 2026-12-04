@@ -1,13 +1,15 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
+import com.instaklon.support.TestIdentity;
 import com.instaklon.user.Role;
-import com.instaklon.user.User;
-import com.instaklon.user.UserRepository;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.LoginRequest;
-import com.instaklon.user.dto.RegisterRequest;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import com.instaklon.user.dto.UserResponse;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -23,25 +25,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Access tokens are RS256 and carry id, email and role, so a request is authenticated from the token alone
- * (ADR-0010): no user is looked up per request, and a token that is not ours is a 401.
+ * (ADR-0010): no user is looked up per request, and a token that is not identity-service's is a 401.
  */
 class TokenAuthenticationIntegrationTest extends IntegrationTestBase {
 
 	@Autowired
 	TestRestTemplate restTemplate;
-
-	@Autowired
-	UserRepository userRepository;
-
-	private AuthResponse register(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
-	}
-
-	private String login(String name) {
-		return restTemplate.postForEntity("/api/auth/login", new LoginRequest(name + "@example.com", "password123"),
-				AuthResponse.class).getBody().accessToken();
-	}
 
 	private int status(String path, String token) {
 		HttpHeaders headers = new HttpHeaders();
@@ -56,32 +45,33 @@ class TokenAuthenticationIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void theIssuedTokenIsRs256WithAKeyIdAndTheUsersClaims() {
-		AuthResponse user = register("ta_claims");
+	void aTokenWithIdentitysClaimsAuthenticatesAndMeAnswersWithTheTokensEmailAndRole() {
+		Account user = accounts.register("ta_claims");
 
-		String header = part(user.accessToken(), 0);
-		String payload = part(user.accessToken(), 1);
-
-		assertThat(header).contains("\"alg\":\"RS256\"").contains("\"kid\":\"");
-		assertThat(payload).contains("\"sub\":\"" + user.userId() + "\"").contains("\"email\":\"ta_claims@example.com\"")
-				.contains("\"role\":\"USER\"").contains("\"iss\":\"instaklon\"");
-		assertThat(status("/api/users/me", user.accessToken())).isEqualTo(200);
+		assertThat(part(user.accessToken(), 0)).contains("\"alg\":\"RS256\"").contains("\"kid\":\"");
+		assertThat(part(user.accessToken(), 1)).contains("\"sub\":\"" + user.userId() + "\"").contains("\"iss\":\"instaklon\"");
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(user.accessToken());
+		UserResponse me = restTemplate.exchange("/api/users/me", HttpMethod.GET, new HttpEntity<>(headers), UserResponse.class).getBody();
+		assertThat(me.id()).isEqualTo(user.userId());
+		assertThat(me.username()).isEqualTo("ta_claims");
+		assertThat(me.email()).isEqualTo("ta_claims@example.com");
+		assertThat(me.role()).isEqualTo(Role.USER);
 	}
 
 	@Test
-	void anOldHs256TokenIsAnswered401() {
-		register("ta_old");
-		String hs256 = Jwts.builder().subject("ta_old@example.com").issuedAt(new Date())
-				.expiration(new Date(System.currentTimeMillis() + 900_000))
-				.signWith(Keys.hmacShaKeyFor("dev-only-secret-change-before-any-real-deployment-0123456789".getBytes(StandardCharsets.UTF_8)))
-				.compact();
+	void anOldHs256TokenIsAnswered401() throws JOSEException {
+		accounts.register("ta_old");
+		SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), new JWTClaimsSet.Builder().subject("ta_old@example.com")
+				.issueTime(new Date()).expirationTime(new Date(System.currentTimeMillis() + 900_000)).build());
+		jwt.sign(new MACSigner("dev-only-secret-change-before-any-real-deployment-0123456789".getBytes(StandardCharsets.UTF_8)));
 
-		assertThat(status("/api/users/me", hs256)).isEqualTo(401);
+		assertThat(status("/api/users/me", jwt.serialize())).isEqualTo(401);
 	}
 
 	@Test
 	void aTokenWithATamperedRoleIsAnswered401() {
-		String token = register("ta_tamper").accessToken();
+		String token = accounts.register("ta_tamper").accessToken();
 		String[] parts = token.split("\\.");
 		String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
 				part(token, 1).replace("\"role\":\"USER\"", "\"role\":\"ADMIN\"").getBytes(StandardCharsets.UTF_8));
@@ -90,34 +80,18 @@ class TokenAuthenticationIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void theRoleInTheTokenDecidesNotTheDatabaseRow() {
-		register("ta_role");
-		String userToken = login("ta_role");
-		User row = userRepository.findByEmail("ta_role@example.com").orElseThrow();
-		row.setRole(Role.ADMIN);
-		userRepository.save(row);
+	void theRoleInTheTokenDecidesNotAnyStoredRow() {
+		Account user = accounts.register("ta_role");
+		String adminToken = accounts.tokenFor(user.userId(), user.email(), Role.ADMIN);
 
-		assertThat(status("/api/admin/moderation/flagged", userToken)).as("the old token still says USER").isEqualTo(403);
-		assertThat(status("/api/admin/moderation/flagged", login("ta_role"))).as("the next token says ADMIN: authorized, but the monolith no longer serves the endpoint (ADR-0012)").isEqualTo(404);
+		assertThat(status("/api/admin/moderation/flagged", user.accessToken())).as("a token that says USER").isEqualTo(403);
+		assertThat(status("/api/admin/moderation/flagged", adminToken)).as("a token that says ADMIN: authorized, but the monolith no longer serves the endpoint (ADR-0012)").isEqualTo(404);
 	}
 
 	@Test
-	void theJwksIsPublicAndHoldsNoPrivateParameters() {
-		var response = restTemplate.getForEntity("/.well-known/jwks.json", String.class);
-
-		assertThat(response.getStatusCode().value()).isEqualTo(200);
-		assertThat(response.getBody()).contains("\"keys\"").contains("\"kty\":\"RSA\"").contains("\"alg\":\"RS256\"")
-				.contains("\"use\":\"sig\"").contains("\"kid\"").contains("\"n\"").contains("\"e\"");
-		for (String privateParameter : new String[] { "\"d\"", "\"p\"", "\"q\"", "\"dp\"", "\"dq\"", "\"qi\"" }) {
-			assertThat(response.getBody()).doesNotContain(privateParameter);
-		}
-	}
-
-	@Test
-	void theKeyIdOfIssuedTokensIsInTheJwks() {
-		String kid = part(register("ta_kid").accessToken(), 0).replaceAll(".*\"kid\":\"([^\"]+)\".*", "$1");
-
-		assertThat(restTemplate.getForObject("/.well-known/jwks.json", String.class)).contains("\"kid\":\"" + kid + "\"");
+	void theApplicationNoLongerPublishesAKeySetOfItsOwn() {
+		assertThat(status("/.well-known/jwks.json", null)).as("not an open endpoint any more").isEqualTo(401);
+		assertThat(status("/.well-known/jwks.json", TestIdentity.KEY.accessToken(1L, "x@example.com", Role.ADMIN))).as("nor a served one").isEqualTo(404);
 	}
 
 }

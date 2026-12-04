@@ -1,12 +1,13 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.engagement.LikeRepository;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.LoginRequest;
-import com.instaklon.user.dto.RegisterRequest;
+import com.instaklon.support.TestAccounts;
+import com.instaklon.support.TestAccountsConfiguration;
+import com.instaklon.support.TestIdentity;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -36,10 +38,10 @@ import static org.awaitility.Awaitility.await;
  * This class has a Redis of its own, because the test stops it for good; Postgres and Kafka are the shared ones.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.moderation.sweep-interval=PT1H", "app.trending.reconcile-initial-delay=PT1H",
-		"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000",
 		"management.server.port=0" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
+@Import(TestAccountsConfiguration.class)
 class RedisOutageIntegrationTest {
 
 	@ServiceConnection("redis")
@@ -56,6 +58,7 @@ class RedisOutageIntegrationTest {
 		registry.add("spring.datasource.username", IntegrationTestBase.postgres::getUsername);
 		registry.add("spring.datasource.password", IntegrationTestBase.postgres::getPassword);
 		registry.add("spring.kafka.bootstrap-servers", IntegrationTestBase.kafka::getBootstrapServers);
+		registry.add("app.auth.jwks-uri", TestIdentity::jwksUri);
 		// the posts of this test are created from a media key, and the shared fake media-service owns every key
 		registry.add("app.media.grpc-target", () -> "127.0.0.1:" + IntegrationTestBase.MEDIA_PORT);
 	}
@@ -82,22 +85,24 @@ class RedisOutageIntegrationTest {
 	@Autowired
 	com.instaklon.user.UserRepository userRepository;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	@Autowired
+	TestAccounts accounts;
+
+	private Account register(String username) {
+		return accounts.register(username);
 	}
 
-	private HttpEntity<Void> as(AuthResponse who) {
+	private HttpEntity<Void> as(Account who) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(headers);
 	}
 
-	private HttpStatusCode status(HttpMethod method, String path, AuthResponse who) {
+	private HttpStatusCode status(HttpMethod method, String path, Account who) {
 		return restTemplate.exchange(path, method, as(who), String.class).getStatusCode();
 	}
 
-	private Long publishedPost(AuthResponse author) throws IOException {
+	private Long publishedPost(Account author) throws IOException {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
 		Long id = restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(new com.instaklon.post.dto.CreatePostRequest("posts/" + java.util.UUID.randomUUID() + ".png", "outage test"), headers), PostResponse.class)
@@ -111,8 +116,8 @@ class RedisOutageIntegrationTest {
 
 	@Test
 	void theApiKeepsWorkingWhileRedisIsDown() throws IOException {
-		AuthResponse author = register("ro_author");
-		AuthResponse fan = register("ro_fan");
+		Account author = register("ro_author");
+		Account fan = register("ro_fan");
 		Long post = publishedPost(author);
 		// with Redis up the post can be liked
 		SoftAssertions healthy = new SoftAssertions();
@@ -121,7 +126,7 @@ class RedisOutageIntegrationTest {
 		healthy.assertAll();
 
 		ownRedis.stop();
-		AuthResponse newcomer = register("ro_newcomer"); // registering does not need Redis
+		Account newcomer = register("ro_newcomer"); // a user the core learns of during the outage
 
 		SoftAssertions outage = new SoftAssertions();
 		outage.assertThat(status(HttpMethod.GET, "/api/posts/" + post, fan).value()).as("read a post, signed in before the outage").isEqualTo(200);
@@ -141,8 +146,6 @@ class RedisOutageIntegrationTest {
 		java.util.regex.Matcher failures = java.util.regex.Pattern
 				.compile("^instaklon_redis_failures_total(\\{[^}]*\\})? (\\S+)$", java.util.regex.Pattern.MULTILINE).matcher(metrics);
 		outage.assertThat(failures.find() ? Double.parseDouble(failures.group(2)) : -1).as("failed Redis calls are counted").isGreaterThan(0.0);
-		outage.assertThat(restTemplate.postForEntity("/api/auth/login", new LoginRequest("ro_fan@example.com", "password123"),
-				String.class).getStatusCode().value()).as("sign in").isEqualTo(200);
 		outage.assertAll();
 	}
 

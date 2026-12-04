@@ -1,13 +1,12 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.Topics;
 import com.instaklon.events.media.MediaImportedEvent;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -38,12 +37,11 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	private AuthResponse user(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account user(String name) {
+		return accounts.register(name, name + "@example.com");
 	}
 
-	private Post post(AuthResponse author, String caption, String mediaKey, String thumbnailKey) {
+	private Post post(Account author, String caption, String mediaKey, String thumbnailKey) {
 		return posts.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED)
 				.mediaKey(mediaKey).thumbnailKey(thumbnailKey).build());
 	}
@@ -69,7 +67,7 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 
 	@Test
 	void everyPostWithAPhotoIsExportedWithItsOwnerThumbnailAndCreatedAt() throws Exception {
-		AuthResponse a = user("mexp_a"), b = user("mexp_b");
+		Account a = user("mexp_a"), b = user("mexp_b");
 		String keyOne = "m/mexp-" + UUID.randomUUID(), keyTwo = "m/mexp-" + UUID.randomUUID();
 		Post withThumb = post(a, "one", keyOne, "t/mexp-one");
 		Post noThumb = post(b, "two", keyTwo, null);
@@ -85,7 +83,7 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPostWithoutAPhotoIsNotExported() throws Exception {
-		AuthResponse a = user("mexp_nophoto");
+		Account a = user("mexp_nophoto");
 		Post bare = posts.save(Post.builder().userId(a.userId()).caption("no photo").status(PostStatus.PUBLISHED).build());
 		runExport();
 
@@ -94,7 +92,7 @@ class MediaExportMigrationTest extends IntegrationTestBase {
 
 	@Test
 	void exactlyOneOutboxRowPerPostWithAMediaKeyAndRunningItAgainAddsNothingNew() throws Exception {
-		AuthResponse a = user("mexp_count");
+		Account a = user("mexp_count");
 		post(a, "x", "m/mexp-" + UUID.randomUUID(), "t/mexp-x");
 		post(a, "y", "m/mexp-" + UUID.randomUUID(), null);
 		runExport();

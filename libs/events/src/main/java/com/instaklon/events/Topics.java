@@ -38,14 +38,6 @@ public final class Topics {
 	 */
 	public static final String MEDIA_IMPORTS = "media-imports";
 
-	/**
-	 * The accounts and refresh tokens the monolith copies to identity-service when accounts move (ADR-0017, step 4): one run
-	 * at a time, every message tagged with the run id, one partition so the order holds (users, tokens, links, end marker).
-	 * Not outbox traffic: it carries password hashes, so the topic is created for the copy, kept for an hour at most and deleted
-	 * once identity has read it. Carries {@link com.instaklon.events.identity.IdentityImportedUser} and its siblings.
-	 */
-	public static final String IDENTITY_IMPORTS = "identity-imports";
-
 	private Topics() {
 	}
 

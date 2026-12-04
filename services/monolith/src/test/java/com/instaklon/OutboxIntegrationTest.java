@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.EventTypes;
 import com.instaklon.events.Topics;
 import com.instaklon.outbox.OutboxEvent;
@@ -11,8 +12,6 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.events.post.PostUploadedEvent;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -74,18 +73,17 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private HttpHeaders headers(AuthResponse who) {
+	private HttpHeaders headers(Account who) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return headers;
 	}
 
-	private ResponseEntity<PostResponse> upload(AuthResponse who, String caption) throws IOException {
+	private ResponseEntity<PostResponse> upload(Account who, String caption) throws IOException {
 		HttpHeaders headers = headers(who);
 		return restTemplate.exchange("/api/posts", HttpMethod.POST, new HttpEntity<>(newPost(caption), headers), PostResponse.class);
 	}
@@ -106,13 +104,13 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 		DockerClientFactory.instance().client().unpauseContainerCmd(kafka.getContainerId()).exec();
 	}
 
-	private List<OutboxEvent> notificationEventsFor(AuthResponse recipient) {
+	private List<OutboxEvent> notificationEventsFor(Account recipient) {
 		return eventsFor(Topics.NOTIFICATIONS).stream().filter(e -> e.getEventKey().equals(recipient.userId().toString())).toList();
 	}
 
 	@Test
 	void anUploadWhileKafkaIsDownIsAcceptedAtOnceAndItsQuestionIsDeliveredWhenKafkaReturns() throws Exception {
-		AuthResponse author = register("ob1_author");
+		Account author = register("ob1_author");
 		pauseKafka();
 		Long postId;
 		try {
@@ -146,8 +144,8 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aLikeWhileKafkaIsDownStillWorksAndItsNotificationEventIsSentWhenKafkaReturns() {
-		AuthResponse author = register("ob2_author");
-		AuthResponse fan = register("ob2_fan");
+		Account author = register("ob2_author");
+		Account fan = register("ob2_fan");
 		Post post = postRepository.save(Post.builder().userId(author.userId()).caption("likeable").status(PostStatus.PUBLISHED).build());
 		pauseKafka();
 		try {
@@ -242,7 +240,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aReplayedUploadEventNeverReopensAPostThatWasAlreadyDecided() {
-		AuthResponse author = register("ob5_author");
+		Account author = register("ob5_author");
 		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("r").status(PostStatus.REJECTED).mediaKey("m/r-" + java.util.UUID.randomUUID()).build());
 		Post flagged = postRepository.save(Post.builder().userId(author.userId()).caption("f").status(PostStatus.FLAGGED).mediaKey("m/f-" + java.util.UUID.randomUUID()).build());
 		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("p").status(PostStatus.PUBLISHED).mediaKey("m/p-" + java.util.UUID.randomUUID()).build());
@@ -290,7 +288,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anOutageStopsTheRoundAtTheFirstFailureAndNothingIsSetAsideForIt() throws Exception {
-		AuthResponse author = register("ob7_author");
+		Account author = register("ob7_author");
 		pauseKafka();
 		try {
 			ResponseEntity<PostResponse> first = upload(author, "queued one");
@@ -330,7 +328,7 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theBackfillQueuesAnEventForEveryPostThatIsStillPendingAndNoOtherPost() throws IOException {
-		AuthResponse author = register("ob8_author");
+		Account author = register("ob8_author");
 		Post pending = postRepository.save(Post.builder().userId(author.userId()).caption("stuck").status(PostStatus.PENDING).mediaKey("m/s-" + java.util.UUID.randomUUID()).build());
 		Post published = postRepository.save(Post.builder().userId(author.userId()).caption("fine").status(PostStatus.PUBLISHED).mediaKey("m/f-" + java.util.UUID.randomUUID()).build());
 		Post rejected = postRepository.save(Post.builder().userId(author.userId()).caption("no").status(PostStatus.REJECTED).mediaKey("m/n-" + java.util.UUID.randomUUID()).build());

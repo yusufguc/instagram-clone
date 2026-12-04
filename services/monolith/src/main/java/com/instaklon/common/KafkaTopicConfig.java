@@ -2,7 +2,6 @@ package com.instaklon.common;
 
 import com.instaklon.events.Topics;
 import org.apache.kafka.clients.admin.NewTopic;
-import org.apache.kafka.common.config.TopicConfig;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
@@ -87,18 +86,6 @@ public class KafkaTopicConfig {
 	@Bean
 	public NewTopic userEventsDeadLetterTopic() {
 		return TopicBuilder.name(Topics.USER_EVENTS + ".DLT").partitions(1).replicas(1).build();
-	}
-
-	// The one-time copy of accounts and refresh tokens to identity-service (ADR-0017 step 4): password hashes travel on it, so it
-	// is short-lived. One partition keeps the order (users, tokens, links, end marker); a retention of an hour with segments
-	// rolled every ten minutes lets Kafka drop it soon after the copy even if nobody deletes it, and the switch deletes it
-	// explicitly. identity-service declares it identically and its dead-letter topic.
-	@Bean
-	public NewTopic identityImportsTopic() {
-		return TopicBuilder.name(Topics.IDENTITY_IMPORTS).partitions(1).replicas(1)
-				.config(TopicConfig.RETENTION_MS_CONFIG, "3600000")
-				.config(TopicConfig.SEGMENT_MS_CONFIG, "600000")
-				.build();
 	}
 
 }

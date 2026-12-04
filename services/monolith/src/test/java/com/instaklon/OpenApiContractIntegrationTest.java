@@ -23,7 +23,6 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 	TestRestTemplate restTemplate;
 
 	private static final Map<String, List<String>> REQUIRED_FIELDS = Map.ofEntries(
-			Map.entry("AuthResponse", List.of("accessToken", "userId", "username")),
 			Map.entry("UserResponse", List.of("id", "username", "email", "privateAccount", "role", "createdAt")),
 			Map.entry("FollowListEntryResponse", List.of("id", "username", "privateAccount", "createdAt", "followId")),
 			Map.entry("LikeResponse", List.of("liked", "likeCount")),
@@ -61,9 +60,9 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 	}
 
 	// Swagger UI shows its Authorize button only when the document declares a bearer scheme, and without it the
-	// protected endpoints cannot be tried from the page. The sign-in endpoints take no bearer token.
+	// protected endpoints cannot be tried from the page. 
 	@Test
-	void swaggerOffersABearerTokenForProtectedEndpointsButNotForSigningIn() throws Exception {
+	void swaggerOffersABearerTokenForProtectedEndpoints() throws Exception {
 		JsonNode document = new ObjectMapper().readTree(restTemplate.getForObject("/v3/api-docs", String.class));
 
 		JsonNode scheme = document.path("components").path("securitySchemes").path("bearerAuth");
@@ -75,13 +74,20 @@ class OpenApiContractIntegrationTest extends IntegrationTestBase {
 		document.path("security").forEach(requirement -> requirement.fieldNames().forEachRemaining(required::add));
 		assertThat(required).as("required for every endpoint unless an endpoint says otherwise").contains("bearerAuth");
 
-		for (String signIn : List.of("/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout")) {
-			JsonNode operation = document.path("paths").path(signIn).path("post");
-			assertThat(operation.has("security")).as(signIn + " states its own requirements").isTrue();
-			assertThat(operation.path("security").size()).as(signIn + " needs no bearer token").isZero();
-		}
 		assertThat(document.path("paths").path("/api/posts/{id}").path("get").has("security"))
 				.as("a protected endpoint inherits the document's requirement").isFalse();
+	}
+
+	// ADR-0017 step 5: signing in is identity-service's, and its document is the one that lists the four auth operations.
+	@Test
+	void theDocumentHasNoAuthPathsAndNoSignInSchemas() throws Exception {
+		JsonNode document = new ObjectMapper().readTree(restTemplate.getForObject("/v3/api-docs", String.class));
+
+		document.path("paths").fieldNames().forEachRemaining(path -> assertThat(path).as("a path of the document").doesNotStartWith("/api/auth"));
+		assertThat(document.path("paths").has("/.well-known/jwks.json")).isFalse();
+		for (String schema : List.of("AuthResponse", "LoginRequest", "RegisterRequest")) {
+			assertThat(document.path("components").path("schemas").has(schema)).as(schema).isFalse();
+		}
 	}
 
 	// ADR-0014 steps 5 and 6: POST /api/posts takes JSON (a media key) and nothing else.

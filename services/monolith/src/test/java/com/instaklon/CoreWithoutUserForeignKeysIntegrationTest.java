@@ -1,7 +1,7 @@
 package com.instaklon;
 
-import com.instaklon.common.security.JwtService;
-import com.instaklon.common.security.UserPrincipal;
+import com.instaklon.support.TestAccounts.Account;
+import com.instaklon.support.TestIdentity;
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.engagement.dto.LikeResponse;
 import com.instaklon.events.moderation.ModerationVerdict;
@@ -10,8 +10,6 @@ import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.Role;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UserResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,12 +41,8 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	@Autowired
-	JwtService jwtService;
-
-	private AuthResponse register(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account register(String name) {
+		return accounts.register(name, name + "@example.com");
 	}
 
 	private static HttpEntity<Object> as(String token, Object body) {
@@ -63,7 +57,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	private Newcomer newcomer() {
 		long id = 6_000_000_000L + ThreadLocalRandom.current().nextLong(1_000_000_000L);
-		return new Newcomer(id, jwtService.generateToken(new UserPrincipal(id, "newcomer" + id + "@example.com", Role.USER)));
+		return new Newcomer(id, TestIdentity.KEY.accessToken(id, "newcomer" + id + "@example.com", Role.USER));
 	}
 
 	private long countRows(String table, String column, long id) {
@@ -76,19 +70,9 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 				SELECT conrelid::regclass::text || '.' || conname FROM pg_constraint
 				WHERE contype = 'f' AND confrelid = 'users'::regclass ORDER BY 1""", String.class);
 
-		// refresh_tokens goes away with step 5 and notifications is an archive: both keep theirs.
-		assertThat(remaining).containsExactlyInAnyOrder("refresh_tokens.refresh_tokens_user_id_fkey",
+		// notifications is an archive and keeps its keys (refresh_tokens went with V26).
+		assertThat(remaining).containsExactlyInAnyOrder(
 				"notifications.notifications_recipient_user_id_fkey", "notifications.notifications_actor_user_id_fkey");
-	}
-
-	@Test
-	void emailAndPasswordHashAcceptNull() {
-		long id = 7_000_000_000L + ThreadLocalRandom.current().nextLong(1_000_000_000L);
-
-		jdbc.update("INSERT INTO users (id, username, email, password_hash, role, is_private, created_at) VALUES (?, ?, NULL, NULL, 'USER', false, now())",
-				id, "nocreds_" + id);
-
-		assertThat(countRows("users", "id", id)).isEqualTo(1);
 	}
 
 	@Test
@@ -114,7 +98,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aUserCoreHasNotHeardOfYetCanFollowPostLikeAndComment() throws Exception {
-		AuthResponse known = register("nofk_known");
+		Account known = register("nofk_known");
 		Newcomer ghost = newcomer();
 
 		ResponseEntity<FollowResponse> follow = restTemplate.exchange("/api/users/" + known.userId() + "/follow", HttpMethod.POST,
@@ -150,7 +134,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPrivateAccountsPendingRequestFromAnUnknownFollowerIsListedOnceTheNameIsKnown() {
-		AuthResponse owner = register("nofk_private");
+		Account owner = register("nofk_private");
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(owner.accessToken(), new com.instaklon.user.dto.UpdatePrivacyRequest(true)),
 				UserResponse.class);
 		Newcomer ghost = newcomer();
@@ -163,7 +147,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 		assertThat(pending.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(pending.getBody()).doesNotContain("\"followerId\":" + ghost.id());
 
-		jdbc.update("INSERT INTO users (id, username, is_private, role, created_at) VALUES (?, ?, false, 'USER', now())", ghost.id(), "nofk_ghost" + ghost.id());
+		jdbc.update("INSERT INTO users (id, username, is_private, created_at) VALUES (?, ?, false, now())", ghost.id(), "nofk_ghost" + ghost.id());
 		pending = restTemplate.exchange("/api/follow-requests", HttpMethod.GET, as(owner.accessToken(), null), String.class);
 		assertThat(pending.getBody()).contains("nofk_ghost" + ghost.id());
 	}
@@ -171,7 +155,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 	@Test
 	void meAnswersWithTheEmailAndRoleOfTheTokenEvenForARowWithoutCredentials() {
 		Newcomer ghost = newcomer();
-		jdbc.update("INSERT INTO users (id, username, is_private, role, created_at) VALUES (?, ?, false, 'USER', now())", ghost.id(), "nofk_me" + ghost.id());
+		jdbc.update("INSERT INTO users (id, username, is_private, created_at) VALUES (?, ?, false, now())", ghost.id(), "nofk_me" + ghost.id());
 
 		UserResponse me = restTemplate.exchange("/api/users/me", HttpMethod.GET, as(ghost.token(), null), UserResponse.class).getBody();
 
@@ -185,7 +169,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void followingAnUnknownUserIs404AndWritesNothing() {
-		AuthResponse follower = register("nofk_f404");
+		Account follower = register("nofk_f404");
 
 		ResponseEntity<String> response = restTemplate.exchange("/api/users/987654321/follow", HttpMethod.POST, as(follower.accessToken(), null), String.class);
 
@@ -195,7 +179,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theFollowListsOfAnUnknownUserAre404() {
-		AuthResponse viewer = register("nofk_l404");
+		Account viewer = register("nofk_l404");
 
 		for (String list : new String[] { "followers", "following" }) {
 			assertThat(restTemplate.exchange("/api/users/987654321/" + list, HttpMethod.GET, as(viewer.accessToken(), null), String.class)
@@ -205,7 +189,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void unfollowingAnUnknownUserIs404() {
-		AuthResponse follower = register("nofk_u404");
+		Account follower = register("nofk_u404");
 
 		assertThat(restTemplate.exchange("/api/users/987654321/follow", HttpMethod.DELETE, as(follower.accessToken(), null), String.class)
 				.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -213,7 +197,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theProfileOfAnUnknownUserIs404() {
-		AuthResponse viewer = register("nofk_p404");
+		Account viewer = register("nofk_p404");
 
 		assertThat(restTemplate.exchange("/api/users/987654321", HttpMethod.GET, as(viewer.accessToken(), null), String.class).getStatusCode())
 				.isEqualTo(HttpStatus.NOT_FOUND);
@@ -223,7 +207,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void likingOrCommentingOnAPostThatDoesNotExistIs404() {
-		AuthResponse user = register("nofk_post404");
+		Account user = register("nofk_post404");
 
 		assertThat(restTemplate.exchange("/api/posts/987654321/like", HttpMethod.POST, as(user.accessToken(), null), String.class)
 				.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -233,7 +217,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void answeringAFollowRequestThatDoesNotExistIs404() {
-		AuthResponse user = register("nofk_req404");
+		Account user = register("nofk_req404");
 
 		assertThat(restTemplate.exchange("/api/follow-requests/987654321/approve", HttpMethod.POST, as(user.accessToken(), null), String.class)
 				.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

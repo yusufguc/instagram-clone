@@ -7,8 +7,6 @@ import com.instaklon.engagement.TrendingService;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -45,8 +43,7 @@ class TrendingReconcilerIntegrationTest extends IntegrationTestBase {
 	TrendingService trending;
 
 	private long user(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody().userId();
+		return accounts.register(name, name + "@example.com").userId();
 	}
 
 	private long postBy(long author) {

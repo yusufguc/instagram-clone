@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.Topics;
 import com.instaklon.moderation.PendingPostSweeper;
 import com.instaklon.outbox.OutboxEvent;
@@ -7,8 +8,6 @@ import com.instaklon.outbox.OutboxRepository;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -55,8 +54,7 @@ class TracingIntegrationTest extends IntegrationTestBase {
 	Duration staleAfter;
 
 	private String uploadWithTrace(String username, String traceId) throws Exception {
-		AuthResponse author = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+		Account author = accounts.register(username, username + "@example.com");
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(author.accessToken());
 		headers.add("traceparent", "00-" + traceId + "-b7ad6b7169203331-01");

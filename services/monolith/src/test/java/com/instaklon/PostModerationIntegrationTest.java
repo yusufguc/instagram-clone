@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
@@ -8,8 +9,6 @@ import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.user.UserRepository;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -53,12 +52,11 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	UserRepository userRepository;
 
-	private AuthResponse registerUser(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account registerUser(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private Post pendingPost(AuthResponse author, String caption) {
+	private Post pendingPost(Account author, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PENDING)
 				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
@@ -72,7 +70,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 	}
 
 	/** Messages on a topic partition are handled in order: once the marker post is decided, everything sent before it was handled. */
-	private void awaitHandled(AuthResponse author, String name) throws Exception {
+	private void awaitHandled(Account author, String name) throws Exception {
 		Post marker = pendingPost(author, name);
 		verdict(marker, ModerationVerdict.SAFE);
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(statusOf(marker)).isEqualTo(PostStatus.PUBLISHED));
@@ -86,7 +84,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anUploadedPostStaysPendingUntilAVerdictArrives() throws Exception {
-		AuthResponse author = registerUser("mod_upload");
+		Account author = registerUser("mod_upload");
 
 		ResponseEntity<PostResponse> response = createPost(author.accessToken(), PostResponse.class);
 
@@ -104,7 +102,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aSafeVerdictPublishesThePostWithoutNotifyingAnyone() throws Exception {
-		AuthResponse author = registerUser("mod_safe");
+		Account author = registerUser("mod_safe");
 		Post post = pendingPost(author, "safe");
 
 		verdict(post, ModerationVerdict.SAFE);
@@ -115,7 +113,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aFlaggedVerdictHoldsThePostForReviewWithoutNotifyingTheAuthor() throws Exception {
-		AuthResponse author = registerUser("mod_flagged");
+		Account author = registerUser("mod_flagged");
 		Post post = pendingPost(author, "flagged by model");
 
 		verdict(post, ModerationVerdict.FLAGGED);
@@ -127,7 +125,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aRejectedVerdictRejectsThePostAndNotifiesTheAuthorExactlyOnceEvenWhenDeliveredTwice() throws Exception {
-		AuthResponse author = registerUser("mod_rejected");
+		Account author = registerUser("mod_rejected");
 		Post post = pendingPost(author, "rejected");
 
 		verdict(post, ModerationVerdict.REJECTED);
@@ -140,7 +138,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPostThatIsNoLongerPendingIsNotOverwrittenByALateVerdict() throws Exception {
-		AuthResponse author = registerUser("mod_late");
+		Account author = registerUser("mod_late");
 		Post approvedByAnAdmin = pendingPost(author, "approved meanwhile");
 		Post rejectedByAnAdmin = pendingPost(author, "rejected meanwhile");
 		// what an admin's decision leaves behind: the post is no longer PENDING when the model's answer arrives
@@ -160,7 +158,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aVerdictForAPostThisDatabaseDoesNotKnowIsIgnoredAndTheNextOneIsHandled() throws Exception {
-		AuthResponse author = registerUser("mod_unknown");
+		Account author = registerUser("mod_unknown");
 		kafkaTemplate.send(Topics.POST_MODERATED, "999999999",
 				new PostModeratedEvent(999_999_999L, ModerationVerdict.REJECTED, 0.9)).get();
 

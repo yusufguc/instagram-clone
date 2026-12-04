@@ -2,8 +2,6 @@ package com.instaklon.user;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -32,18 +30,6 @@ public class User {
 
 	@Column(nullable = false, unique = true)
 	private String username;
-
-	// Null for a user the social side learned of from user-events: credentials live in identity-service (ADR-0017).
-	@Column(unique = true)
-	private String email;
-
-	@Column(name = "password_hash")
-	private String passwordHash;
-
-	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, length = 10)
-	@Builder.Default
-	private Role role = Role.USER;
 
 	@Column(name = "is_private", nullable = false)
 	private boolean privateAccount;

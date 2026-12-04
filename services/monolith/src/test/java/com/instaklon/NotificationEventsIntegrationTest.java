@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.engagement.dto.CommentRequest;
 import com.instaklon.events.Topics;
@@ -9,8 +10,6 @@ import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
 import com.instaklon.user.dto.UserResponse;
 import org.junit.jupiter.api.Test;
@@ -44,25 +43,24 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(username, username + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private HttpEntity<Void> as(AuthResponse who) {
+	private HttpEntity<Void> as(Account who) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(headers);
 	}
 
-	private <T> HttpEntity<T> as(AuthResponse who, T body) {
+	private <T> HttpEntity<T> as(Account who, T body) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(body, headers);
 	}
 
 	/** Every notification event queued for this recipient, oldest first (the outbox key is the recipient). */
-	private List<NotificationEvent> queuedFor(AuthResponse recipient) {
+	private List<NotificationEvent> queuedFor(Account recipient) {
 		return jdbc.queryForList("SELECT payload FROM outbox_events WHERE topic = ? AND event_key = ? ORDER BY id", String.class,
 				Topics.NOTIFICATIONS, recipient.userId().toString()).stream().map(payload -> {
 					try {
@@ -74,33 +72,33 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 				}).toList();
 	}
 
-	private long count(AuthResponse recipient, NotificationType type) {
+	private long count(Account recipient, NotificationType type) {
 		return queuedFor(recipient).stream().filter(e -> e.type() == type).count();
 	}
 
-	private void follow(AuthResponse follower, AuthResponse target) {
+	private void follow(Account follower, Account target) {
 		restTemplate.exchange("/api/users/" + target.userId() + "/follow", HttpMethod.POST, as(follower), String.class);
 	}
 
-	private FollowResponse requestToFollowPrivate(AuthResponse requester, AuthResponse owner) {
+	private FollowResponse requestToFollowPrivate(Account requester, Account owner) {
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(owner, new UpdatePrivacyRequest(true)), UserResponse.class);
 		return restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST, as(requester), FollowResponse.class).getBody();
 	}
 
-	private HttpStatus answer(AuthResponse owner, FollowResponse request, String action) {
+	private HttpStatus answer(Account owner, FollowResponse request, String action) {
 		return (HttpStatus) restTemplate.exchange("/api/follow-requests/" + request.id() + "/" + action, HttpMethod.POST, as(owner),
 				String.class).getStatusCode();
 	}
 
-	private Post publishedPost(AuthResponse author, String caption) {
+	private Post publishedPost(Account author, String caption) {
 		return posts.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED)
 				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
 	@Test
 	void followingAPublicAccountQueuesAFollowEventForTheFollowee() {
-		AuthResponse follower = register("ne_follower");
-		AuthResponse followee = register("ne_followee");
+		Account follower = register("ne_follower");
+		Account followee = register("ne_followee");
 
 		follow(follower, followee);
 
@@ -115,8 +113,8 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void followingAPrivateAccountQueuesNothingUntilApproval() {
-		AuthResponse follower = register("ne_priv_follower");
-		AuthResponse followee = register("ne_priv_followee");
+		Account follower = register("ne_priv_follower");
+		Account followee = register("ne_priv_followee");
 
 		FollowResponse request = requestToFollowPrivate(follower, followee);
 		assertThat(queuedFor(followee)).isEmpty();
@@ -128,8 +126,8 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void likingAndCommentingNotifyTheAuthorButNotYourself() {
-		AuthResponse author = register("ne_author");
-		AuthResponse fan = register("ne_fan");
+		Account author = register("ne_author");
+		Account fan = register("ne_fan");
 		Post post = publishedPost(author, "notify me");
 
 		restTemplate.exchange("/api/posts/" + post.getId() + "/like", HttpMethod.POST, as(author), String.class);
@@ -148,9 +146,9 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void approvingARequestTellsTheRequesterAndRejectingTellsNoOne() {
-		AuthResponse owner = register("ne_acc_owner");
-		AuthResponse accepted = register("ne_acc_yes");
-		AuthResponse rejected = register("ne_acc_no");
+		Account owner = register("ne_acc_owner");
+		Account accepted = register("ne_acc_yes");
+		Account rejected = register("ne_acc_no");
 		FollowResponse yes = requestToFollowPrivate(accepted, owner);
 		FollowResponse no = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST, as(rejected),
 				FollowResponse.class).getBody();
@@ -168,8 +166,8 @@ class NotificationEventsIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aRequestCanBeAnsweredOnlyWhileItIsPendingSoItNotifiesOnce() {
-		AuthResponse owner = register("ne_once_owner");
-		AuthResponse requester = register("ne_once_req");
+		Account owner = register("ne_once_owner");
+		Account requester = register("ne_once_req");
 		FollowResponse request = requestToFollowPrivate(requester, owner);
 
 		assertThat(answer(owner, request, "approve")).isEqualTo(HttpStatus.OK);

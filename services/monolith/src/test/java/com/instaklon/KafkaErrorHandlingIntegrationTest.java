@@ -1,13 +1,12 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.Topics;
 import com.instaklon.events.EventTypes;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -59,8 +58,7 @@ class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anUnreadableMessageGoesToTheDeadLetterTopicAndTheNextOneIsStillProcessed() throws Exception {
-		AuthResponse user = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("dlt_user", "dlt_user@example.com", "password123"), AuthResponse.class).getBody();
+		Account user = accounts.register("dlt_user", "dlt_user@example.com");
 		byte[] garbage = "this is {not json".getBytes(StandardCharsets.UTF_8);
 		String key = "dlt-" + UUID.randomUUID();
 

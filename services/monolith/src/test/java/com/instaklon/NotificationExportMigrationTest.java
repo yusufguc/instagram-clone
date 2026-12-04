@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.Topics;
 import com.instaklon.events.notification.NotificationImportedEvent;
@@ -7,8 +8,6 @@ import com.instaklon.events.notification.NotificationType;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -41,12 +40,11 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 	JdbcTemplate jdbc;
 
 	// notifications reference users and posts, so these must exist.
-	private AuthResponse user(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account user(String name) {
+		return accounts.register(name, name + "@example.com");
 	}
 
-	private Long post(AuthResponse author, String caption) {
+	private Long post(Account author, String caption) {
 		return posts.save(Post.builder().userId(author.userId()).caption(caption).status(PostStatus.PUBLISHED)
 				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build()).getId();
 	}
@@ -79,7 +77,7 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 
 	@Test
 	void everyNotificationIsExportedWithItsReadFlagAndCreatedAt() throws Exception {
-		AuthResponse r1 = user("exp_r1"), r2 = user("exp_r2"), r3 = user("exp_r3"), actor = user("exp_actor");
+		Account r1 = user("exp_r1"), r2 = user("exp_r2"), r3 = user("exp_r3"), actor = user("exp_actor");
 		Long postId = post(actor, "exp one");
 		UUID known = UUID.randomUUID();
 		Instant created = Instant.parse("2026-03-04T05:06:07.891Z");
@@ -105,7 +103,7 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 
 	@Test
 	void aRowWithoutAnEventIdGetsTheSameDerivedIdEveryTime() throws Exception {
-		AuthResponse recipient = user("exp_der_r"), actor = user("exp_der_a");
+		Account recipient = user("exp_der_r"), actor = user("exp_der_a");
 		Long postId = post(actor, "exp derived");
 		long legacy = save(recipient.userId(), NotificationType.COMMENT, actor.userId(), postId, null, false,
 				Instant.parse("2025-02-02T00:00:00Z"));
@@ -121,7 +119,7 @@ class NotificationExportMigrationTest extends IntegrationTestBase {
 
 	@Test
 	void theExportCoversEveryRowOfTheTable() throws Exception {
-		AuthResponse recipient = user("exp_all_r"), actor = user("exp_all_a");
+		Account recipient = user("exp_all_r"), actor = user("exp_all_a");
 		save(recipient.userId(), NotificationType.FOLLOW, actor.userId(), null, UUID.randomUUID(), false, Instant.now());
 		save(recipient.userId(), NotificationType.FOLLOW, actor.userId(), null, null, true, Instant.now());
 		runExport();

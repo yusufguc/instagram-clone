@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
@@ -12,9 +13,6 @@ import com.instaklon.post.PostStatus;
 import com.instaklon.user.Role;
 import com.instaklon.user.User;
 import com.instaklon.user.UserRepository;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.LoginRequest;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -57,18 +55,12 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	OutboxRelay outboxRelay;
 
-	private AuthResponse register(String name) {
-		return restTemplate.postForEntity("/api/auth/register", new RegisterRequest(name, name + "@example.com", "password123"),
-				AuthResponse.class).getBody();
+	private Account register(String name) {
+		return accounts.register(name, name + "@example.com");
 	}
 
 	private String adminToken(String name) {
-		register(name);
-		User user = userRepository.findByEmail(name + "@example.com").orElseThrow();
-		user.setRole(Role.ADMIN);
-		userRepository.save(user);
-		return restTemplate.postForEntity("/api/auth/login", new LoginRequest(name + "@example.com", "password123"),
-				AuthResponse.class).getBody().accessToken();
+		return accounts.register(name, name + "@example.com", Role.ADMIN).accessToken();
 	}
 
 	private int status(String path, String token) {
@@ -112,6 +104,7 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 	@Test
 	void metricsAreOnTheManagementPortAndTheyAreNotOnThePublicOne() {
 		String admin = adminToken("ob_admin");
+		assertThat(status("/api/users/me", admin)).as("one request, so the HTTP metrics have something to show").isEqualTo(200);
 
 		assertThat(scrape()).contains("jvm_memory_used_bytes").contains("http_server_requests_seconds");
 		assertThat(restTemplate.getForEntity(management("/actuator/metrics"), String.class).getStatusCode().value()).isEqualTo(200);
@@ -146,7 +139,7 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void postsWaitingForModerationAreMeasured() {
-				AuthResponse author = register("ob_author");
+				Account author = register("ob_author");
 		Double before = metric(scrape(), "instaklon_posts_pending_moderation");
 		assertThat(before).as("the metric exists").isNotNull();
 
@@ -157,7 +150,7 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void moderationVerdictsAreCounted() throws IOException {
-				AuthResponse author = register("ob_author2");
+				Account author = register("ob_author2");
 		Double before = metric(scrape(), "instaklon_moderation_verdicts_total");
 
 		Post waiting = postRepository.save(Post.builder().userId(author.userId()).caption("counted").status(PostStatus.PENDING).build());

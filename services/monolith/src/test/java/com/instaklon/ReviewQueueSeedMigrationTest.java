@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
@@ -7,8 +8,6 @@ import com.instaklon.events.moderation.ReviewItemSeededEvent;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -36,15 +35,14 @@ class ReviewQueueSeedMigrationTest extends IntegrationTestBase {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	private Post post(AuthResponse author, PostStatus status, String caption) {
+	private Post post(Account author, PostStatus status, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(status)
 				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
 	@Test
 	void onlyFlaggedAndRejectedPostsAreQueuedWithWhatTheQueueShows() throws Exception {
-		AuthResponse author = restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest("seed_author", "seed_author@example.com", "password123"), AuthResponse.class).getBody();
+		Account author = accounts.register("seed_author", "seed_author@example.com");
 		Post flagged = post(author, PostStatus.FLAGGED, "seed \"flagged\" ü\n2nd line");
 		Post rejected = post(author, PostStatus.REJECTED, "seed rejected");
 		Post published = post(author, PostStatus.PUBLISHED, "seed published");

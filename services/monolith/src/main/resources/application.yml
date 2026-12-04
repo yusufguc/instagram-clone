@@ -56,7 +56,7 @@ server:
   port: 8082
   # Tomcat's RemoteIpValve takes the client address from X-Forwarded-For and the scheme from X-Forwarded-Proto, but only
   # when the request comes from one of internal-proxies; any other source's forwarded headers are ignored. That makes
-  # request.getRemoteAddr() (the key of the sign-in and registration limits) the real client behind the gateway.
+  # request.getRemoteAddr() the real client behind the gateway (it was the key of the sign-in limits until ADR-0017 step 5).
   # Default: loopback and the private ranges Docker uses. In local development the gateway and curl both come from
   # loopback, so everything is trusted there; in production list only the gateway's address.
   forward-headers-strategy: native
@@ -77,7 +77,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,authfreeze,identityexport
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -113,45 +113,15 @@ management:
       percentiles:
         http.server.requests: 0.5,0.95,0.99
 
-jwt:
-  # Not the access-token key any more (those are RS256, below): it derives the proof of the refresh-token cookie.
-  secret: ${INSTAKLON_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
-  # Rotation of that proof: set secret to the new value and previous-secret to the old one, wait out
-  # refresh-expiration-ms (sessions that refreshed meanwhile have moved to the new key), then drop previous-secret.
-  previous-secret: ${INSTAKLON_JWT_PREVIOUS_SECRET:}
-  # Access-token signing key (ADR-0010): a PKCS#8 PEM, as content or as a file path. Neither set means an in-memory key
-  # is generated at startup with a WARN (tokens die on restart); never leave it unset in production.
-  private-key: ${INSTAKLON_JWT_PRIVATE_KEY:}
-  private-key-file: ${INSTAKLON_JWT_PRIVATE_KEY_FILE:}
-  # Blank means the thumbprint of the public key.
-  key-id: ${INSTAKLON_JWT_KEY_ID:}
-  # Rotation: the public keys (PEM) of keys that no longer sign but whose tokens are still accepted; they are published
-  # in the JWKS. Drop one once an access-token lifetime has passed after the new key went live.
-  previous-public-keys: ${INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS:}
-  previous-public-keys-file: ${INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS_FILE:}
-  access-expiration-ms: 900000
-  refresh-expiration-ms: 604800000
-  # After a refresh token is rotated, the old one is still answered (with the same new token) for this long, in case
-  # the reply never reached the browser. Short: every second of it keeps a replaced token usable.
-  refresh-grace-ms: ${INSTAKLON_JWT_REFRESH_GRACE_MS:60000}
-
 app:
   auth:
-    # The freeze of ADR-0017 step 4: true makes /api/auth/** answer 503 with Retry-After (everything else works), so no account
-    # is created and no refresh token rotates while accounts are copied to identity-service. Also switchable at runtime on the
-    # management port (/actuator/authfreeze). Off unless the switch sets it, so a restart during the switch stays frozen.
-    frozen: ${INSTAKLON_AUTH_FROZEN:false}
-    frozen-retry-after: ${INSTAKLON_AUTH_FROZEN_RETRY_AFTER:PT5S}
-    # Where the keys that verify access tokens are published (ADR-0017 step 3), as in the other services. Blank means this
-    # application's own key set, http://localhost:<its port>/.well-known/jwks.json, which is right while it still signs;
-    # the switch (step 4) points it at identity-service. Compose sets it explicitly.
+    # Where the keys that verify access tokens are published: identity-service's key set (ADR-0017), as in the other services.
+    # Required: this application signs nothing and has no key set of its own, so blank makes it fail at startup.
     jwks-uri: ${INSTAKLON_JWKS_URI:}
     # A token with a key id this application does not know makes it fetch the key set again, at most this often.
     jwks-min-refetch-interval: ${INSTAKLON_JWKS_MIN_REFETCH_INTERVAL:PT5S}
     # How long a fetched key set is trusted before the next token triggers a refresh.
     jwks-cache-ttl: ${INSTAKLON_JWKS_CACHE_TTL:PT5M}
-    # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
-    cookie-secure: ${INSTAKLON_COOKIE_SECURE:false}
   media:
     # media-service's gRPC address (ADR-0014): internal network, plain text, never routed. The addresses of a page's images
     # come from there in one call, with a deadline of signed-urls-timeout and no retry; the circuit breaker is in

@@ -3,11 +3,15 @@ package com.instaklon;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
+import com.instaklon.support.TestAccounts;
+import com.instaklon.support.TestAccountsConfiguration;
+import com.instaklon.support.TestIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,17 +28,16 @@ import org.testcontainers.utility.DockerImageName;
  * (Ryuk removes them), so tests share one database: each must make its own users and never assume it is empty.
  */
 // The sweeper and the trending reconciler are run by hand in their tests; on their own schedule they could touch
-// another test's posts or ranking mid-run. Every test comes from one address, so the sign-in and registration limits
-// are out of the way here (AuthRateLimitIntegrationTest has its own).
+// another test's posts or ranking mid-run.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.moderation.sweep-interval=PT1H",
 		"app.trending.reconcile-initial-delay=PT1H", "app.trending.reconcile-interval=PT1H",
-		"app.ratelimit.login-failures=1000000", "app.ratelimit.login-failures-per-ip=1000000", "app.ratelimit.register-per-ip=1000000",
 		// Spans are created and propagated as in production, but nothing is sent to a collector.
 		"management.tracing.export.otlp.enabled=false",
 		// Actuator runs on a management port of its own in production; here a random one, so contexts never collide.
 		"management.server.port=0" })
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
+@Import(TestAccountsConfiguration.class)
 abstract class IntegrationTestBase {
 
 	@ServiceConnection
@@ -65,9 +68,15 @@ abstract class IntegrationTestBase {
 	}
 
 	@DynamicPropertySource
-	static void fakeMediaService(DynamicPropertyRegistry registry) {
+	static void fakeServices(DynamicPropertyRegistry registry) {
 		registry.add("app.media.grpc-target", () -> "127.0.0.1:" + MEDIA_PORT);
+		// Plays identity-service: the application verifies tokens against this test-only key set (TestIdentity).
+		registry.add("app.auth.jwks-uri", TestIdentity::jwksUri);
 	}
+
+	/** Accounts as core now learns them: a user row from a user-events message and a token signed by the test identity key. */
+	@Autowired
+	protected TestAccounts accounts;
 
 	/**
 	 * The body of POST /api/posts: a fresh media key, as POST /api/media would have returned it. The fake media-service

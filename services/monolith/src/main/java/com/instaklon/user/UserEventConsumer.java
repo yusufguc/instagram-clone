@@ -8,10 +8,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Step 3 of ADR-0017: the social side learns its users from the compacted user-events topic. Each message is the current
- * state of one user, so the write is an upsert by id: a missing row is inserted (public, role USER, created now, because
- * the event carries no date), an existing row only gets the username. Email, password hash, privacy and role of an existing
- * row are never touched, so the monolith reading its own registrations from the topic changes nothing, and a message
- * delivered twice changes nothing either.
+ * state of one user, so the write is an upsert by id: a missing row is inserted (public, created now, because
+ * the event carries no date), an existing row only gets the username. Privacy of an existing row is never touched, and a message
+ * delivered twice changes nothing.
  *
  * Its own consumer group, read from the earliest offset (the application's default), so a new group rebuilds the copy from
  * the whole compacted topic. Failures use the shared policy of libs/outbox, as the other consumers here: an unreadable
@@ -32,7 +31,7 @@ public class UserEventConsumer {
 	@KafkaListener(topics = Topics.USER_EVENTS, groupId = GROUP_ID)
 	public void onUserEvent(UserEvent event) {
 		// The WHERE leaves an unchanged row alone (no new row version, no write for a repeated message).
-		jdbc.update("INSERT INTO users (id, username, is_private, role, created_at) VALUES (?, ?, false, 'USER', now())"
+		jdbc.update("INSERT INTO users (id, username, is_private, created_at) VALUES (?, ?, false, now())"
 				+ " ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username WHERE users.username <> EXCLUDED.username",
 				event.userId(), event.username());
 	}

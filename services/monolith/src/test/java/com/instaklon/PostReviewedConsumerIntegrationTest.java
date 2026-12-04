@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.events.Topics;
 import com.instaklon.events.moderation.ModerationVerdict;
 import com.instaklon.events.moderation.PostModeratedEvent;
@@ -9,8 +10,6 @@ import com.instaklon.events.notification.NotificationType;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -42,12 +41,11 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private Post post(AuthResponse author, PostStatus status, String caption) {
+	private Post post(Account author, PostStatus status, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(status)
 				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
@@ -62,14 +60,14 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 	}
 
 	/** The notification events queued for this author about this post (the outbox key is the recipient), as their types. */
-	private List<NotificationType> notifications(AuthResponse who, Post post) {
+	private List<NotificationType> notifications(Account who, Post post) {
 		return jdbc.queryForList("SELECT payload FROM outbox_events WHERE topic = ? AND event_key = ? AND payload LIKE ? ORDER BY id",
 				String.class, Topics.NOTIFICATIONS, who.userId().toString(), "%\"postId\":" + post.getId() + ",%").stream()
 				.map(payload -> NotificationType.valueOf(payload.replaceAll(".*\"type\":\"([A-Z_]+)\".*", "$1"))).toList();
 	}
 
 	/** Proof that everything sent before has been consumed: the topic is read in order, so a later message is applied after it. */
-	private void waitUntilConsumed(AuthResponse author) throws Exception {
+	private void waitUntilConsumed(Account author) throws Exception {
 		Post marker = post(author, PostStatus.FLAGGED, "marker " + System.nanoTime());
 		decide(marker.getId(), ReviewDecision.APPROVED);
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(statusOf(marker)).isEqualTo(PostStatus.PUBLISHED));
@@ -77,7 +75,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anApprovalPublishesAFlaggedPostAndTellsNobody() throws Exception {
-		AuthResponse author = register("rev1_author");
+		Account author = register("rev1_author");
 		Post flagged = post(author, PostStatus.FLAGGED, "rev1 flagged");
 
 		decide(flagged.getId(), ReviewDecision.APPROVED);
@@ -90,7 +88,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aRejectionTakesAFlaggedPostDownAndTellsTheAuthorOnce() throws Exception {
-		AuthResponse author = register("rev2_author");
+		Account author = register("rev2_author");
 		Post flagged = post(author, PostStatus.FLAGGED, "rev2 flagged");
 
 		decide(flagged.getId(), ReviewDecision.REJECTED);
@@ -102,7 +100,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aRestorationPublishesARejectedPostAndTellsTheAuthor() throws Exception {
-		AuthResponse author = register("rev3_author");
+		Account author = register("rev3_author");
 		Post rejected = post(author, PostStatus.REJECTED, "rev3 rejected");
 
 		decide(rejected.getId(), ReviewDecision.RESTORED);
@@ -114,7 +112,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aDecisionDeliveredTwiceChangesAndNotifiesOnce() throws Exception {
-		AuthResponse author = register("rev4_author");
+		Account author = register("rev4_author");
 		Post flagged = post(author, PostStatus.FLAGGED, "rev4 flagged");
 
 		decide(flagged.getId(), ReviewDecision.REJECTED);
@@ -132,7 +130,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aDecisionThatDoesNotStartFromThePostsStateIsIgnored() throws Exception {
-		AuthResponse author = register("rev5_author");
+		Account author = register("rev5_author");
 		Post published = post(author, PostStatus.PUBLISHED, "rev5 published");
 		Post rejected = post(author, PostStatus.REJECTED, "rev5 rejected");
 
@@ -151,7 +149,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aDecisionForAPostThatIsGoneIsIgnoredAndTheNextOneStillWorks() throws Exception {
-		AuthResponse author = register("rev6_author");
+		Account author = register("rev6_author");
 
 		decide(987_654_321L, ReviewDecision.APPROVED);
 
@@ -160,7 +158,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aDecisionOnAPendingPostAppliesAtOnceAndTheLateVerdictChangesNothingAndNotifiesNoOne() throws Exception {
-		AuthResponse author = register("rev7_author");
+		Account author = register("rev7_author");
 		Post approved = post(author, PostStatus.PENDING, "rev7 approved");
 		Post rejected = post(author, PostStatus.PENDING, "rev7 rejected");
 		Post restored = post(author, PostStatus.PENDING, "rev7 restored");

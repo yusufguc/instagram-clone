@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.follow.dto.FollowResponse;
 import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
@@ -7,8 +8,6 @@ import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
 import com.instaklon.profile.dto.ProfileResponse;
 import com.instaklon.profile.dto.Relationship;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
 import com.instaklon.user.dto.UserSummaryResponse;
 import org.junit.jupiter.api.Test;
@@ -36,49 +35,48 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	PostRepository postRepository;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private <B> HttpEntity<B> as(AuthResponse who, B body) {
+	private <B> HttpEntity<B> as(Account who, B body) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(body, headers);
 	}
 
-	private HttpEntity<Void> as(AuthResponse who) {
+	private HttpEntity<Void> as(Account who) {
 		return as(who, null);
 	}
 
-	private void makePrivate(AuthResponse who) {
+	private void makePrivate(Account who) {
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(who, new UpdatePrivacyRequest(true)), String.class);
 	}
 
-	private FollowResponse follow(AuthResponse follower, AuthResponse target) {
+	private FollowResponse follow(Account follower, Account target) {
 		return restTemplate.exchange("/api/users/" + target.userId() + "/follow", HttpMethod.POST, as(follower),
 				FollowResponse.class).getBody();
 	}
 
-	private void approve(AuthResponse owner, FollowResponse request) {
+	private void approve(Account owner, FollowResponse request) {
 		restTemplate.exchange("/api/follow-requests/" + request.id() + "/approve", HttpMethod.POST, as(owner), String.class);
 	}
 
-	private HttpStatus unfollow(AuthResponse follower, AuthResponse target) {
+	private HttpStatus unfollow(Account follower, Account target) {
 		return (HttpStatus) restTemplate.exchange("/api/users/" + target.userId() + "/follow", HttpMethod.DELETE,
 				as(follower), String.class).getStatusCode();
 	}
 
-	private Post post(AuthResponse author, PostStatus status, String caption) {
+	private Post post(Account author, PostStatus status, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(status)
 				.mediaKey("m/" + java.util.UUID.randomUUID() + "/" + caption).thumbnailKey("t/" + caption).build());
 	}
 
-	private ProfileResponse profile(AuthResponse viewer, AuthResponse target) {
+	private ProfileResponse profile(Account viewer, Account target) {
 		return restTemplate.exchange("/api/users/" + target.userId(), HttpMethod.GET, as(viewer), ProfileResponse.class).getBody();
 	}
 
-	private List<String> captions(AuthResponse viewer, AuthResponse target, String query) {
+	private List<String> captions(Account viewer, Account target, String query) {
 		PostResponse[] posts = restTemplate.exchange("/api/users/" + target.userId() + "/posts" + query, HttpMethod.GET,
 				as(viewer), PostResponse[].class).getBody();
 		return Arrays.stream(posts).map(PostResponse::caption).toList();
@@ -86,17 +84,17 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aProfileCountsAcceptedFollowsOnlyAndNamesTheViewersRelationToIt() {
-		AuthResponse owner = register("pf1_owner");
-		AuthResponse fan = register("pf1_fan");
-		AuthResponse applicant = register("pf1_applicant");
-		AuthResponse other = register("pf1_other");
+		Account owner = register("pf1_owner");
+		Account fan = register("pf1_fan");
+		Account applicant = register("pf1_applicant");
+		Account other = register("pf1_other");
 		makePrivate(owner);
 		approve(owner, follow(fan, owner));
 		follow(applicant, owner); // stays pending
 		follow(register("pf1_applicant2"), owner); // so pending (2) differs from accepted (1)
-		AuthResponse publicOne = register("pf1_public");
+		Account publicOne = register("pf1_public");
 		follow(owner, publicOne);
-		AuthResponse closed = register("pf1_closed");
+		Account closed = register("pf1_closed");
 		makePrivate(closed);
 		follow(owner, closed); // a request of the owner's own, still pending
 		follow(owner, register("pf1_public2"));
@@ -116,10 +114,10 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPrivateProfileShowsItsPostCountButNoPostsToNonFollowers() {
-		AuthResponse owner = register("pf2_owner");
-		AuthResponse fan = register("pf2_fan");
-		AuthResponse stranger = register("pf2_stranger");
-		AuthResponse applicant = register("pf2_applicant");
+		Account owner = register("pf2_owner");
+		Account fan = register("pf2_fan");
+		Account stranger = register("pf2_stranger");
+		Account applicant = register("pf2_applicant");
 		post(owner, PostStatus.PUBLISHED, "secret");
 		post(owner, PostStatus.PUBLISHED, "secret2");
 		post(owner, PostStatus.FLAGGED, "never counted for others");
@@ -143,8 +141,8 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void postsComeNewestFirstAndOthersSeeOnlyPublishedOnesWhileTheOwnerSeesAll() {
-		AuthResponse owner = register("pf3_owner");
-		AuthResponse visitor = register("pf3_visitor");
+		Account owner = register("pf3_owner");
+		Account visitor = register("pf3_visitor");
 		post(owner, PostStatus.PUBLISHED, "first");
 		post(owner, PostStatus.FLAGGED, "flagged");
 		post(owner, PostStatus.REJECTED, "rejected");
@@ -160,7 +158,7 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theLimitCapsThePostsAndNonsenseLimitsAreClamped() {
-		AuthResponse owner = register("pf4_owner");
+		Account owner = register("pf4_owner");
 		for (int i = 0; i < 3; i++) {
 			post(owner, PostStatus.PUBLISHED, "p" + i);
 		}
@@ -173,7 +171,7 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void anUnknownUserIsA404ForTheProfileAndItsPosts() {
-		AuthResponse viewer = register("pf5_viewer");
+		Account viewer = register("pf5_viewer");
 
 		assertThat(restTemplate.exchange("/api/users/999999", HttpMethod.GET, as(viewer), String.class).getStatusCode())
 				.isEqualTo(HttpStatus.NOT_FOUND);
@@ -183,8 +181,8 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void unfollowingEndsTheFollowAndTheAccessItGave() {
-		AuthResponse owner = register("pf6_owner");
-		AuthResponse fan = register("pf6_fan");
+		Account owner = register("pf6_owner");
+		Account fan = register("pf6_fan");
 		post(owner, PostStatus.PUBLISHED, "inside");
 		makePrivate(owner);
 		approve(owner, follow(fan, owner));
@@ -201,8 +199,8 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aPendingRequestCanBeWithdrawn() {
-		AuthResponse owner = register("pf7_owner");
-		AuthResponse applicant = register("pf7_applicant");
+		Account owner = register("pf7_owner");
+		Account applicant = register("pf7_applicant");
 		makePrivate(owner);
 		follow(applicant, owner);
 
@@ -215,15 +213,15 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void unfollowingSomeoneYouDoNotFollowIsA404() {
-		AuthResponse a = register("pf8_a");
-		AuthResponse b = register("pf8_b");
+		Account a = register("pf8_a");
+		Account b = register("pf8_b");
 
 		assertThat(unfollow(a, b)).isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
 	@Test
 	void searchIsCaseInsensitiveCappedAndEmptyForABlankQuery() {
-		AuthResponse viewer = register("sr_viewer");
+		Account viewer = register("sr_viewer");
 		for (int i = 0; i < 25; i++) {
 			register("sr_many" + String.format("%02d", i));
 		}
@@ -234,7 +232,7 @@ class ProfileIntegrationTest extends IntegrationTestBase {
 		assertThat(search(viewer, "   ")).isEmpty();
 	}
 
-	private List<String> search(AuthResponse viewer, String q) {
+	private List<String> search(Account viewer, String q) {
 		UserSummaryResponse[] found = restTemplate.exchange("/api/users/search?q={q}", HttpMethod.GET, as(viewer),
 				UserSummaryResponse[].class, q).getBody();
 		return Arrays.stream(found).map(UserSummaryResponse::username).toList();

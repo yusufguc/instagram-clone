@@ -1,5 +1,6 @@
 package com.instaklon;
 
+import com.instaklon.support.TestAccounts.Account;
 import com.instaklon.engagement.Comment;
 import com.instaklon.engagement.CommentRepository;
 import com.instaklon.engagement.dto.CommentResponse;
@@ -9,8 +10,6 @@ import com.instaklon.post.Post;
 import com.instaklon.post.PostRepository;
 import com.instaklon.post.PostStatus;
 import com.instaklon.post.dto.PostResponse;
-import com.instaklon.user.dto.AuthResponse;
-import com.instaklon.user.dto.RegisterRequest;
 import com.instaklon.user.dto.UpdatePrivacyRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,32 +40,31 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 	@Autowired
 	CommentRepository commentRepository;
 
-	private AuthResponse register(String username) {
-		return restTemplate.postForEntity("/api/auth/register",
-				new RegisterRequest(username, username + "@example.com", "password123"), AuthResponse.class).getBody();
+	private Account register(String username) {
+		return accounts.register(username, username + "@example.com");
 	}
 
-	private <B> HttpEntity<B> as(AuthResponse who, B body) {
+	private <B> HttpEntity<B> as(Account who, B body) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(body, headers);
 	}
 
-	private HttpEntity<Void> as(AuthResponse who) {
+	private HttpEntity<Void> as(Account who) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(who.accessToken());
 		return new HttpEntity<>(null, headers);
 	}
 
-	private void follow(AuthResponse follower, AuthResponse target) {
+	private void follow(Account follower, Account target) {
 		restTemplate.exchange("/api/users/" + target.userId() + "/follow", HttpMethod.POST, as(follower), FollowResponse.class);
 	}
 
-	private Post post(AuthResponse author, PostStatus status, String caption) {
+	private Post post(Account author, PostStatus status, String caption) {
 		return postRepository.save(Post.builder().userId(author.userId()).caption(caption).status(status).build());
 	}
 
-	private List<PostResponse> posts(AuthResponse who, String url) {
+	private List<PostResponse> posts(Account who, String url) {
 		return Arrays.asList(restTemplate.exchange(url, HttpMethod.GET, as(who), PostResponse[].class).getBody());
 	}
 
@@ -75,7 +73,7 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 	}
 
 	/** Walks {@code base} (a url with a query string already started) page by page and returns every page. */
-	private List<List<Long>> walk(AuthResponse who, String base, int pageSize) {
+	private List<List<Long>> walk(Account who, String base, int pageSize) {
 		List<List<Long>> pages = new ArrayList<>();
 		Long before = null;
 		for (int guard = 0; guard < 50; guard++) {
@@ -91,10 +89,10 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theFeedCanBeWalkedPageByPageWithEveryPostExactlyOnceNewestFirst() {
-		AuthResponse viewer = register("pg1_viewer");
-		AuthResponse a = register("pg1_a");
-		AuthResponse b = register("pg1_b");
-		AuthResponse stranger = register("pg1_stranger");
+		Account viewer = register("pg1_viewer");
+		Account a = register("pg1_a");
+		Account b = register("pg1_b");
+		Account stranger = register("pg1_stranger");
 		follow(viewer, a);
 		follow(viewer, b);
 		List<Long> expected = new ArrayList<>();
@@ -115,8 +113,8 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void newPostsArrivingWhileWalkingDoNotRepeatOrSkipAnything() {
-		AuthResponse viewer = register("pg2_viewer");
-		AuthResponse author = register("pg2_author");
+		Account viewer = register("pg2_viewer");
+		Account author = register("pg2_author");
 		follow(viewer, author);
 		List<Long> original = new ArrayList<>();
 		for (int i = 0; i < 5; i++) {
@@ -137,8 +135,8 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aProfilesPostsPageTheSameWayAndHideWhatTheViewerMayNotSee() {
-		AuthResponse owner = register("pg3_owner");
-		AuthResponse visitor = register("pg3_visitor");
+		Account owner = register("pg3_owner");
+		Account visitor = register("pg3_visitor");
 		List<Long> published = new ArrayList<>();
 		List<Long> all = new ArrayList<>();
 		for (int i = 0; i < 6; i++) {
@@ -161,8 +159,8 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void limitsAreBoundedEverywhere() {
-		AuthResponse viewer = register("pg5_viewer");
-		AuthResponse author = register("pg5_author");
+		Account viewer = register("pg5_viewer");
+		Account author = register("pg5_author");
 		follow(viewer, author);
 		for (int i = 0; i < 105; i++) {
 			Post post = post(author, PostStatus.PUBLISHED, "bulk " + i);
@@ -179,17 +177,17 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aBeforeThatIsNotANumberIsABadRequest() {
-		AuthResponse viewer = register("pg6_viewer");
+		Account viewer = register("pg6_viewer");
 
 		assertThat(restTemplate.exchange("/api/feed?before=abc", HttpMethod.GET, as(viewer), String.class).getStatusCode())
 				.isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 
-	private Comment comment(Post post, AuthResponse author, String body) {
+	private Comment comment(Post post, Account author, String body) {
 		return commentRepository.save(Comment.builder().postId(post.getId()).userId(author.userId()).body(body).build());
 	}
 
-	private List<CommentResponse> comments(AuthResponse who, Post post, String query) {
+	private List<CommentResponse> comments(Account who, Post post, String query) {
 		return Arrays.asList(restTemplate.exchange("/api/posts/" + post.getId() + "/comments" + query, HttpMethod.GET,
 				as(who), CommentResponse[].class).getBody());
 	}
@@ -200,8 +198,8 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void commentsComeAsTheNewestPageOldestFirstAndPageBackwards() {
-		AuthResponse author = register("pg7_author");
-		AuthResponse reader = register("pg7_reader");
+		Account author = register("pg7_author");
+		Account reader = register("pg7_reader");
 		Post post = post(author, PostStatus.PUBLISHED, "commented");
 		List<Comment> all = new ArrayList<>();
 		for (int i = 1; i <= 7; i++) {
@@ -222,8 +220,8 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aCommentArrivingWhileReadingBackwardsDoesNotShiftThePages() {
-		AuthResponse author = register("pg8_author");
-		AuthResponse reader = register("pg8_reader");
+		Account author = register("pg8_author");
+		Account reader = register("pg8_reader");
 		Post post = post(author, PostStatus.PUBLISHED, "busy");
 		for (int i = 1; i <= 6; i++) {
 			comment(post, reader, "c" + i);
@@ -242,9 +240,9 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theCommentLimitIsBoundedAndHiddenPostsStayHidden() {
-		AuthResponse author = register("pg9_author");
-		AuthResponse reader = register("pg9_reader");
-		AuthResponse stranger = register("pg9_stranger");
+		Account author = register("pg9_author");
+		Account reader = register("pg9_reader");
+		Account stranger = register("pg9_stranger");
 		Post post = post(author, PostStatus.PUBLISHED, "bounded");
 		for (int i = 1; i <= 105; i++) {
 			comment(post, reader, "c" + i);
@@ -263,7 +261,7 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 				String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
-	private List<FollowListEntryResponse> followList(AuthResponse who, AuthResponse target, String kind, String query,
+	private List<FollowListEntryResponse> followList(Account who, Account target, String kind, String query,
 			Object... templateVars) {
 		return Arrays.asList(restTemplate.exchange("/api/users/" + target.userId() + "/" + kind + query, HttpMethod.GET,
 				as(who), FollowListEntryResponse[].class, templateVars).getBody());
@@ -273,8 +271,8 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 		return page.stream().map(FollowListEntryResponse::username).toList();
 	}
 
-	private AuthResponse registerAll(String prefix, int count, List<AuthResponse> into) {
-		AuthResponse last = null;
+	private Account registerAll(String prefix, int count, List<Account> into) {
+		Account last = null;
 		for (int i = 1; i <= count; i++) {
 			last = register(prefix + i);
 			into.add(last);
@@ -284,10 +282,10 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void followersComeNewestFollowFirstAndPageBackwardsExactlyOnce() {
-		AuthResponse target = register("fl1_target");
-		List<AuthResponse> fans = new ArrayList<>();
+		Account target = register("fl1_target");
+		List<Account> fans = new ArrayList<>();
 		registerAll("fl1_fan", 5, fans);
-		for (AuthResponse fan : fans) {
+		for (Account fan : fans) {
 			follow(fan, target); // one after another, so follow ids grow in this order
 		}
 
@@ -307,10 +305,10 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theFollowingListPagesTheSameWay() {
-		AuthResponse me = register("fl2_me");
-		List<AuthResponse> others = new ArrayList<>();
+		Account me = register("fl2_me");
+		List<Account> others = new ArrayList<>();
 		registerAll("fl2_other", 4, others);
-		for (AuthResponse other : others) {
+		for (Account other : others) {
 			follow(me, other);
 		}
 
@@ -323,14 +321,14 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void aNewFollowerArrivingMidWalkShiftsNothingAndPendingRequestsAreNotListed() {
-		AuthResponse target = register("fl3_target");
-		List<AuthResponse> fans = new ArrayList<>();
+		Account target = register("fl3_target");
+		List<Account> fans = new ArrayList<>();
 		registerAll("fl3_fan", 4, fans);
-		for (AuthResponse fan : fans) {
+		for (Account fan : fans) {
 			follow(fan, target);
 		}
 		List<FollowListEntryResponse> first = followList(target, target, "followers", "?limit=2");
-		AuthResponse latecomer = register("fl3_late");
+		Account latecomer = register("fl3_late");
 		follow(latecomer, target);
 
 		List<FollowListEntryResponse> second = followList(target, target, "followers", "?limit=2&before=" + first.get(1).followId());
@@ -338,19 +336,19 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 		assertThat(names(first)).containsExactly("fl3_fan4", "fl3_fan3");
 		assertThat(names(second)).containsExactly("fl3_fan2", "fl3_fan1");
 
-		AuthResponse closed = register("fl3_closed");
+		Account closed = register("fl3_closed");
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(closed, new UpdatePrivacyRequest(true)), String.class);
-		AuthResponse applicant = register("fl3_applicant");
+		Account applicant = register("fl3_applicant");
 		follow(applicant, closed); // stays pending
 		assertThat(followList(closed, closed, "followers", "")).isEmpty();
 	}
 
 	@Test
 	void searchingTheListIsServerSideCaseInsensitiveAndWorksWithPaging() {
-		AuthResponse target = register("fl4_target");
-		List<AuthResponse> fans = new ArrayList<>();
+		Account target = register("fl4_target");
+		List<Account> fans = new ArrayList<>();
 		for (String name : List.of("fl4_Anna", "fl4_bob", "fl4_annabel", "fl4_carl", "fl4_hanna")) {
-			AuthResponse fan = register(name);
+			Account fan = register(name);
 			fans.add(fan);
 			follow(fan, target);
 		}
@@ -367,7 +365,7 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void searchCharactersAreLiteralNotWildcards() {
-		AuthResponse target = register("fl5_target");
+		Account target = register("fl5_target");
 		for (String name : List.of("fl5_fan", "fl5Xfan")) {
 			follow(register(name), target);
 		}
@@ -382,9 +380,9 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 
 	@Test
 	void theFollowListKeepsItsPrivacyRuleAndItsBounds() {
-		AuthResponse owner = register("fl6_owner");
-		AuthResponse insider = register("fl6_insider");
-		AuthResponse stranger = register("fl6_stranger");
+		Account owner = register("fl6_owner");
+		Account insider = register("fl6_insider");
+		Account stranger = register("fl6_stranger");
 		restTemplate.exchange("/api/users/me/privacy", HttpMethod.PATCH, as(owner, new UpdatePrivacyRequest(true)), String.class);
 		FollowResponse request = restTemplate.exchange("/api/users/" + owner.userId() + "/follow", HttpMethod.POST, as(insider),
 				FollowResponse.class).getBody();
@@ -394,10 +392,10 @@ class PaginationIntegrationTest extends IntegrationTestBase {
 				HttpMethod.GET, as(stranger), String.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(names(followList(insider, owner, "followers", "?q=fl6_ins"))).containsExactly("fl6_insider");
 
-		List<AuthResponse> many = new ArrayList<>();
+		List<Account> many = new ArrayList<>();
 		registerAll("fl6_many", 105, many);
-		AuthResponse star = register("fl6_star");
-		for (AuthResponse fan : many) {
+		Account star = register("fl6_star");
+		for (Account fan : many) {
 			follow(fan, star);
 		}
 		assertThat(followList(star, star, "followers", "?limit=0")).hasSize(1);

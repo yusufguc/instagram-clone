@@ -1,7 +1,6 @@
 package com.instaklon.common.security;
 
 import com.instaklon.user.Role;
-import com.instaklon.user.User;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -14,21 +13,11 @@ public class UserPrincipal implements UserDetails {
 	private final Long id;
 	private final String email;
 	private final Role role;
-	// Only present when the principal comes from the database (signing in); one built from a token has none.
-	private final String passwordHash;
-
-	public UserPrincipal(User user) {
-		this.id = user.getId();
-		this.email = user.getEmail();
-		this.role = user.getRole();
-		this.passwordHash = user.getPasswordHash();
-	}
 
 	public UserPrincipal(Long id, String email, Role role) {
 		this.id = id;
 		this.email = email;
 		this.role = role;
-		this.passwordHash = null;
 	}
 
 	public Long getUserId() {
@@ -46,7 +35,7 @@ public class UserPrincipal implements UserDetails {
 
 	@Override
 	public String getPassword() {
-		return passwordHash;
+		return null;
 	}
 
 	@Override
