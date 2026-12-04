@@ -83,7 +83,7 @@ flowchart LR
   GW -->|"/api/notifications/**"| N3
   GW -->|"/api/media/**"| MS
   GW -->|"/api/auth/**"| ID["identity-service :8086<br/>accounts, sign-in, key set"]
-  subgraph M["monolith :8082"]
+  subgraph M["core-service :8082"]
     direction TB
     M1["user profile"]
     M2["post, feed, engagement, notification events (producer only)"]
@@ -122,9 +122,9 @@ flowchart LR
   S1 -->|HTTP| N["NudeNet model"]
 ```
 
-The gateway is the only address the browser knows: it answers CORS, checks the access token against the monolith's public
-keys, limits requests per user (or per address) with counters in Redis, and forwards the request to the monolith, telling
-it who the caller was through `X-Forwarded-For` (the monolith believes that header only from trusted proxies) and
+The gateway is the only address the browser knows: it answers CORS, checks the access token against core-service's public
+keys, limits requests per user (or per address) with counters in Redis, and forwards the request to core-service, telling
+it who the caller was through `X-Forwarded-For` (core-service believes that header only from trusted proxies) and
 continuing the trace ([ADR-0009](docs/adr/0009-api-gateway.md), [ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)).
 When a service behind it is down or too slow the gateway answers `503` (`502` when the answer is unusable) with a JSON
 `{"error": ...}` body and CORS headers, never a bare `500`.
@@ -188,31 +188,31 @@ collide with the application's Flyway-managed schema in the main
 ### Backend
 
 ```
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/monolith -am spring-boot:run             # start the API on :8082 (behind the gateway)
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/core-service -am spring-boot:run             # start the API on :8082 (behind the gateway)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081 (second terminal)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/api-gateway spring-boot:run              # start the gateway on :8080 (third terminal; the address the frontend uses)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
 
 **Three processes, one address.** The browser (and every `curl` below) talks to the gateway on `:8080`; it forwards to the
-monolith on `:8082` (`GATEWAY_MONOLITH_URI` changes the target). Browser CORS is configured only in the gateway
-(`INSTAKLON_CORS_ALLOWED_ORIGINS`). The monolith takes the caller's address from `X-Forwarded-For` only when the request
+core-service on `:8082` (`GATEWAY_CORE_URI` changes the target). Browser CORS is configured only in the gateway
+(`INSTAKLON_CORS_ALLOWED_ORIGINS`). core-service takes the caller's address from `X-Forwarded-For` only when the request
 comes from loopback or a private range (`INSTAKLON_TRUSTED_PROXIES`, [ADR-0009](docs/adr/0009-api-gateway.md)); in local
 development everything is on loopback, so that is not a security boundary there. Without the gateway the
-frontend cannot call the API: the monolith sends no CORS headers.
+frontend cannot call the API: core-service sends no CORS headers.
 
-**The monolith no longer moderates on its own.** An uploaded post stays `PENDING` until moderation-service is running:
+**core-service no longer moderates on its own.** An uploaded post stays `PENDING` until moderation-service is running:
 it reads `post-uploaded` from Kafka, scores the photo with the NSFW model and answers with `post-moderated`, which the
-monolith applies (see [ADR-0007](docs/adr/0007-extract-moderation-service.md)). Start both services for the upload ->
+core-service applies (see [ADR-0007](docs/adr/0007-extract-moderation-service.md)). Start both services for the upload ->
 `PUBLISHED` flow; if moderation-service is down, posts simply wait (and are asked about again by the sweeper) and get
 their verdict once it is back. moderation-service has its own database `moderation` on the same Postgres server
 (`scripts/setup.sh` creates it); it has no Garage key, the photos come from media-service. Its health is at
 `http://localhost:8091/actuator/health` (the management port; :8081 serves the admin review API, see below). Messages neither service could process end up in `<topic>.DLT`.
 
 **Access tokens** are RS256 JWTs (15 minutes; claims `sub` = user id, `email`, `role`, `iss` = `instaklon`), issued by
-identity-service ([ADR-0017](docs/adr/0017-identity-service.md)), and the monolith authenticates a request from the token alone
+identity-service ([ADR-0017](docs/adr/0017-identity-service.md)), and core-service authenticates a request from the token alone
 ([ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)). The public keys are at `http://localhost:8086/.well-known/jwks.json`
-(identity-service, not routed through the gateway). The monolith has no key and no sign-in since step 5: it fetches that key set from
+(identity-service, not routed through the gateway). core-service has no key and no sign-in since step 5: it fetches that key set from
 `INSTAKLON_JWKS_URI`, which is required (blank makes it fail at startup; compose and `.env.example` set it). The compose stack has a
 stable signing key: `scripts/setup.sh` (and `bench/run.sh`) generate `secrets/jwt-private.pem` once (gitignored, never replaced) and
 compose mounts it read-only into identity-service; `docker compose up` without the file fails with a clear error,
@@ -220,9 +220,9 @@ compose mounts it read-only into identity-service; `docker compose up` without t
 tokens stop working when it restarts; the frontend then refreshes automatically.
 
 **Accounts are identity-service's.** Registration, sign-in, refresh and sign-out are served by it (`/api/auth/**`, routed by the
-gateway); the monolith keeps only the social profile of a user (id, username, privacy, created at), which it learns from the
+gateway); core-service keeps only the social profile of a user (id, username, privacy, created at), which it learns from the
 `user-events` topic. The one-time copy of accounts (step 4) is done and its tooling is gone (step 5, the point of no return of
-ADR-0017): a database that still has the monolith's old `users` columns loses them with migration V26.
+ADR-0017): a database that still has core-service's old `users` columns loses them with migration V26.
 
 For identity-service started with `mvnw`, a stable key:
 
@@ -241,13 +241,13 @@ or demoted, applies at the next token (at most 15 minutes); a refresh reads the 
 **The gateway checks the token first** ([ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)). It fetches
 identity-service's keys from `GATEWAY_JWKS_URI` (default `http://localhost:8086/.well-known/jwks.json`) and answers `401` itself,
 without forwarding, to a missing, expired, tampered, non-RS256 or wrong-issuer token on anything under `/api` except
-`/api/auth/**` (the Swagger paths are open too, as in the monolith). The monolith validates the same token again. After an
+`/api/auth/**` (the Swagger paths are open too, as in core-service). core-service validates the same token again. After an
 identity-service restart with a generated key, the first token with the new key id makes the gateway fetch the keys again, at most
 every `GATEWAY_JWKS_MIN_REFETCH_INTERVAL` (5 s); no gateway restart is needed. If the keys cannot be fetched at all the
 answer is `503`, not `401`, so the frontend does not end a session over it.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
-(the monolith's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`,
+(core-service's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`,
 moderation-service's at `/v3/api-docs/moderation`; the frontend's `npm run gen:api` fetches all three and joins them, see [frontend/README.md](frontend/README.md)). All endpoints except `/api/auth/**` and
 the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
 flow:
@@ -299,7 +299,7 @@ curl -X POST localhost:8080/api/notifications/1/read -H 'Authorization: Bearer <
 
 ### Health and metrics
 
-- Actuator is on the monolith's **management port**, `:8083` (`INSTAKLON_MANAGEMENT_PORT`), not on `:8082` and not through the
+- Actuator is on core-service's **management port**, `:8083` (`INSTAKLON_MANAGEMENT_PORT`), not on `:8082` and not through the
   gateway: the public port serves none of it. The management port needs no token, so keep it off the network (compose
   publishes it on `127.0.0.1` only; [ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)).
 - `GET http://localhost:8083/actuator/health/liveness` and `/actuator/health/readiness` are for a load balancer or an orchestrator.
@@ -342,7 +342,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
 After `./scripts/seed-demo.sh`, log in as `demo@example.com` / `demo12345` (the other demo users share the password).
-See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw -pl services/monolith -am spring-boot:run`
+See [frontend/README.md](frontend/README.md). The API must be running (`./mvnw -pl services/core-service -am spring-boot:run`
 or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 `INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 
@@ -351,7 +351,7 @@ or `./scripts/setup.sh --with-app`); browser origins it accepts are set with
 The API never waits on Kafka. An event (a post was uploaded, a notification) is written to the `outbox_events` table in
 the same database transaction as the change that causes it, and a relay sends the waiting rows to Kafka (every 500 ms,
 oldest first; `app.outbox.*`). A Kafka outage therefore costs nothing at request time, and what was waiting goes out when
-Kafka is back. Delivery is at least once, so consumers must tolerate seeing an event twice (the monolith applies a
+Kafka is back. Delivery is at least once, so consumers must tolerate seeing an event twice (core-service applies a
 verdict only to a post that is still PENDING; moderation-service answers a repeated question from its stored result). An event that can never be sent (unknown type, unreadable payload) is set
 aside in the table (`failed_at`, `failure`) instead of blocking the ones behind it; sent rows are deleted after a day.
 Several instances of the API can run: they take different rows (`FOR UPDATE SKIP LOCKED`). The relay runs on its own
@@ -365,7 +365,7 @@ message per user, so a consumer such as notification-service can always rebuild 
 ### Tracing (Jaeger)
 
 Both services export traces to Jaeger, which `./scripts/setup.sh` starts. One upload is one trace: the HTTP request,
-the outbox send, moderation-service's processing, its reply and the monolith applying it (see
+the outbox send, moderation-service's processing, its reply and core-service applying it (see
 [ADR-0008](docs/adr/0008-distributed-tracing.md)).
 
 1. Start the infrastructure and both services, upload a photo (or `./scripts/seed-demo.sh`).
@@ -384,12 +384,12 @@ benchmark ([`bench/`](bench/README.md)) runs with sampling 0.
 Posts the NSFW check cannot decide on (score between the FLAGGED and REJECTED thresholds) wait in a review queue.
 Admins see it under **Yönetim** in the UI (`/yonetim`) or through `GET /api/admin/moderation/flagged`; they publish
 (`POST .../posts/{id}/approve`, silent) or reject (`.../reject`, the author is notified) each post once. Every decision
-is recorded by moderation-service (table `review_decisions`; the monolith's `moderation_decisions` is history and no longer
+is recorded by moderation-service (table `review_decisions`; core-service's `moderation_decisions` is history and no longer
 written). Everything under `/api/admin/**` answers 403 to non-admins.
 
 The queue lives in **moderation-service** ([ADR-0012](docs/adr/0012-admin-review-in-moderation-service.md)): the gateway
-routes `/api/admin/moderation/**` there (`GATEWAY_MODERATION_URI`), and the service checks the monolith's access tokens
-itself (`MODERATION_JWKS_URI`, role claim `ADMIN`). A decision is recorded there and sent as `post-reviewed`; the monolith
+routes `/api/admin/moderation/**` there (`GATEWAY_MODERATION_URI`), and the service checks the access tokens
+itself (`MODERATION_JWKS_URI`, role claim `ADMIN`). A decision is recorded there and sent as `post-reviewed`; core-service
 alone changes `posts.status` and notifies the author, so a decision shows up on the post about a second later.
 
 Rejections can be undone: **Reddedilenler** (`/yonetim/reddedilenler`, `GET /api/admin/moderation/rejected`) lists the
@@ -419,9 +419,9 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | Jaeger OTLP/HTTP      | 4318 | running (spans from both services) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address; its actuator is on 8090 (loopback only in compose) |
-| Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway (needs `INSTAKLON_JWKS_URI`, identity-service's key set) |
-| monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
+| Spring Boot API (core-service) | 8082 | `./mvnw -pl services/core-service -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway (needs `INSTAKLON_JWKS_URI`, identity-service's key set) |
+| core-service actuator     | 8083 | Management port of core-service: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
-| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the monolith's access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
+| notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
 | identity-service      | 8086 | `./mvnw -pl services/identity-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0017; serves `/api/auth/**` and the key set `/.well-known/jwks.json`). Own database `identity` and database user `identity` (`users`, `refresh_tokens`); actuator on :8096 |
-| media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, the monolith's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own, the only Garage key (read and write, not owner; `scripts/setup-garage.sh`); removes photos that were uploaded and never posted, after 24 hours (`instaklon.media.cleanup.*`, ADR-0014 step 6); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |
+| media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, identity-service's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own, the only Garage key (read and write, not owner; `scripts/setup-garage.sh`); removes photos that were uploaded and never posted, after 24 hours (`instaklon.media.cleanup.*`, ADR-0014 step 6); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |

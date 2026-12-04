@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Only an admin's valid access token opens the admin API; answers match the monolith's (empty 401, 403). */
+/** Only an admin's valid access token opens the admin API; answers match core-service's (empty 401, 403). */
 @AutoConfigureMockMvc
 class AdminSecurityTest extends ServiceTestBase {
 

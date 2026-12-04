@@ -26,7 +26,7 @@ class JwksFloodTest extends GatewayTestBase {
 	}
 
 	@Test
-	void aFloodOfTokensWithKeyIdsNobodyPublishedCannotMakeTheGatewayHammerTheMonolith() {
+	void aFloodOfTokensWithKeyIdsNobodyPublishedCannotMakeTheGatewayHammerTheCoreService() {
 		assertThat(status(Tokens.valid(KEY, "1"))).isEqualTo(200);
 		int before = OWN_JWKS.fetches();
 

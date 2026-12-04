@@ -94,7 +94,7 @@ class NotificationConsumerTest extends ServiceTestBase {
 	}
 
 	/**
-	 * The rules in one sequence (the one the monolith's consumer was checked with, before it was removed): a repeated like
+	 * The rules in one sequence (the one core-service's consumer was checked with, before it was removed): a repeated like
 	 * with another event id, a redelivered comment, a rejection without an actor, an event without an id.
 	 */
 	@Test

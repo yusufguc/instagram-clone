@@ -214,7 +214,7 @@ class PostEnrichmentIntegrationTest extends IntegrationTestBase {
 	// Hibernate's statistics count every thread's statements, so this test must not share the database with any
 	// background work while it measures: the outbox relay (its polling and its "sent" bookkeeping are statements
 	// too). So first let everything already queued go out, then stop the relay; with it stopped nothing new leaves
-	// the outbox. (The monolith has no consumer that writes notifications any more: ADR-0013, step 4.)
+	// the outbox. (core-service has no consumer that writes notifications any more: ADR-0013, step 4.)
 	private void quiesceBackgroundWork() {
 		Awaitility.await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
 				assertThat(outboxRepository.findAll().stream().filter(e -> e.getSentAt() == null && e.getFailedAt() == null)).isEmpty());

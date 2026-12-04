@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 
-/** The monolith's NotificationResponse, field for field: the frontend does not know the service moved. */
+/** core-service's NotificationResponse, field for field: the frontend does not know the service moved. */
 public record NotificationResponse(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) NotificationType type,

@@ -73,10 +73,10 @@ class ProtectedApiIntegrationTest extends IntegrationTestBase {
 
 	private static final String FRONTEND_ORIGIN = "http://localhost:5173";
 
-	// CORS is the api-gateway's job (ADR-0009). The monolith adds none of its own, so a response that went through the
+	// CORS is the api-gateway's job (ADR-0009). core-service adds none of its own, so a response that went through the
 	// gateway never carries two sets of CORS headers.
 	@Test
-	void theMonolithAddsNoCorsHeadersOfItsOwn() {
+	void theCoreServiceAddsNoCorsHeadersOfItsOwn() {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set(HttpHeaders.ORIGIN, FRONTEND_ORIGIN);
 

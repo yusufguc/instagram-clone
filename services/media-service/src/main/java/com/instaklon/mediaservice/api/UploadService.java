@@ -24,7 +24,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The upload (ADR-0014 step 5), ported from the monolith's {@code MediaService.upload}: the same validation, the same
+ * The upload (ADR-0014 step 5), ported from core-service's {@code MediaService.upload}: the same validation, the same
  * keys, the same 300 px JPEG thumbnail. Both objects are written, then the owner is recorded with no post yet; the
  * {@code post-uploaded} event fills {@code post_id} later.
  */
@@ -161,7 +161,7 @@ public class UploadService {
 			if (e instanceof InvalidUploadException invalid) {
 				throw invalid;
 			}
-			// A file that has an image's header and a broken body: the monolith answered 500, but it is the file's fault.
+			// A file that has an image's header and a broken body: core-service answered 500, but it is the file's fault.
 			throw new InvalidUploadException("unsupported image format");
 		}
 	}

@@ -35,7 +35,7 @@ import static org.awaitility.Awaitility.await;
 
 /**
  * The failure policy from libs/outbox (ErrorHandlingDeserializer + DefaultErrorHandler with a dead-letter topic),
- * seen through a real consumer of the monolith (post-moderated, its verdict listener): a message nobody can read must not stop the topic.
+ * seen through a real consumer of core-service (post-moderated, its verdict listener): a message nobody can read must not stop the topic.
  */
 class KafkaErrorHandlingIntegrationTest extends IntegrationTestBase {
 

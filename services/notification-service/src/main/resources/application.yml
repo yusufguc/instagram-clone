@@ -31,7 +31,7 @@ spring:
       observation-enabled: true
     consumer:
       group-id: notification-service
-      # The first start of this service reads every notification ever sent, so its table catches up with the monolith's (ADR-0013).
+      # The first start of this service reads every notification ever sent, so its table catches up with core-service's (ADR-0013).
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer

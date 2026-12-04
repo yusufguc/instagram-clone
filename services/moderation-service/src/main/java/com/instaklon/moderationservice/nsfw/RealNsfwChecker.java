@@ -18,7 +18,7 @@ import java.time.Duration;
  * Asks the nsfw-model service (services/nsfw-model, ADR-0004) for an
  * unsafe_score and maps it to a verdict. If the service is down this throws,
  * so the Kafka listener fails (retried, then dead-lettered) and no verdict is
- * announced: the post stays PENDING in the monolith rather than being published unchecked.
+ * announced: the post stays PENDING in core-service rather than being published unchecked.
  */
 @Component
 @Profile("!test")

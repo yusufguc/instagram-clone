@@ -9,7 +9,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A development monolith makes a new key at every start (ADR-0010) while the gateway keeps the key set it fetched. Its
+ * A development identity-service makes a new key at every start (ADR-0010) while the gateway keeps the key set it fetched. Its
  * own stub, so rotating keys here cannot disturb the other tests.
  */
 class JwksRotationTest extends GatewayTestBase {
@@ -29,7 +29,7 @@ class JwksRotationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void aTokenSignedByANewKeyIsAcceptedAfterTheMonolithRestartedWithoutRestartingTheGateway() throws InterruptedException {
+	void aTokenSignedByANewKeyIsAcceptedAfterTheCoreServiceRestartedWithoutRestartingTheGateway() throws InterruptedException {
 		assertThat(status(Tokens.valid(KEY, "1"))).isEqualTo(200);
 
 		RSAKey restarted = Tokens.newKey();

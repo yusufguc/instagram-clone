@@ -29,7 +29,7 @@ import static org.awaitility.Awaitility.await;
 
 /**
  * The failure policy of libs/outbox on the notifications topic: a message nobody can read goes to notifications.DLT and
- * must not stop the ones behind it. (Until ADR-0013 step 4 this was checked on the monolith's own consumer of the topic.)
+ * must not stop the ones behind it. (Until ADR-0013 step 4 this was checked on core-service's own consumer of the topic.)
  */
 class NotificationDeadLetterTest extends ServiceTestBase {
 

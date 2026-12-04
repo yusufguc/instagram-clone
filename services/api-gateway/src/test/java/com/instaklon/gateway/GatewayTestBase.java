@@ -10,7 +10,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * A gateway in front of a stub monolith (UPSTREAM) that publishes its keys on a stub JWKS endpoint, with a real Redis
+ * A gateway in front of a stub core-service (UPSTREAM) that publishes its keys on a stub JWKS endpoint, with a real Redis
  * for the request limiter. Everything stubbed here is outside the gateway; what is tested is the gateway's own behaviour.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -32,7 +32,7 @@ abstract class GatewayTestBase {
 
 	@DynamicPropertySource
 	static void stubs(DynamicPropertyRegistry registry) {
-		registry.add("GATEWAY_MONOLITH_URI", UPSTREAM::uri);
+		registry.add("GATEWAY_CORE_URI", UPSTREAM::uri);
 		registry.add("GATEWAY_MODERATION_URI", MODERATION::uri);
 		registry.add("GATEWAY_NOTIFICATION_URI", NOTIFICATION::uri);
 		registry.add("GATEWAY_MEDIA_URI", MEDIA::uri);

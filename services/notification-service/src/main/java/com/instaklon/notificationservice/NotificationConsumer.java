@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Stores every notification event of the notifications topic in this service's own table (ADR-0013): deduplicated by
- * event id, one LIKE per recipient, actor and post. Since step 4 this is the only consumer of the topic; the monolith's
+ * event id, one LIKE per recipient, actor and post. Since step 4 this is the only consumer of the topic; core-service's
  * own consumer, whose rules these are, is gone.
  */
 @Component

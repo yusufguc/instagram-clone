@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * The monolith's notifications table is an archive (ADR-0013, step 4): what was written before notification-service took
+ * core-service's notifications table is an archive (ADR-0013, step 4): what was written before notification-service took
  * over stays, and nothing writes to it any more. The behavioural check runs every producer of a notification (like,
  * comment, follow, a rejected post) through the real endpoints and consumers, lets the events leave through Kafka, and
  * then compares the table with how it was. Two structural checks back it up: no entity maps the table and no listener
@@ -99,7 +99,7 @@ class NotificationsTableIsArchiveIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void nothingInTheMonolithReadsTheNotificationsTopic() {
+	void nothingInTheCoreServiceReadsTheNotificationsTopic() {
 		assertThat(listeners.getListenerContainers()).extracting(MessageListenerContainer::getListenerId).isNotEmpty();
 		assertThat(listeners.getListenerContainers()).noneMatch(container -> container.getContainerProperties().getTopics() != null
 				&& Arrays.asList(container.getContainerProperties().getTopics()).contains(Topics.NOTIFICATIONS));

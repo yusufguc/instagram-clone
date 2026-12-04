@@ -29,7 +29,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The monolith's one connection to media-service (ADR-0014): one channel, two calls with their own deadline and circuit
+ * core-service's one connection to media-service (ADR-0014): one channel, two calls with their own deadline and circuit
  * breaker each. Called {@code GrpcMediaUrls} until step 5 added the second call.
  *
  * <b>{@link #signedUrls}</b> asks for the browser's addresses of a page's images: one {@code GetSignedUrls} call per page of
@@ -62,7 +62,7 @@ import java.util.concurrent.TimeUnit;
  * 278 ms (198 ms of it inside media-service), so it hit the deadline and the first page was answered without images; the
  * second call took 61 ms and the median settled at 1.3 ms. Once the application is ready, one warm-up call with a dummy
  * key and a generous deadline pays that price on a background thread. The call waits for the channel to be ready (up to 60 s by
- * default), because the monolith is ready in about 7 s and media-service in about 13 s: without waiting, the call would
+ * default), because core-service is ready in about 7 s and media-service in about 13 s: without waiting, the call would
  * usually fail at once on a channel that is still reconnecting and warm nothing. It does not use the circuit breaker and is not
  * counted as a skipped image, and its failure is only logged: media-service may simply not be up yet.</li>
  * <li>Recovery after an outage was slow: with media-service down about 25 s and back, images returned 38 s after it

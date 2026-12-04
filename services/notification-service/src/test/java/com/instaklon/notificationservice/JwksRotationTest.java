@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /**
- * A development monolith makes a new key at every start (ADR-0010) while this service keeps the key set it fetched, and a
- * stream of made-up key ids must not turn every request into a request to the monolith. Own stub, so rotating keys here
+ * A development identity-service makes a new key at every start (ADR-0010) while this service keeps the key set it fetched, and a
+ * stream of made-up key ids must not turn every request into a request to core-service. Own stub, so rotating keys here
  * cannot disturb other tests.
  */
 @AutoConfigureMockMvc
@@ -37,7 +37,7 @@ class JwksRotationTest extends ServiceTestBase {
 	}
 
 	@Test
-	void aTokenSignedByANewKeyIsAcceptedAfterTheMonolithRestartedWithoutRestartingThisService() throws Exception {
+	void aTokenSignedByANewKeyIsAcceptedAfterTheCoreServiceRestartedWithoutRestartingThisService() throws Exception {
 		assertThat(status(Tokens.valid(KEY, "1"))).isEqualTo(200);
 
 		RSAKey restarted = Tokens.newKey();

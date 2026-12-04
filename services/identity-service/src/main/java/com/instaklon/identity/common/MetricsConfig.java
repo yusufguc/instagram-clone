@@ -6,7 +6,7 @@ import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCu
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** The monolith's Redis failure counter, under the same name (the outbox gauges live in libs/outbox). */
+/** core-service's Redis failure counter, under the same name (the outbox gauges live in libs/outbox). */
 @Configuration
 public class MetricsConfig {
 

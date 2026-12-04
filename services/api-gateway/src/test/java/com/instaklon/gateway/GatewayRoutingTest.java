@@ -13,7 +13,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The gateway is tested against a stub that stands in for the monolith, so what is checked is the gateway's own
+ * The gateway is tested against a stub that stands in for core-service, so what is checked is the gateway's own
  * behaviour: which paths are forwarded and unchanged, who answers preflights, and what the upstream is told about the
  * caller.
  */
@@ -31,7 +31,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 	int managementPort;
 
 	@Test
-	void apiRequestsReachTheMonolithWithTheirPathAndQueryUnchanged() {
+	void apiRequestsReachTheCoreServiceWithTheirPathAndQueryUnchanged() {
 		client.get().uri("/api/users/search?q=yusuf").header(HttpHeaders.AUTHORIZATION, AUTH).exchange()
 				.expectStatus().isOk()
 				.expectBody(String.class).isEqualTo("upstream:/api/users/search?q=yusuf");
@@ -55,7 +55,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
-	void theNotificationPathsGoToNotificationServiceAndNotToTheMonolith() {
+	void theNotificationPathsGoToNotificationServiceAndNotToTheCoreService() {
 		String[] notifications = { "/api/notifications", "/api/notifications?limit=5&before=9", "/api/notifications/unread-count",
 				"/api/notifications/read-all", "/api/notifications/3/read" };
 		for (String path : notifications) {
@@ -65,19 +65,19 @@ class GatewayRoutingTest extends GatewayTestBase {
 		}
 
 		assertThat(NOTIFICATION.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(notifications);
-		assertThat(UPSTREAM.seen()).as("the monolith sees none of them").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service sees none of them").isEmpty();
 		assertThat(MODERATION.seen()).isEmpty();
 	}
 
 	@Test
-	void theUploadPathGoesToMediaServiceAndNotToTheMonolith() {
+	void theUploadPathGoesToMediaServiceAndNotToTheCoreService() {
 		for (String path : List.of("/api/media", "/api/media/")) {
 			client.post().uri(path).header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
 					.expectBody(String.class).isEqualTo("media:" + path);
 		}
 
 		assertThat(MEDIA.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/api/media", "/api/media/");
-		assertThat(UPSTREAM.seen()).as("the monolith sees none of them").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service sees none of them").isEmpty();
 	}
 
 	@Test
@@ -99,19 +99,19 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
-	void theAuthPathsGoToIdentityServiceAndNotToTheMonolith() {
+	void theAuthPathsGoToIdentityServiceAndNotToTheCoreService() {
 		String[] auth = { "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/", "/api/auth/anything/else" };
 		for (String path : auth) {
 			client.post().uri(path).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("identity:" + path);
 		}
 
 		assertThat(IDENTITY.seen()).extracting(UpstreamStub.Seen::uri).containsExactly(auth);
-		assertThat(UPSTREAM.seen()).as("the monolith sees none of them").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service sees none of them").isEmpty();
 	}
 
 	@Test
-	void pathsThatOnlyLookLikeTheAuthOnesStayWithTheMonolith() {
-		// /api/authx and /api/authors are the monolith's, as /api/mediax is: the route owns /api/auth and what is under it.
+	void pathsThatOnlyLookLikeTheAuthOnesStayWithTheCoreService() {
+		// /api/authx and /api/authors are core-service's, as /api/mediax is: the route owns /api/auth and what is under it.
 		String[] others = { "/api/authx", "/api/authors", "/api/author/1", "/api/users/me/api/auth/x" };
 		for (String path : others) {
 			client.get().uri(path).header(HttpHeaders.AUTHORIZATION, AUTH).exchange().expectStatus().isOk()
@@ -148,12 +148,12 @@ class GatewayRoutingTest extends GatewayTestBase {
 				.expectBody(String.class).isEqualTo("identity:/v3/api-docs");
 
 		assertThat(IDENTITY.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
-		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service is not asked").isEmpty();
 		assertThat(MEDIA.seen()).isEmpty();
 	}
 
 	@Test
-	void theCatchAllStillSendsOtherPathsToTheMonolith() {
+	void theCatchAllStillSendsOtherPathsToTheCoreService() {
 		// Paths that look close to the notification and media ones, and ordinary ones: none may leave for another service.
 		String[] others = { "/api/notification", "/api/notificationsx", "/api/mediax", "/api/medias/1", "/api/users/me", "/api/feed", "/api/posts/3/like" };
 		for (String path : others) {
@@ -195,7 +195,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 				.expectBody(String.class).isEqualTo("notification:/v3/api-docs");
 
 		assertThat(NOTIFICATION.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
-		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service is not asked").isEmpty();
 	}
 
 	@Test
@@ -204,7 +204,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 				.expectBody(String.class).isEqualTo("moderation:/v3/api-docs");
 
 		assertThat(MODERATION.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
-		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service is not asked").isEmpty();
 		assertThat(NOTIFICATION.seen()).isEmpty();
 	}
 
@@ -214,13 +214,13 @@ class GatewayRoutingTest extends GatewayTestBase {
 				.expectBody(String.class).isEqualTo("media:/v3/api-docs");
 
 		assertThat(MEDIA.seen()).extracting(UpstreamStub.Seen::uri).containsExactly("/v3/api-docs");
-		assertThat(UPSTREAM.seen()).as("the monolith is not asked").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service is not asked").isEmpty();
 		assertThat(NOTIFICATION.seen()).isEmpty();
 		assertThat(MODERATION.seen()).isEmpty();
 	}
 
 	@Test
-	void theMonolithsApiDocumentStaysWhereItWas() {
+	void theCoreServicesApiDocumentStaysWhereItWas() {
 		for (String path : List.of("/v3/api-docs", "/v3/api-docs/swagger-config", "/v3/api-docs/notificationsx", "/v3/api-docs/moderationx",
 				"/v3/api-docs/mediax", "/v3/api-docs/identityx")) {
 			client.get().uri(path).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("upstream:" + path);
@@ -279,7 +279,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 				.expectHeader().value(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, methods -> assertThat(methods).contains("POST"))
 				.expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_MAX_AGE, "3600");
 
-		assertThat(UPSTREAM.seen()).as("the monolith never sees a preflight").isEmpty();
+		assertThat(UPSTREAM.seen()).as("core-service never sees a preflight").isEmpty();
 	}
 
 	@Test
@@ -295,7 +295,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
-	void aRequestFromAnUnknownOriginIsRejectedBeforeItReachesTheMonolith() {
+	void aRequestFromAnUnknownOriginIsRejectedBeforeItReachesTheCoreService() {
 		client.post().uri("/api/auth/refresh").header(HttpHeaders.ORIGIN, "http://evil.example").exchange()
 				.expectStatus().isForbidden();
 
@@ -310,7 +310,7 @@ class GatewayRoutingTest extends GatewayTestBase {
 	}
 
 	@Test
-	void theMonolithIsToldWhoCalledAndAForgedForwardedForIsReplaced() {
+	void theCoreServiceIsToldWhoCalledAndAForgedForwardedForIsReplaced() {
 		client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, AUTH)
 				.header("X-Forwarded-For", "6.6.6.6")
 				.exchange().expectStatus().isOk();

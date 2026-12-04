@@ -34,7 +34,7 @@ import static org.awaitility.Awaitility.await;
 
 /**
  * The browser's upload (ADR-0014 step 5), over a real HTTP port because the size limits belong to the servlet container
- * and MockMvc does not apply them: real Postgres, Kafka, Garage, and a stub of the monolith's key set.
+ * and MockMvc does not apply them: real Postgres, Kafka, Garage, and a stub of identity-service's key set.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "app.kafka.error-handler.max-attempts=3",
 		"app.kafka.error-handler.initial-interval=PT0.1S", "app.kafka.error-handler.max-interval=PT0.5S",

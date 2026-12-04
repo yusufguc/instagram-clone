@@ -7,7 +7,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A trace starts at the gateway and continues into the monolith (ADR-0008): the monolith is handed a traceparent. */
+/** A trace starts at the gateway and continues into core-service (ADR-0008): core-service is handed a traceparent. */
 class TracePropagationTest extends GatewayTestBase {
 
 	private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -19,7 +19,7 @@ class TracePropagationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void aRequestThatBroughtNoTraceStartsOneAndTheMonolithIsToldItsId() {
+	void aRequestThatBroughtNoTraceStartsOneAndTheCoreServiceIsToldItsId() {
 		client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, bearer(Tokens.valid(KEY, "9"))).exchange().expectStatus().isOk();
 
 		String traceparent = UPSTREAM.seen().get(0).headers().getFirst("traceparent");

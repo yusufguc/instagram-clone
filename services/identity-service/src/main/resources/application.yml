@@ -51,7 +51,7 @@ spring:
 
 server:
   port: ${IDENTITY_SERVER_PORT:8086}
-  # As in the monolith (ADR-0009): Tomcat's RemoteIpValve takes the client address from X-Forwarded-For, but only when the
+  # As in core-service (ADR-0009): Tomcat's RemoteIpValve takes the client address from X-Forwarded-For, but only when the
   # request comes from one of internal-proxies, so request.getRemoteAddr() (the key of the sign-in and registration limits)
   # is the real client behind the gateway. Default: loopback and the private ranges Docker uses; in production list only
   # the gateway's address.
@@ -99,7 +99,7 @@ management:
       application: identity-service
 
 jwt:
-  # Derives the proof of the refresh-token cookie (access tokens are RS256, below). Step 4 moves the monolith's value here.
+  # Derives the proof of the refresh-token cookie (access tokens are RS256, below). Step 4 moved the monolith's value here.
   secret: ${IDENTITY_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
   # Rotation of that proof: set secret to the new value and previous-secret to the old one, wait out
   # refresh-expiration-ms, then drop previous-secret.
@@ -125,7 +125,7 @@ app:
     # Secure cookies need https; browsers exempt localhost, Safari doesn't. Turn on wherever TLS terminates.
     cookie-secure: ${IDENTITY_COOKIE_SECURE:false}
   ratelimit:
-    # Its own prefix in the Redis the monolith and the gateway also use, so the counters of the two services never meet.
+    # Its own prefix in the Redis core-service and the gateway also use, so the counters of the two services never meet.
     key-prefix: ${IDENTITY_RATELIMIT_KEY_PREFIX:idn}
   outbox:
     # user-events wait in Postgres and this relay sends them to Kafka.

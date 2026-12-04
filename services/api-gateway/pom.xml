@@ -47,7 +47,7 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
-		<!-- Edge authentication: validates access tokens against the monolith's JWKS (ADR-0011). -->
+		<!-- Edge authentication: validates access tokens against identity-service's JWKS (ADR-0011). -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>

@@ -36,8 +36,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Who may call the admin API (ADR-0012). The tokens are the monolith's (RS256, ADR-0010), checked against the key set it
- * publishes; the role is a claim of the token, so nothing is looked up per request. Answers match the monolith's: 401
+ * Who may call the admin API (ADR-0012). The tokens are identity-service's (RS256, ADR-0010), checked against the key set it
+ * publishes; the role is a claim of the token, so nothing is looked up per request. Answers match core-service's: 401
  * with an empty body (the frontend refreshes on a bare 401), 403 for a signed-in user who is not an admin.
  */
 @Configuration
@@ -56,7 +56,7 @@ class SecurityConfig {
 						// matcher is the actuator's own, so on the public port it matches nothing and /actuator/** falls
 						// through to "authenticated".
 						.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
-						// The API document, as the monolith's is: the frontend's type generator fetches it without a token.
+						// The API document, as core-service's is: the frontend's type generator fetches it without a token.
 						.requestMatchers("/v3/api-docs", "/v3/api-docs/**").permitAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.anyRequest().authenticated())
@@ -66,7 +66,7 @@ class SecurityConfig {
 		return http.build();
 	}
 
-	/** The monolith puts the role in a claim of its own ("role": "ADMIN"), not in "scope". */
+	/** core-service puts the role in a claim of its own ("role": "ADMIN"), not in "scope". */
 	private static JwtAuthenticationConverter roleFromClaim() {
 		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
 		converter.setJwtGrantedAuthoritiesConverter(jwt -> {
@@ -77,7 +77,7 @@ class SecurityConfig {
 	}
 
 	/**
-	 * An empty 401, as the monolith answers. A token that cannot be checked because the key set is unreachable is not the
+	 * An empty 401, as core-service answers. A token that cannot be checked because the key set is unreachable is not the
 	 * caller's fault and must not end their session: that is a 503, which the frontend does not treat as "signed out".
 	 */
 	private static AuthenticationEntryPoint rejection() {
@@ -90,7 +90,7 @@ class SecurityConfig {
 			@Value("${moderation.auth.jwks-min-refetch-interval}") Duration minRefetchInterval,
 			@Value("${moderation.auth.jwks-cache-ttl}") Duration cacheTtl) {
 		// Spring's own withJwkSetUri decoder fetches the key set again for EVERY token with an unknown key id, so a stream of
-		// made-up ids would be a stream of requests to the monolith. Nimbus's source takes the same refetch, at most once per
+		// made-up ids would be a stream of requests to core-service. Nimbus's source takes the same refetch, at most once per
 		// minRefetchInterval, and keeps the cached set for cacheTtl (a dropped key is not trusted for ever).
 		JWKSource<SecurityContext> keys = JWKSourceBuilder.create(url(jwksUri), new DefaultResourceRetriever(2_000, 2_000))
 				.cache(cacheTtl.toMillis(), 2_000)
@@ -99,7 +99,7 @@ class SecurityConfig {
 				.refreshAheadCache(false)
 				.build();
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(unknownKeyIsNotAnOutage(keys)).jwsAlgorithm(SignatureAlgorithm.RS256).build();
-		// Zero skew, like the monolith's parser: a token is dead the moment its exp passes.
+		// Zero skew, like core-service's parser: a token is dead the moment its exp passes.
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<Jwt>(
 				new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(ISSUER)));
 		return decoder;

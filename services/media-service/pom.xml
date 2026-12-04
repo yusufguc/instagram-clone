@@ -46,7 +46,7 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
-		<!-- Checks the monolith's access tokens itself (RS256, key set over HTTP), as notification-service does. -->
+		<!-- Checks the access tokens itself (RS256, key set over HTTP), as notification-service does. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
@@ -83,7 +83,7 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
-		<!-- Garage speaks S3; same client and version as the monolith and moderation-service. -->
+		<!-- Garage speaks S3; same client and version as core-service and moderation-service. -->
 		<dependency>
 			<groupId>io.minio</groupId>
 			<artifactId>minio</artifactId>

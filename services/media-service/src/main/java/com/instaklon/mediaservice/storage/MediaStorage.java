@@ -37,7 +37,7 @@ public class MediaStorage {
 
 	private static final Logger log = LoggerFactory.getLogger(MediaStorage.class);
 
-	// Same lifetime as the links the monolith hands out today.
+	// Same lifetime as the links core-service hands out today.
 	private static final int PRESIGNED_URL_EXPIRY_SECONDS = 3600;
 	private static final Set<String> MISSING_OBJECT_CODES = Set.of("NoSuchKey", "NoSuchObject");
 
@@ -151,7 +151,7 @@ public class MediaStorage {
 
 	/**
 	 * Signs one dummy key once the application is ready. Measured on the benchmark, the first {@code GetSignedUrls} after a
-	 * start took 198 ms inside this service (the monolith's first call 278 ms, against a 300 ms deadline) and the second
+	 * start took 198 ms inside this service (core-service's first call 278 ms, against a 300 ms deadline) and the second
 	 * 7.7 ms: the signing code is cold. Presigning is a local computation (the region is fixed, so the client never
 	 * connects), so this needs no storage. A failure is only logged.
 	 */

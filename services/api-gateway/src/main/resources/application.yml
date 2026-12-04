@@ -14,10 +14,10 @@ spring:
         webflux:
           # The gateway is the edge. Without this property it would drop every X-Forwarded-* header, its own included.
           # With it, X-Forwarded-* sent by a client are dropped (nothing upstream of the gateway is trusted: the pattern
-          # never matches) and the gateway sets them from the connection it actually saw. The monolith believes that
+          # never matches) and the gateway sets them from the connection it actually saw. core-service believes that
           # X-Forwarded-For (ADR-0009). Put a proxy in front of the gateway and list its address here.
           trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:(?!)}
-          # One forwarding scheme only: the monolith reads X-Forwarded-*, not the Forwarded header.
+          # One forwarding scheme only: core-service reads X-Forwarded-*, not the Forwarded header.
           forwarded:
             enabled: false
           httpclient:
@@ -25,7 +25,7 @@ spring:
             response-timeout: 30s
           routes:
             # The admin review queue lives in moderation-service (ADR-0012). Routes are tried in order, so this one comes
-            # before the monolith's catch-all /api/** and only these paths leave it.
+            # before core-service's catch-all /api/** and only these paths leave it.
             - id: moderation-service
               uri: ${GATEWAY_MODERATION_URI:http://localhost:8081}
               predicates:
@@ -36,9 +36,9 @@ spring:
               uri: ${GATEWAY_NOTIFICATION_URI:http://localhost:8084}
               predicates:
                 - Path=/api/notifications/**
-            # The notification API's own OpenAPI document, published next to the monolith's (the frontend's type generator
+            # The notification API's own OpenAPI document, published next to core-service's (the frontend's type generator
             # joins the two). Declared before the catch-all, whose /v3/api-docs/** would otherwise take it; the service
-            # serves its document at /v3/api-docs, so the path is rewritten. /v3/api-docs itself stays the monolith's.
+            # serves its document at /v3/api-docs, so the path is rewritten. /v3/api-docs itself stays core-service's.
             - id: notification-service-api-docs
               uri: ${GATEWAY_NOTIFICATION_URI:http://localhost:8084}
               predicates:
@@ -46,7 +46,7 @@ spring:
               filters:
                 - RewritePath=/v3/api-docs/notifications,/v3/api-docs
             # The admin review API's own OpenAPI document, like the notification one above: its path is rewritten to the
-            # service's /v3/api-docs. The path is exact, so /v3/api-docs/moderationx and the rest stay the monolith's. It
+            # service's /v3/api-docs. The path is exact, so /v3/api-docs/moderationx and the rest stay core-service's. It
             # needs no token at the edge (PublicPaths), as every /v3/api-docs/** path; the admin role checks guard
             # /api/admin/moderation/** only, in the service.
             - id: moderation-service-api-docs
@@ -56,15 +56,15 @@ spring:
               filters:
                 - RewritePath=/v3/api-docs/moderation,/v3/api-docs
             # The photo upload lives in media-service (ADR-0014 step 5): the browser sends the photo here and gets a mediaKey,
-            # then creates the post at the monolith. Before the catch-all, like the routes above. Only /api/media and what is
-            # under it: /api/mediax stays the monolith's. The body is streamed to the service, the gateway reads none of it,
+            # then creates the post at core-service. Before the catch-all, like the routes above. Only /api/media and what is
+            # under it: /api/mediax stays core-service's. The body is streamed to the service, the gateway reads none of it,
             # so a photo of up to 10 MB passes without any size limit here (the service enforces its own).
             - id: media-service
               uri: ${GATEWAY_MEDIA_URI:http://localhost:8085}
               predicates:
                 - Path=/api/media/**
             # The upload API's own OpenAPI document (ADR-0014 step 5), like the two above: rewritten to the service's
-            # /v3/api-docs, exact path, so /v3/api-docs/mediax stays the monolith's.
+            # /v3/api-docs, exact path, so /v3/api-docs/mediax stays core-service's.
             - id: media-service-api-docs
               uri: ${GATEWAY_MEDIA_URI:http://localhost:8085}
               predicates:
@@ -73,7 +73,7 @@ spring:
                 - RewritePath=/v3/api-docs/media,/v3/api-docs
             # Accounts and sessions live in identity-service since ADR-0017 step 4b: /api/auth/** (register, login, refresh,
             # logout) goes there, with the same URLs and JSON. Before the catch-all, like the routes above. Only /api/auth
-            # and what is under it: /api/authx and /api/authors stay the monolith's. The edge still treats these paths as
+            # and what is under it: /api/authx and /api/authors stay core-service's. The edge still treats these paths as
             # public (PublicPaths) and the limiter counts them exactly as before. The key set is not routed: the gateway
             # fetches it itself (gateway.auth.jwks-uri).
             - id: identity-service
@@ -88,13 +88,13 @@ spring:
                 - Path=/v3/api-docs/identity
               filters:
                 - RewritePath=/v3/api-docs/identity,/v3/api-docs
-            - id: monolith
-              uri: ${GATEWAY_MONOLITH_URI:http://localhost:8082}
+            - id: core-service
+              uri: ${GATEWAY_CORE_URI:http://localhost:8082}
               predicates:
                 - Path=/api/**,/swagger-ui/**,/swagger-ui.html,/v3/api-docs/**
           # Credentials are on because the refresh token is an httpOnly cookie; that requires explicit origins (never
           # "*"). A request from an origin that is not listed is rejected here. Preflights are answered by the gateway
-          # and never reach the monolith, which has no CORS configuration of its own.
+          # and never reach core-service, which has no CORS configuration of its own.
           globalcors:
             cors-configurations:
               '[/**]':

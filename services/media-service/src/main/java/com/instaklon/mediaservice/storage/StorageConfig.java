@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Duration;
 
 /**
- * Two clients, as in the monolith: S3 signatures cover the Host header, so a URL for the browser cannot be made by
+ * Two clients, as in core-service: S3 signatures cover the Host header, so a URL for the browser cannot be made by
  * rewriting one signed for the internal address.
  */
 @Configuration(proxyBeanMethods = false)

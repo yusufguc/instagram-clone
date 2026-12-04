@@ -80,7 +80,7 @@ class RateLimitTest extends GatewayTestBase {
 				.expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "1")
 				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
 				.expectBody().jsonPath("$.error").isNotEmpty();
-		assertThat(UPSTREAM.seen()).as("only what was allowed reached the monolith").hasSize(allowed);
+		assertThat(UPSTREAM.seen()).as("only what was allowed reached core-service").hasSize(allowed);
 	}
 
 	@Test

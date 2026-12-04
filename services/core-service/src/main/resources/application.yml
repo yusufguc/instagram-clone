@@ -52,7 +52,7 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
 
 server:
-  # 8080 is the api-gateway's (ADR-0009); the monolith is reached through it.
+  # 8080 is the api-gateway's (ADR-0009); core-service is reached through it.
   port: 8082
   # Tomcat's RemoteIpValve takes the client address from X-Forwarded-For and the scheme from X-Forwarded-Proto, but only
   # when the request comes from one of internal-proxies; any other source's forwarded headers are ignored. That makes
@@ -133,7 +133,7 @@ app:
     check-owner-timeout: PT1S
     # The one call made in the background once the application is ready, so that the first page does not pay for cold code
     # (first call measured at 278 ms against a 300 ms deadline). It waits for the channel to be ready, so this is how long it
-    # waits for media-service to come up (it starts later than the monolith). Its failure is only logged.
+    # waits for media-service to come up (it starts later than core-service). Its failure is only logged.
     warmup-timeout: PT60S
   trending:
     # The Discover ranking (Redis) is rebuilt from the likes table at start and then every reconcile-interval, so it

@@ -39,7 +39,7 @@ class UpstreamDownTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		registry.add("GATEWAY_JWKS_URI", JWKS::uri);
-		registry.add("GATEWAY_MONOLITH_URI", () -> DEAD);
+		registry.add("GATEWAY_CORE_URI", () -> DEAD);
 		registry.add("GATEWAY_MODERATION_URI", () -> DEAD);
 		registry.add("GATEWAY_IDENTITY_URI", () -> DEAD);
 		registry.add("spring.data.redis.host", SharedRedis::host);
@@ -61,7 +61,7 @@ class UpstreamDownTest {
 	}
 
 	@Test
-	void aRefusedConnectionToTheMonolithIs503WithTheJsonShapeAndCorsHeaders() {
+	void aRefusedConnectionToTheCoreServiceIs503WithTheJsonShapeAndCorsHeaders() {
 		client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, AUTH).header(HttpHeaders.ORIGIN, FRONTEND_ORIGIN).exchange()
 				.expectStatus().isEqualTo(503)
 				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)

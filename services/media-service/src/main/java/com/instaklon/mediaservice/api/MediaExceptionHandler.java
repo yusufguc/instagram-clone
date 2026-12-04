@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.Map;
 
 /**
- * Same body shape as the monolith's handler ({@code {"error": ...}}), which the frontend already understands. A failed
+ * Same body shape as core-service's handler ({@code {"error": ...}}), which the frontend already understands. A failed
  * dependency is a 503 with a generic message, never its internals.
  */
 @RestControllerAdvice

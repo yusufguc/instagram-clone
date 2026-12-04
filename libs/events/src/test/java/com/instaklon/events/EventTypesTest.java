@@ -107,7 +107,7 @@ class EventTypesTest {
 
 	@Test
 	void aMessageFromBeforeTheDisplayFieldsStillDeserialises() throws Exception {
-		// What the monolith sent in v1: author and media key, but no username, caption or time.
+		// What core-service sent in v1: author and media key, but no username, caption or time.
 		PostUploadedEvent v1 = JSON.readValue("{\"postId\":5,\"authorId\":3,\"mediaKey\":\"posts/a.png\"}", PostUploadedEvent.class);
 
 		assertThat(v1).isEqualTo(new PostUploadedEvent(5L, 3L, "posts/a.png", null, null, null, null));

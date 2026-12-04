@@ -10,14 +10,14 @@ import java.sql.Timestamp;
 import java.time.Instant;
 
 /**
- * Step 3 of ADR-0013: takes in the notifications the monolith had already stored. The archive is copied exactly as it
+ * Step 3 of ADR-0013: takes in the notifications core-service had already stored. The archive is copied exactly as it
  * is: the rule that skips a second LIKE for the same actor and post belongs to new events (NotificationConsumer), not to
- * rows that already exist in the monolith.
+ * rows that already exist in core-service.
  *
  * One statement per event. A row with that event id already here (the shadow stored it from the {@code notifications}
- * topic, but marking read only ever wrote to the monolith's table) gets the imported created_at and is read if either side
+ * topic, but marking read only ever wrote to core-service's table) gets the imported created_at and is read if either side
  * says so; any other event id is inserted. Read is "either side", not "the imported value": once the reads moved here, a
- * copy that is run again carries the monolith's stale flags and must not mark anything unread. A repeated import changes
+ * copy that is run again carries core-service's stale flags and must not mark anything unread. A repeated import changes
  * nothing. The conflict target is the partial unique index of V1
  * ({@code event_id IS NOT NULL}); Postgres matches a partial index when the statement repeats its predicate.
  */

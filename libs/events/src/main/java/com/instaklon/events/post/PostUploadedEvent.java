@@ -1,11 +1,11 @@
 package com.instaklon.events.post;
 
 /**
- * Kafka message published by the monolith when a post is uploaded: the question "is this photo acceptable?".
+ * Kafka message published by core-service when a post is uploaded: the question "is this photo acceptable?".
  *
  * moderation-service cannot read the {@code posts} table, so the event carries what it needs: {@code authorId}
  * (whose post this is) and {@code mediaKey} (which object to download). The last three fields exist only so that the
- * admin review queue, which lives in moderation-service (ADR-0012), can show the post without asking the monolith:
+ * admin review queue, which lives in moderation-service (ADR-0012), can show the post without asking core-service:
  * the author's username and the caption as they were when the post was sent, and the post's creation time in epoch
  * milliseconds. Every field after {@code postId} is null on messages written before it existed; moderation-service
  * skips a message without {@code mediaKey} and relies on the sweeper to ask again with full fields. The answer is a

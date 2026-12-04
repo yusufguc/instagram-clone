@@ -14,7 +14,7 @@ public class OpenApiConfig {
 
 	private static final String BEARER = "bearerAuth";
 
-	// The same bearer scheme the monolith declares: the tokens are the monolith's.
+	// The same bearer scheme core-service declares: the tokens are identity-service's.
 	@Bean
 	public OpenAPI mediaOpenApi() {
 		return new OpenAPI()

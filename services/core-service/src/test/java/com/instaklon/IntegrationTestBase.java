@@ -93,7 +93,7 @@ abstract class IntegrationTestBase {
 	private KafkaTemplate<String, Object> verdictTemplate;
 
 	/**
-	 * Plays moderation-service: the monolith no longer decides on uploaded posts itself, so tests that need an
+	 * Plays moderation-service: core-service no longer decides on uploaded posts itself, so tests that need an
 	 * uploaded post to be PUBLISHED deliver the verdict the way the real service does, as a post-moderated message.
 	 */
 	protected void deliverVerdict(Long postId, ModerationVerdict verdict) {

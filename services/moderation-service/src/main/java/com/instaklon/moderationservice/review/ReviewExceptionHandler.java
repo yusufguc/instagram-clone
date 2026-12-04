@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
 
-/** Same statuses and body shape as the monolith's handler, which the frontend already understands. */
+/** Same statuses and body shape as core-service's handler, which the frontend already understands. */
 @RestControllerAdvice
 class ReviewExceptionHandler {
 

@@ -85,7 +85,7 @@ class TokenAuthenticationIntegrationTest extends IntegrationTestBase {
 		String adminToken = accounts.tokenFor(user.userId(), user.email(), Role.ADMIN);
 
 		assertThat(status("/api/admin/moderation/flagged", user.accessToken())).as("a token that says USER").isEqualTo(403);
-		assertThat(status("/api/admin/moderation/flagged", adminToken)).as("a token that says ADMIN: authorized, but the monolith no longer serves the endpoint (ADR-0012)").isEqualTo(404);
+		assertThat(status("/api/admin/moderation/flagged", adminToken)).as("a token that says ADMIN: authorized, but core-service no longer serves the endpoint (ADR-0012)").isEqualTo(404);
 	}
 
 	@Test

@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Applies the verdict moderation-service reached (ADR-0007). The monolith no longer looks at images: it only moves
+ * Applies the verdict moderation-service reached (ADR-0007). core-service no longer looks at images: it only moves
  * the post out of PENDING and tells the author when the post was rejected.
  *
  * The status change, the notification (through the outbox) are one transaction. The change is conditional on the

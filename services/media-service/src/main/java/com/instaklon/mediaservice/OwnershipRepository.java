@@ -32,7 +32,7 @@ public class OwnershipRepository {
 	 * no time) must never replace an earlier, truer one.</li>
 	 * <li>{@code owner_user_id}: the first value stays. There is only ever one owner: the user who uploaded the photo
 	 * (recorded by the upload, step 5, with no post yet) is the one the {@code post-uploaded} event names as author, because
-	 * the monolith checked that before it accepted the key; a later message must not be able to hand the photo to anyone
+	 * core-service checked that before it accepted the key; a later message must not be able to hand the photo to anyone
 	 * else.</li>
 	 * </ul>
 	 * A {@code null} post id is the upload itself: the photo exists, no post uses it yet.

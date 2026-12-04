@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** The URLs the monolith used to serve (the browser does not know the service moved); the gateway routes them here. */
+/** The URLs core-service used to serve (the browser does not know the service moved); the gateway routes them here. */
 // Guarded twice on purpose: by URL in SecurityConfig and here, so moving or adding an endpoint cannot quietly leave it open.
 @RestController
 @RequestMapping("/api/admin/moderation")
@@ -43,7 +43,7 @@ public class AdminReviewController {
 		return reviews.countFlagged();
 	}
 
-	// approve_1 and reject_1 are the operation ids these two had when they lived in the monolith, whose follow-request
+	// approve_1 and reject_1 are the operation ids these two had when they lived in core-service, whose follow-request
 	// endpoints are also called approve and reject: the generated client's names come from the joined document, where
 	// they must stay different. Named here, not left to springdoc, because on its own this document has no clash.
 	@Operation(operationId = "approve_1")

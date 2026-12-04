@@ -85,7 +85,7 @@ public class OutboxAutoConfiguration {
 
 	/**
 	 * Like {@code @AutoConfigurationPackage(basePackageClasses = OutboxEvent.class)}, except that it does nothing when
-	 * the application's own auto-configuration package already covers {@code com.instaklon.outbox} (the monolith's
+	 * the application's own auto-configuration package already covers {@code com.instaklon.outbox} (core-service's
 	 * base package is {@code com.instaklon}). Registering a package inside another one makes Spring Data scan the same
 	 * repository twice and fail with a bean definition override.
 	 */

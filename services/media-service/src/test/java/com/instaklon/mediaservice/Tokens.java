@@ -15,7 +15,7 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
 
-/** Access tokens as the monolith issues them (ADR-0010), and the ways one can be wrong. */
+/** Access tokens as identity-service issues them (ADR-0010), and the ways one can be wrong. */
 final class Tokens {
 
 	private Tokens() {

@@ -35,7 +35,7 @@ abstract class ServiceTestBase {
 
 	static final int GRPC_PORT = freePort();
 
-	// The monolith's key set, for the access tokens of the upload.
+	// identity-service's key set, for the access tokens of the upload.
 	static final RSAKey KEY = Tokens.newKey();
 	static final JwksStub JWKS = new JwksStub(KEY);
 

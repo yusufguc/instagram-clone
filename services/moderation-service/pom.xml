@@ -29,7 +29,7 @@
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 		<!-- Publishes this service's own API document at /v3/api-docs (the admin review endpoints); the frontend's types are
-		     generated from it, the monolith's and notification-service's together. Same version as the monolith; the document
+		     generated from it, core-service's and notification-service's together. Same version as core-service; the document
 		     only, no Swagger UI. -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
