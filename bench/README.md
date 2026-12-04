@@ -17,17 +17,18 @@ is only comparable across versions if everything else is the same, so the harnes
 The application under test gets **4 CPUs in total, and 2 GiB up to v3 and 3 GiB (3,072 MiB) from v4**
 ([ADR-0016](../docs/adr/0016-memory-budget-3-gib.md)); v0 to v3 also had swap, see below. In v0 that was one container; from
 v1 the CPUs and memory are split across the application's services (the split is in the table). In v4 the five limits use
-2,540 MiB of the 3 GiB; the rest is kept for v5's sixth service. Infrastructure limits stay identical in every
+2,540 MiB of the 3 GiB; v5's sixth service, identity-service, takes 448 MiB of the rest (2,988 MiB in all). Infrastructure limits stay identical in every
 version. `summary.md` reports the sum over the application's containers (`instaklon-core-service`, `instaklon-moderation-service`,
-`instaklon-api-gateway`, `instaklon-notification-service`, `instaklon-media-service`), so every version compares with v0's one. Before ADR-0017 step 6 the core-service container was called `instaklon-app`; `aggregate.py` maps that name to `instaklon-core-service` (`CONTAINER_ALIASES`), so older result folders aggregate into the same row.
+`instaklon-api-gateway`, `instaklon-notification-service`, `instaklon-media-service`, `instaklon-identity-service`), so every version compares with v0's one. Before ADR-0017 step 6 the core-service container was called `instaklon-app`; `aggregate.py` maps that name to `instaklon-core-service` (`CONTAINER_ALIASES`), so older result folders aggregate into the same row.
 
 | container | CPUs | memory | note |
 |---|---:|---:|---|
-| core-service | 2 (v3: 2.25, v2: 2.75, v1: 3, v0: 4) | 800 MiB (ADR-0015: 632 MiB; v3: 896 MiB, v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | heap `-Xmx240m`, `MALLOC_ARENA_MAX=2`, Tomcat at most 64 threads (v3 and before: heap = 75% of the limit) |
+| core-service | 1.75 (v4: 2, v3: 2.25, v2: 2.75, v1: 3, v0: 4) | 800 MiB (ADR-0015: 632 MiB; v3: 896 MiB, v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | heap `-Xmx240m`, `MALLOC_ARENA_MAX=2`, Tomcat at most 64 threads (v3 and before: heap = 75% of the limit) |
 | moderation-service (from v1) | 0.25 (v3 and v2: 0.5, v1: 1) | 470 MiB (ADR-0015: 400 MiB; v3 and before: 512 MiB) | heap `-Xmx112m`, `MALLOC_ARENA_MAX=2` |
 | api-gateway (from v2) | 0.75 | 400 MiB (ADR-0015: 368 MiB; v3 and v2: 384 MiB) | heap `-Xmx144m`, `MALLOC_ARENA_MAX=2` |
 | notification-service (from v3) | 0.5 | 410 MiB (ADR-0015: 376 MiB; v3: 256 MiB) | heap `-Xmx128m`, `MALLOC_ARENA_MAX=2` |
-| media-service (from v4) | 0.5 | 460 MiB (ADR-0015: 272 MiB, ADR-0016: 352 MiB) | heap `-Xmx128m`, `-Djdk.nio.maxCachedBufferSize=262144`, `MALLOC_ARENA_MAX=2`; the five application containers add up to 4 CPUs (2 + 0.75 + 0.25 + 0.5 + 0.5) and 2,540 MiB (800 + 400 + 470 + 410 + 460) of the 3,072 MiB budget; v0 to v3 used the whole 2 GiB |
+| media-service (from v4) | 0.5 | 460 MiB (ADR-0015: 272 MiB, ADR-0016: 352 MiB) | heap `-Xmx128m`, `-Djdk.nio.maxCachedBufferSize=262144`, `MALLOC_ARENA_MAX=2` |
+| identity-service (from v5) | 0.25 (taken from core-service) | 448 MiB (measured peak 401 MiB plus about 10%) | heap `-Xmx128m`, `MALLOC_ARENA_MAX=2`; the six application containers add up to 4 CPUs (1.75 + 0.75 + 0.25 + 0.5 + 0.5 + 0.25) and 2,988 MiB (800 + 400 + 470 + 410 + 460 + 448) of the 3,072 MiB budget (v4: five containers, 2 CPUs for core-service, 2,540 MiB); v0 to v3 used the whole 2 GiB |
 | postgres | 2 | 768 MiB | |
 | kafka | 1 | 1 GiB | heap fixed at 384 MiB |
 | redis | 0.5 | 128 MiB | |
@@ -36,9 +37,9 @@ version. `summary.md` reports the sum over the application's containers (`instak
 | prometheus, grafana | 0.5 each | 256 MiB each | outside the app budget |
 | jaeger (only with `--traced`) | 1 | 512 MiB | outside the app budget |
 
-The limits are ceilings. The sum of the memory limits is 6,252 MiB (about 6.1 GiB) of the ~7.6 GiB Docker VM: the five application
-containers 2,540, postgres 768, kafka 1,024, redis 128, garage 256, nsfw-model 1,024, prometheus and grafana 256 each. With
-`--traced` jaeger adds 512 MiB: 6,764 MiB (about 6.6 GiB). Changing a limit
+The limits are ceilings. The sum of the memory limits is 6,700 MiB (about 6.5 GiB) of the ~7.6 GiB Docker VM: the six application
+containers 2,988, postgres 768, kafka 1,024, redis 128, garage 256, nsfw-model 1,024, prometheus and grafana 256 each. With
+`--traced` jaeger adds 512 MiB: 7,212 MiB (about 7.0 GiB). Changing a limit
 changes the baseline: do it only together with a new baseline for every version.
 
 The gateway limits requests per user with counters in Redis database 1 (flushed before every run with the rest of the
@@ -68,8 +69,8 @@ v4's. The reasoning and the measurements are in [ADR-0015](../docs/adr/0015-memo
   `moderation` is never touched); core-service keeps `instaklon_bench`;
 * no Garage key since v4 step 3 (ADR-0014): it gets the photos from media-service over gRPC (`MODERATION_MEDIA_GRPC_TARGET=media-service:9085`),
   which reads the bench bucket with its own read and write key; `run.sh` no longer imports a moderation-service key;
-* Kafka: before every run `run.sh` deletes the 18 topics of the application (the nine in `Topics.java` and their `.DLT`; one
-  list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `moderation-service`,
+* Kafka: before every run `run.sh` deletes the 16 topics of the application (the eight in `Topics.java` and their `.DLT`; one
+  list in `run.sh` feeds both the delete and the wait) and the consumer groups `instaklon-moderation`, `instaklon-core-users`, `moderation-service`,
   `notification-service` and `media-service`, then waits until they are gone. Up to v2 the list had six topics (`post-reviewed` and
   `review-item-seeded` were missing, see the v3 report). The
   services declare the topics again when they start, and both groups start from `earliest` on an empty log, so a
@@ -95,7 +96,7 @@ reset with the Kafka topics (including `media-imports`), the bench bucket readab
 Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Since
 step 3 of ADR-0014 moderation-service calls it for every photo it scores; core-service calls GetSignedUrls (the images of every
 feed and detail answer) and CheckOwner (when a post is created), the browser uploads photos to `POST /api/media` through the
-gateway, and the orphan cleanup runs in media-service. It also records photo ownership from Kafka. All five application containers are restarted before every run.
+gateway, and the orphan cleanup runs in media-service. It also records photo ownership from Kafka. All six application containers are restarted before every run.
 
 ## How identity-service is run (v5)
 
@@ -140,7 +141,7 @@ Needs Docker, `k6` and `python3`. The script builds the application images from 
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
 All traffic (k6) goes through the api-gateway on :8080; core-service listens on :8082 (actuator on :8083) and
-moderation-service on :8081 (actuator on :8091), notification-service on :8084 (actuator on :8094), media-service on :8085 (gRPC :9085, actuator :8095). It refuses to run when something else listens on one of these ports (for example a dev
+moderation-service on :8081 (actuator on :8091), notification-service on :8084 (actuator on :8094), media-service on :8085 (gRPC :9085, actuator :8095), identity-service on :8086 (actuator on :8096); the gateway's actuator is on :8090. It refuses to run when something else listens on one of these ports (for example a dev
 service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
 
@@ -154,9 +155,9 @@ report), `summary.json`, and per run `run-N/`: `report.html` (k6 dashboard), `su
 
 With the stack up (during a run, or after `--keep`): Grafana http://localhost:3000 (anonymous viewer, dashboard
 "InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus` of core-service on its management port
-(`app:8083`, no token: that port is not routed and is published on 127.0.0.1 only), like the other services.
+(`core-service:8083`, no token: that port is not routed and is published on 127.0.0.1 only), like the other services.
 
 ## Never against the dev database
 
-The bench uses its own databases `instaklon_bench`, `moderation_bench`, `notification_bench` and `media_bench` (dropped and recreated before each run),
+The bench uses its own databases `instaklon_bench`, `moderation_bench`, `notification_bench`, `media_bench` and `identity_bench` (dropped and recreated before each run),
 Redis database 1 and the bucket `instaklon-bench`; `run.sh` only ever drops or flushes those. Do not point `BASE_URL` at anything else.
