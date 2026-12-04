@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: instaklon
       POSTGRES_PASSWORD: instaklon
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - instaklon_pg_data:/var/lib/postgresql/data
       - ./docker/postgres-init:/docker-entrypoint-initdb.d
@@ -16,7 +16,7 @@ services:
     image: apache/kafka:3.8.0
     container_name: instaklon-kafka
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -36,14 +36,14 @@ services:
     ports:
       # 6380, not Redis's usual 6379: another project's Redis often holds 6379 on the host, and the API would
       # then quietly use that one while this container sat unused.
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
 
   garage:
     image: dxflrs/garage:v1.0.1
     container_name: instaklon-garage
     ports:
-      - "3900:3900" # S3 API
-      - "3903:3903" # admin API
+      - "127.0.0.1:3900:3900" # S3 API
+      - "127.0.0.1:3903:3903" # admin API
     volumes:
       - ./docker/garage/garage.toml:/etc/garage.toml
       - instaklon_garage_meta:/var/lib/garage/meta
@@ -53,7 +53,7 @@ services:
     build: ./services/nsfw-model
     container_name: instaklon-nsfw-model
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
 
   # Traces (ADR-0008): both services send spans here over OTLP/HTTP. In-memory storage, so traces are gone when the
   # container restarts; that is enough for development. UI on http://localhost:16686.
@@ -61,8 +61,8 @@ services:
     image: jaegertracing/jaeger:2.22.0
     container_name: instaklon-jaeger
     ports:
-      - "16686:16686" # UI and query API
-      - "4318:4318" # OTLP over HTTP
+      - "127.0.0.1:16686:16686" # UI and query API
+      - "127.0.0.1:4318:4318" # OTLP over HTTP
 
   # Opt-in so a plain `docker compose up` keeps working next to
   # `./mvnw spring-boot:run` (both want :8080, the gateway's port). Start with scripts/setup.sh
@@ -121,7 +121,7 @@ services:
     # Actuator (health, metrics, prometheus) is on :8090, which is not routed; published on loopback only for readiness
     # checks. Prometheus reaches it inside the compose network.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
       - "127.0.0.1:8090:8090"
     environment:
       GATEWAY_CORE_URI: http://core-service:8082
