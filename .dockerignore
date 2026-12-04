@@ -7,7 +7,7 @@ backups
 k6
 docs
 services/*
-!services/monolith
+!services/core-service
 !services/moderation-service
 !services/notification-service
 !services/media-service

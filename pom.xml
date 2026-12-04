@@ -19,7 +19,7 @@
 		<module>libs/events</module>
 		<module>libs/outbox</module>
 		<module>libs/contracts</module>
-		<module>services/monolith</module>
+		<module>services/core-service</module>
 		<module>services/moderation-service</module>
 		<module>services/notification-service</module>
 		<module>services/media-service</module>
