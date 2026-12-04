@@ -14,8 +14,10 @@ import org.springframework.stereotype.Component;
  *
  * Its own consumer group, read from the earliest offset (the application's default), so a new group rebuilds the copy from
  * the whole compacted topic. Failures use the shared policy of libs/outbox, as the other consumers here: an unreadable
- * message goes to {@code user-events.DLT} at once, a failing write is retried with a back-off and then dead-lettered, so one
- * bad message never stops the topic.
+ * message goes to {@code user-events.DLT} at once, a write that fails for another reason is retried with a back-off and then
+ * dead-lettered, so one bad message never stops the topic. A write that fails because the database cannot be reached is
+ * retried without limit instead and never dead-lettered: a user who registers while the database blinks must still arrive
+ * (the partition waits, which is intended).
  */
 @Component
 public class UserEventConsumer {

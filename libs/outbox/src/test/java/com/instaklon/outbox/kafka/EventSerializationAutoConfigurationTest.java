@@ -166,4 +166,34 @@ class EventSerializationAutoConfigurationTest {
 		});
 	}
 
+	@Test
+	void aFailureCausedByTheDatabaseBeingUnreachableIsRetriedWithoutLimit() {
+		Exception wrapped = new org.springframework.kafka.listener.ListenerExecutionFailedException("listener",
+				new RuntimeException("outer", new org.springframework.dao.QueryTimeoutException("timeout")));
+		Exception[] transients = { wrapped,
+				new org.springframework.dao.DataAccessResourceFailureException("down"),
+				new org.springframework.jdbc.CannotGetJdbcConnectionException("no connection"),
+				new org.springframework.transaction.CannotCreateTransactionException("no transaction") };
+		for (Exception exception : transients) {
+			assertThat(EventSerializationAutoConfiguration.databaseUnreachable(exception)).as(exception.toString()).isTrue();
+		}
+
+		BackOffExecution execution = EventSerializationAutoConfiguration
+				.unboundedBackOff(java.time.Duration.ofSeconds(1), 2.0, java.time.Duration.ofSeconds(10)).start();
+		long last = 0;
+		for (int i = 0; i < 1000; i++) {
+			last = execution.nextBackOff();
+			assertThat(last).isNotEqualTo(BackOffExecution.STOP);
+		}
+		assertThat(last).as("still capped at max-interval").isEqualTo(10_000L);
+	}
+
+	@Test
+	void everyOtherFailureKeepsTheBoundedPolicy() {
+		assertThat(EventSerializationAutoConfiguration.databaseUnreachable(new IllegalStateException("bad record"))).isFalse();
+		assertThat(EventSerializationAutoConfiguration.databaseUnreachable(
+				new org.springframework.kafka.listener.ListenerExecutionFailedException("listener",
+						new org.springframework.dao.DataIntegrityViolationException("duplicate")))).isFalse();
+	}
+
 }

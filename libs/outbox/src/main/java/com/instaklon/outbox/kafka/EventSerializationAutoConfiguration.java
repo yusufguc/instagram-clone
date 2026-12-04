@@ -15,7 +15,13 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.util.backoff.BackOff;
+import org.springframework.util.backoff.ExponentialBackOff;
 import org.springframework.kafka.support.mapping.DefaultJackson2JavaTypeMapper;
 import org.springframework.kafka.support.mapping.Jackson2JavaTypeMapper;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
@@ -23,6 +29,8 @@ import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.apache.kafka.common.TopicPartition;
 
+import java.sql.SQLRecoverableException;
+import java.sql.SQLTransientException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -39,7 +47,9 @@ import java.util.Map;
  * that cannot be read reaches the error handler as a failure instead of failing the poll again and again forever.</li>
  * <li><b>Failing messages.</b> A {@link DefaultErrorHandler} retries a failing record a bounded number of times
  * (exponential back-off) and then publishes it to {@code <topic>.DLT} and moves on. Unreadable messages are not
- * retried: they go straight to the dead-letter topic.</li>
+ * retried: they go straight to the dead-letter topic. The exception is a failure caused by the database being
+ * unreachable: that is retried without limit (same back-off, capped at max-interval) and never dead-lettered, so a
+ * record is not lost because the database blinked; the partition waits.</li>
  * </ul>
  *
  * Properties: {@code app.kafka.error-handler.max-attempts} (4, the first delivery included),
@@ -89,7 +99,35 @@ public class EventSerializationAutoConfiguration {
 				(record, exception) -> new TopicPartition(record.topic() + DLT_SUFFIX, -1));
 
 		// DefaultErrorHandler already treats DeserializationException (and conversion errors) as not retryable.
-		return new DefaultErrorHandler(recoverer, backOff(maxAttempts, initialInterval, multiplier, maxInterval));
+		BackOff bounded = backOff(maxAttempts, initialInterval, multiplier, maxInterval);
+		DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, bounded);
+		// One user's registration must not be lost because the database blinked: a record that fails only because the
+		// database cannot be reached is retried for as long as it takes, with the same capped back-off, and so never
+		// reaches the dead-letter recoverer. The partition waiting meanwhile is the price, and it is intended: the
+		// order of the records is kept, and everything that follows would hit the same database anyway.
+		BackOff unbounded = unboundedBackOff(initialInterval, multiplier, maxInterval);
+		handler.setBackOffFunction((record, exception) -> databaseUnreachable(exception) ? unbounded : null);
+		return handler;
+	}
+
+	/** The same exponential steps, but never stops. Returning null from the back-off function means "use the bounded one". */
+	static ExponentialBackOff unboundedBackOff(Duration initialInterval, double multiplier, Duration maxInterval) {
+		ExponentialBackOff backOff = new ExponentialBackOff(initialInterval.toMillis(), multiplier);
+		backOff.setMaxInterval(maxInterval.toMillis());
+		backOff.setMaxElapsedTime(Long.MAX_VALUE);
+		return backOff;
+	}
+
+	/** True when the exception, or any cause of it, says the database is (briefly) not there rather than the record being bad. */
+	static boolean databaseUnreachable(Throwable exception) {
+		for (Throwable cause = exception; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+			if (cause instanceof TransientDataAccessException || cause instanceof DataAccessResourceFailureException
+					|| cause instanceof CannotGetJdbcConnectionException || cause instanceof CannotCreateTransactionException
+					|| cause instanceof SQLTransientException || cause instanceof SQLRecoverableException) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	static ExponentialBackOffWithMaxRetries backOff(int maxAttempts, Duration initialInterval, double multiplier,
