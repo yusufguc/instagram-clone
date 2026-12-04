@@ -82,9 +82,10 @@ flowchart LR
   GW -->|"/api/admin/moderation/**"| S3
   GW -->|"/api/notifications/**"| N3
   GW -->|"/api/media/**"| MS
+  GW -->|"/api/auth/**"| ID["identity-service :8086<br/>accounts, sign-in, key set"]
   subgraph M["monolith :8082"]
     direction TB
-    M1["user, auth, rate limit"]
+    M1["user profile"]
     M2["post, feed, engagement, notification events (producer only)"]
     M3["applies verdicts and admin decisions"]
     M4["outbox relay"]
@@ -107,8 +108,9 @@ flowchart LR
   K -.-> M3
   S3 -.->|post-reviewed| K
   NS --> PG3[("PostgreSQL<br/>notification")]
-  GW -.->|"GET /.well-known/jwks.json"| M
-  NS -.->|"GET /.well-known/jwks.json"| M
+  GW -.->|"GET /.well-known/jwks.json"| ID
+  NS -.->|"GET /.well-known/jwks.json"| ID
+  M -.->|"GET /.well-known/jwks.json"| ID
   M --> PG[("PostgreSQL<br/>instaklon")]
   S --> PG2[("PostgreSQL<br/>moderation")]
   M --> R[("Redis")]
@@ -207,40 +209,40 @@ their verdict once it is back. moderation-service has its own database `moderati
 (`scripts/setup.sh` creates it); it has no Garage key, the photos come from media-service. Its health is at
 `http://localhost:8091/actuator/health` (the management port; :8081 serves the admin review API, see below). Messages neither service could process end up in `<topic>.DLT`.
 
-**Access tokens** are RS256 JWTs (15 minutes; claims `sub` = user id, `email`, `role`, `iss` = `instaklon`) and the monolith
-authenticates a request from the token alone ([ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)); the public keys are
-at `http://localhost:8082/.well-known/jwks.json` (not routed through the gateway). Without a configured key the monolith
-generates one in memory at startup and logs a WARN, so tokens stop working when it restarts; the frontend then refreshes
-automatically. The compose stack has a stable key already: `scripts/setup.sh` (and `bench/run.sh`) generate `secrets/jwt-private.pem`
-once (gitignored, never replaced) and compose mounts that one file read-only into the monolith and identity-service, so both sign
-with the same key and publish the same `kid` ([ADR-0017](docs/adr/0017-identity-service.md)); `docker compose up` without the file
-fails with a clear error, `scripts/ensure-jwt-key.sh` makes it.
+**Access tokens** are RS256 JWTs (15 minutes; claims `sub` = user id, `email`, `role`, `iss` = `instaklon`), issued by
+identity-service ([ADR-0017](docs/adr/0017-identity-service.md)), and the monolith authenticates a request from the token alone
+([ADR-0010](docs/adr/0010-rs256-access-tokens-and-jwks.md)). The public keys are at `http://localhost:8086/.well-known/jwks.json`
+(identity-service, not routed through the gateway). The monolith has no key and no sign-in since step 5: it fetches that key set from
+`INSTAKLON_JWKS_URI`, which is required (blank makes it fail at startup; compose and `.env.example` set it). The compose stack has a
+stable signing key: `scripts/setup.sh` (and `bench/run.sh`) generate `secrets/jwt-private.pem` once (gitignored, never replaced) and
+compose mounts it read-only into identity-service; `docker compose up` without the file fails with a clear error,
+`scripts/ensure-jwt-key.sh` makes it. Without a configured key identity-service generates one in memory at startup and logs a WARN, so
+tokens stop working when it restarts; the frontend then refreshes automatically.
 
-**After pulling ADR-0017 step 4b, run `scripts/switch-to-identity.sh` once** (`scripts/setup.sh --with-app` does it for you). Accounts
-and sessions are served by identity-service from then on: the script freezes the monolith's `/api/auth/**`, copies its accounts and
-refresh tokens, and restarts the gateway and the services against identity's key set. Until it has run, the compose identity-service
-answers 503 on `/api/auth/**` (`IDENTITY_REQUIRE_IMPORT`), so nothing signs you out and no account gets a wrong id in the meantime;
-sessions survive the switch. Its `--help` has the recovery and the rollback.
+**Accounts are identity-service's.** Registration, sign-in, refresh and sign-out are served by it (`/api/auth/**`, routed by the
+gateway); the monolith keeps only the social profile of a user (id, username, privacy, created at), which it learns from the
+`user-events` topic. The one-time copy of accounts (step 4) is done and its tooling is gone (step 5, the point of no return of
+ADR-0017): a database that still has the monolith's old `users` columns loses them with migration V26.
 
-For a service started with `mvnw`, a stable key:
+For identity-service started with `mvnw`, a stable key:
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem   # never commit it
-export INSTAKLON_JWT_PRIVATE_KEY_FILE=$PWD/jwt-private.pem   # or INSTAKLON_JWT_PRIVATE_KEY with the PEM content
-# INSTAKLON_JWT_KEY_ID names it (default: a thumbprint of the public key)
+export IDENTITY_JWT_PRIVATE_KEY_FILE=$PWD/jwt-private.pem   # or IDENTITY_JWT_PRIVATE_KEY with the PEM content
+# IDENTITY_JWT_KEY_ID names it (default: a thumbprint of the public key)
 ```
 
-To rotate, generate a new key and start with it as `INSTAKLON_JWT_PRIVATE_KEY(_FILE)` while the old key's *public* half is
-listed in `INSTAKLON_JWT_PREVIOUS_PUBLIC_KEYS` (or `..._FILE`; one or more PEM blocks): `openssl pkey -in old.pem -pubout`.
+To rotate, generate a new key and start identity-service with it as `IDENTITY_JWT_PRIVATE_KEY(_FILE)` while the old key's *public* half is
+listed in `IDENTITY_JWT_PREVIOUS_PUBLIC_KEYS` (or `..._FILE`; one or more PEM blocks): `openssl pkey -in old.pem -pubout`.
 Old tokens keep validating and the JWKS publishes both keys. After 15 minutes, remove the previous public key. `jwt.secret`
 is no longer an access-token key; it only derives the proof of the refresh cookie. A role change, or a user who is deleted
 or demoted, applies at the next token (at most 15 minutes); a refresh reads the database.
 
-**The gateway checks the token first** ([ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)). It fetches the
-monolith's keys from `GATEWAY_JWKS_URI` (default `http://localhost:8082/.well-known/jwks.json`) and answers `401` itself,
+**The gateway checks the token first** ([ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)). It fetches
+identity-service's keys from `GATEWAY_JWKS_URI` (default `http://localhost:8086/.well-known/jwks.json`) and answers `401` itself,
 without forwarding, to a missing, expired, tampered, non-RS256 or wrong-issuer token on anything under `/api` except
-`/api/auth/**` (the Swagger paths are open too, as in the monolith). The monolith validates the same token again. After a
-monolith restart with a generated key, the first token with the new key id makes the gateway fetch the keys again, at most
+`/api/auth/**` (the Swagger paths are open too, as in the monolith). The monolith validates the same token again. After an
+identity-service restart with a generated key, the first token with the new key id makes the gateway fetch the keys again, at most
 every `GATEWAY_JWKS_MIN_REFETCH_INTERVAL` (5 s); no gateway restart is needed. If the keys cannot be fetched at all the
 answer is `503`, not `401`, so the frontend does not end a session over it.
 
@@ -417,9 +419,9 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | Jaeger OTLP/HTTP      | 4318 | running (spans from both services) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address; its actuator is on 8090 (loopback only in compose) |
-| Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway. Also serves `/.well-known/jwks.json` (not routed) |
+| Spring Boot API (monolith) | 8082 | `./mvnw -pl services/monolith -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway (needs `INSTAKLON_JWKS_URI`, identity-service's key set) |
 | monolith actuator     | 8083 | Management port of the monolith: health, metrics, prometheus, no token (published on 127.0.0.1 only) |
 | moderation-service    | 8081 | `./mvnw -pl services/moderation-service -am spring-boot:run`, or a container via `setup.sh --with-app` (admin review API on :8081; actuator on :8091) |
 | notification-service  | 8084 | `./mvnw -pl services/notification-service -am spring-boot:run`, or a container via `setup.sh --with-app`. Owns the notifications (ADR-0013): its own database `notification`, a copy of every notification (live from `notifications`, the existing ones once from `notification-imports`) and of every `(user id, username)` from the compacted `user-events` topic; serves `/api/notifications/**` (the gateway routes there, `GATEWAY_NOTIFICATION_URI`) and checks the monolith's access tokens itself (`NOTIFICATION_JWKS_URI`); actuator on :8094 |
-| identity-service      | 8086 | `./mvnw -pl services/identity-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0017; serves `/api/auth/**` and the key set since step 4b, 503 until `scripts/switch-to-identity.sh` has copied the accounts). Own database `identity` and database user `identity` (`users`, `refresh_tokens`, empty until the copy in step 4); actuator on :8096 |
+| identity-service      | 8086 | `./mvnw -pl services/identity-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0017; serves `/api/auth/**` and the key set `/.well-known/jwks.json`). Own database `identity` and database user `identity` (`users`, `refresh_tokens`); actuator on :8096 |
 | media-service         | 8085 | `./mvnw -pl services/media-service -am spring-boot:run`, or a container via `setup.sh --with-app` (ADR-0014). Takes the browser's photo upload at `POST /api/media` (multipart `image`, access token required, the monolith's RS256 key set via `MEDIA_JWKS_URI`) and reads and writes Garage with a key of its own, the only Garage key (read and write, not owner; `scripts/setup-garage.sh`); removes photos that were uploaded and never posted, after 24 hours (`instaklon.media.cleanup.*`, ADR-0014 step 6); own database `media` (`media_objects`: who uploaded each photo, and which post uses it); answers gRPC on :9085 (`libs/contracts/src/main/proto/media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`; internal only, published on 127.0.0.1) with server reflection; actuator on :8095 |

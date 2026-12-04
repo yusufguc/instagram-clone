@@ -106,8 +106,8 @@ spring:
 
 gateway:
   auth:
-    # Where the monolith publishes its public keys (ADR-0010). Fetched straight from the monolith, not through a route.
-    jwks-uri: ${GATEWAY_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+    # Where identity-service publishes its public keys (ADR-0010, ADR-0017). Fetched straight from it, not through a route.
+    jwks-uri: ${GATEWAY_JWKS_URI:http://localhost:8086/.well-known/jwks.json}
     # A token with a key id the gateway does not know makes it fetch the key set again, at most this often (ADR-0011).
     jwks-min-refetch-interval: ${GATEWAY_JWKS_MIN_REFETCH_INTERVAL:PT5S}
     # How long a fetched key set is trusted before the next token triggers a refresh.

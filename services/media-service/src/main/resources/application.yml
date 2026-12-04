@@ -69,8 +69,8 @@ instaklon:
 # ADR-0014 step 5. This service never creates the bucket.
 media:
   auth:
-    # Where the monolith publishes its public keys (ADR-0010); the upload accepts the access tokens it signed.
-    jwks-uri: ${MEDIA_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+    # Where identity-service publishes its public keys (ADR-0010, ADR-0017); the upload accepts the access tokens it signs.
+    jwks-uri: ${MEDIA_JWKS_URI:http://localhost:8086/.well-known/jwks.json}
     # A token with a key id this service does not know makes it fetch the key set again, at most this often.
     jwks-min-refetch-interval: ${MEDIA_JWKS_MIN_REFETCH_INTERVAL:PT5S}
     # How long a fetched key set is trusted before the next token triggers a refresh.

@@ -253,6 +253,33 @@ From here on `/api/auth/**` is answered by identity-service. The numbers of the 
   stays 0.25 and the heap `-Xmx128m`. For context only, not the v5 measurement (that is step 7): the same stress runs gave a mixed p95 median of
   933 ms, an error rate of 0% and at most 2,061 MiB across the application containers.
 
+#### Step 5 as built: the monolith's account code and columns are removed (the point of no return)
+Nothing reaches the monolith's auth code any more, and this change deletes it. Behaviour for users does not change; the sections above
+stay as the record of how the switch was done.
+- **Monolith.** Gone: `AuthController`, `AuthService`, the refresh-token classes and the cleaner, `JwtService`, `JwtKeys` and its
+  configuration, `JwksController`, `CustomUserDetailsService`, the password encoder and authentication manager, `AuthRateLimits` and
+  `RateLimiter`, `TooManyRequestsException`, the whole `identitymove` package (freeze and export), the `jwt.*` block, `app.auth.frozen*`,
+  `app.auth.cookie-secure`, the actuator endpoints `authfreeze` and `identityexport`, the `identity-imports` topic and the jjwt dependency.
+  `SecurityConfig` permits no auth endpoint and no key set. `UserPrincipal` is built from token claims only.
+- **`app.auth.jwks-uri` is required.** Blank used to mean "this application's own key set"; that key set is gone, so a blank value now
+  makes the application fail at startup, naming the property and what to set (`AccessTokenVerifierConfiguration`). The other services'
+  and `.env.example`'s local defaults for the key set now point at identity-service (`:8086`) instead of the monolith (`:8082`).
+- **V26** drops `refresh_tokens` and `users.email`, `users.password_hash` and `users.role`. `users` is `id`, `username`, `is_private`,
+  `created_at`; email and role come from the access token (`/api/users/me` is unchanged). Before V26 a rollback to the monolith's own
+  sign-in was possible (step 4b); after it there is none. `UserEventConsumer`'s insert no longer writes a role.
+- **identity-service.** The importer, its gate (`IDENTITY_REQUIRE_IMPORT`: with nothing left that can export, it would keep a fresh clone at
+  503 for ever), the `identity-imports` topic and dead-letter declarations and the `identityimport` endpoint are removed; V4 drops
+  `identity_import_runs`. `libs/events` loses `Topics.IDENTITY_IMPORTS` and the four `IdentityImport*` records, which nothing used any more.
+- **Scripts and bench.** Removed: `scripts/switch-to-identity.sh`, `bench/switch-rehearsal.sh`, `bench/switch_probe.py`,
+  `bench/compose.pre-switch.yml`, `bench/auth-parity.sh`, `run.sh --pre-switch`, and the monolith's freeze and key variables in the compose
+  files (the key file is mounted into identity-service only). `gen-api.sh` no longer drops the monolith's `/api/auth/*` paths: there are none.
+- **Tests.** About forty monolith tests made their users through the monolith's own `/api/auth/register`. They now use
+  `support/TestAccounts` (src/test only): it inserts the user the way `UserEventConsumer` does (it calls its upsert) and signs a token with
+  a test-only RSA key, with the claims identity issues (`iss` `instaklon`, `sub`, `email`, `role`, `iat`, `exp`; RS256; a kid), and
+  `support/TestIdentity` publishes that key's set over a local HTTP server that the tests give to `app.auth.jwks-uri`. The monolith's tests of
+  what moved (sign-in, refresh rotation and grace, the stored refresh tokens, the limits, the key classes, the freeze, the export) were deleted
+  with the code; identity-service already held their ported counterparts. The tests of how the monolith verifies tokens stay, on the helper.
+
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory
 limit is the measured peak plus about 10%, as in ADR-0016: 448 MiB. The six application limits add up to 800 + 400 + 470 + 410 + 460

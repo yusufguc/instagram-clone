@@ -97,17 +97,10 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       # media-service's gRPC port, inside the compose network (ADR-0014): the feed's image addresses come from there.
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
-      # The key set that verifies access tokens (ADR-0017 steps 3 and 4b): identity-service's, since it signs them now. Fetched
-      # on the first token, not at startup, so the monolith does not wait for identity-service to start.
+      # The key set that verifies access tokens (ADR-0017): identity-service's, since it signs them. Required (the monolith has no
+      # key set of its own). Fetched on the first token, not at startup, so the monolith does not wait for identity-service.
       INSTAKLON_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
-      # Accounts moved to identity-service (ADR-0017 step 4b): this service never takes a registration or a sign-in again, and
-      # a restart stays frozen. Rule (a) of step 4a: only one of the two services may ever accept registrations.
-      INSTAKLON_AUTH_FROZEN: "true"
-      # The signing key: the same file identity-service gets (see `secrets` below), so the kid is the same too (ADR-0017 K3).
-      INSTAKLON_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
-    secrets:
-      - jwt_private_key
 
   # The single entry point for the browser (ADR-0009): CORS, routing, token validation and the request limiter
   # (ADR-0011), in front of the monolith.
@@ -273,7 +266,7 @@ services:
     cpus: 0.25
     mem_limit: 448m
     memswap_limit: 448m
-    # :8086 (the auth API, routed by the gateway; closed with 503 until the copy, see IDENTITY_REQUIRE_IMPORT) and the actuator on :8096 (not routed) are published on the loopback only.
+    # :8086 (the auth API, routed by the gateway; the key set is read directly by every service) and the actuator on :8096 (not routed) are published on the loopback only.
     ports:
       - "127.0.0.1:8086:8086"
       - "127.0.0.1:8096:8096"
@@ -286,18 +279,13 @@ services:
       INSTAKLON_REDIS_HOST: redis
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       IDENTITY_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
-      # The auth API answers 503 until the monolith's accounts have been copied here (an import run is DONE). Without this, a stack
-      # started on this version before scripts/switch-to-identity.sh ran would sign every session out (refresh at an empty
-      # identity answers 401) and a registration would take id 1 and overwrite the username of the existing user 1 in core.
-      IDENTITY_REQUIRE_IMPORT: "true"
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     secrets:
       - jwt_private_key
 
-# The access-token signing key, one file for the monolith and identity-service (ADR-0017 K3: same key, same kid), mounted
-# read-only at /run/secrets/jwt_private_key. scripts/setup.sh and bench/run.sh generate it once with
-# scripts/ensure-jwt-key.sh; compose refuses to start the two services without it. The kid is left blank on both sides, so
-# both derive the thumbprint of the same public key.
+# The access-token signing key of identity-service (ADR-0017), mounted read-only at /run/secrets/jwt_private_key. scripts/setup.sh
+# and bench/run.sh generate it once with scripts/ensure-jwt-key.sh; compose refuses to start the service without it. The kid is
+# left blank, so it is the thumbprint of the public key.
 secrets:
   jwt_private_key:
     file: ./secrets/jwt-private.pem

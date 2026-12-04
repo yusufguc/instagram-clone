@@ -27,8 +27,8 @@ is the base URL of the gateway (default `http://localhost:8080`).
 
 The join stops with an error on a component that differs between documents instead of silently picking one. Two names are
 shared and identical on purpose: the `bearerAuth` scheme, and `PostResponse` (moderation-service publishes its review item
-under the monolith's name, so the admin pages read the same type). Until ADR-0017 step 5 the monolith's document also lists its
-own `/api/auth/*` paths; the script drops them before the join, so the auth types come from identity-service's document. The operation ids `approve_1` and `reject_1` of the admin
+under the monolith's name, so the admin pages read the same type). The auth types come from identity-service's document (the
+monolith has no `/api/auth/*` paths since ADR-0017 step 5). The operation ids `approve_1` and `reject_1` of the admin
 endpoints are set by hand in moderation-service, because the monolith's follow-request endpoints are `approve` and `reject`.
 
 The generators run through `npx` at pinned versions instead of being a

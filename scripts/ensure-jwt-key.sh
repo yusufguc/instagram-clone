@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Makes sure the access-token signing key exists: secrets/jwt-private.pem, a PKCS#8 RSA-2048 key (ADR-0010, ADR-0017).
-# docker-compose.yml hands this one file, read-only, to the monolith and to identity-service, so both sign with the same key
-# and publish the same kid (the thumbprint of the public half) and a token signed by either is accepted everywhere. It also
+# docker-compose.yml hands this one file, read-only, to identity-service, which signs with it
+# and publishes its kid (the thumbprint of the public half). It also
 # keeps access tokens valid across restarts, which an in-memory key does not.
 #
 # Never overwrites an existing key: replacing it would end every session. The directory is gitignored. It is a development
-# key; production gets its key from wherever its secrets live (INSTAKLON_JWT_PRIVATE_KEY / _FILE).
+# key; production gets its key from wherever its secrets live (IDENTITY_JWT_PRIVATE_KEY / _FILE).
 #
 #   scripts/ensure-jwt-key.sh
 set -euo pipefail

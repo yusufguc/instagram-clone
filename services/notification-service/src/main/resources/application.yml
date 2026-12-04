@@ -41,8 +41,8 @@ server:
 
 notification:
   auth:
-    # Where the monolith publishes its public keys (ADR-0010); the notifications API accepts the access tokens it signed.
-    jwks-uri: ${NOTIFICATION_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+    # Where identity-service publishes its public keys (ADR-0010, ADR-0017); the notifications API accepts the access tokens it signs.
+    jwks-uri: ${NOTIFICATION_JWKS_URI:http://localhost:8086/.well-known/jwks.json}
     # A token with a key id this service does not know makes it fetch the key set again, at most this often.
     jwks-min-refetch-interval: ${NOTIFICATION_JWKS_MIN_REFETCH_INTERVAL:PT5S}
     # How long a fetched key set is trusted before the next token triggers a refresh.

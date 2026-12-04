@@ -3,21 +3,19 @@
 # bench/results/<version>/<UTC yyyymmdd-HHMM>-<sha7>/. See bench/README.md.
 #
 #   bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep]
-#   bench/run.sh <version> --prepare-only [--pre-switch] [--allow-dirty]       (used by bench/switch-rehearsal.sh)
+#   bench/run.sh <version> --prepare-only [--allow-dirty]
 #
-# Since ADR-0017 step 4b the stack starts already switched: the gateway sends /api/auth/** to identity-service (which takes the
-# registrations and logins of the setup phase from the first request), the monolith is frozen for auth and every service
-# verifies tokens against identity's key set. Every run resets identity's database (identity_bench: users, refresh_tokens,
-# identity_import_runs, outbox) with the others.
+# Accounts are identity-service's (ADR-0017): the gateway sends /api/auth/** to it (it takes the registrations and logins of the
+# setup phase from the first request) and every service verifies tokens against its key set. Every run resets identity's
+# database (identity_bench: users, refresh_tokens, outbox) with the others.
 #
 # --prepare-only: build, start the infrastructure, reset the bench state, start the application, and stop there (no k6, no results
-# folder, the stack is left running). --pre-switch adds bench/compose.pre-switch.yml, which restores the configuration BEFORE the
-# switch (accounts at the monolith). Together they give bench/switch-rehearsal.sh its starting point, with the reset logic of this file.
+# folder, the stack is left running).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep] [--prepare-only [--pre-switch]]" >&2
+  echo "usage: bench/run.sh <version> [--runs N] [--stress] [--smoke] [--traced] [--allow-dirty] [--keep] [--prepare-only]" >&2
   exit 2
 }
 
@@ -28,7 +26,6 @@ TRACED=false
 ALLOW_DIRTY=false
 KEEP=false
 PREPARE_ONLY=false
-PRE_SWITCH=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --runs) RUNS="${2:?--runs needs a number}"; shift 2 ;;
@@ -38,14 +35,12 @@ while [[ $# -gt 0 ]]; do
     --allow-dirty) ALLOW_DIRTY=true; shift ;;
     --keep) KEEP=true; shift ;;
     --prepare-only) PREPARE_ONLY=true; shift ;;
-    --pre-switch) PRE_SWITCH=true; shift ;;
     -*) usage ;;
     *) [[ -z "$VERSION" ]] || usage; VERSION="$1"; shift ;;
   esac
 done
 [[ -n "$VERSION" ]] || usage
 [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || usage
-[[ "$PRE_SWITCH" == false || "$PREPARE_ONLY" == true ]] || { echo "--pre-switch is only for --prepare-only (a measured run is always of the switched stack)" >&2; exit 2; }
 
 # Never the developer's database: these are the only names this script ever drops or flushes.
 BENCH_DB="instaklon_bench"
@@ -61,7 +56,6 @@ IDENTITY_DB_USER="identity"
 # Measured runs are untraced (sampling 0, no Jaeger) so they stay comparable with versions before tracing existed.
 # --traced samples everything and starts Jaeger, to report what tracing costs; the compose overlay reads the variable.
 DC=(docker compose -f docker-compose.yml -f bench/compose.bench.yml)
-[[ "$PRE_SWITCH" != true ]] || DC+=(-f bench/compose.pre-switch.yml)
 DC+=(--profile app --profile bench)
 if [[ "$TRACED" == true ]]; then
   export BENCH_TRACING_SAMPLING=1.0
@@ -223,11 +217,11 @@ KAFKA_BIN="/opt/kafka/bin"
 # has a .DLT sibling in the list too, whether or not a service creates it (deleting a missing topic is harmless).
 # The groups are the ones the services use: instaklon-moderation is the monolith's default group (post-moderated,
 # post-reviewed), instaklon-core-users (user-events, ADR-0017 step 3), moderation-service, notification-service, media-service and
-# identity-service (its default group; identity-service-import reads identity-imports) name theirs.
-BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports identity-imports)
+# identity-service (its default group) name theirs.
+BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports)
 KAFKA_TOPICS=("${BASE_TOPICS[@]}")
-for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 18 in all
-KAFKA_GROUPS=(instaklon-moderation instaklon-core-users moderation-service notification-service media-service identity-service identity-service-import)
+for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 16 in all
+KAFKA_GROUPS=(instaklon-moderation instaklon-core-users moderation-service notification-service media-service identity-service)
 # Kafka keeps them across runs, so a message a service had not read when the previous run ended (or a group's old
 # offset) would otherwise leak into the next run: the moderation-service would score photos of a database that no longer
 # exists. Deleting both makes every run start from an empty log; the services declare the topics again when they start.
@@ -339,7 +333,7 @@ if [[ "$PREPARE_ONLY" == true ]]; then
   reset_state
   start_app
   rm -rf "$OUT"
-  echo "Prepared (pre-switch=$PRE_SWITCH): the stack is up and left running."
+  echo "Prepared: the stack is up and left running."
   exit 0
 fi
 
