@@ -280,6 +280,24 @@ stay as the record of how the switch was done.
   what moved (sign-in, refresh rotation and grace, the stored refresh tokens, the limits, the key classes, the freeze, the export) were deleted
   with the code; identity-service already held their ported counterparts. The tests of how the monolith verifies tokens stay, on the helper.
 
+#### Step 6 as built: the monolith is renamed core-service
+
+A rename only: no behaviour changed and no request goes anywhere different.
+
+- **Renamed.** `services/monolith` is `services/core-service` (moved with `git mv`); its Maven artifact `instaklon` is `core-service`, so the jar
+  is `core-service-*.jar`; `spring.application.name` and the `application` metric tag are `core-service` (what Jaeger and the metrics show).
+  In `docker-compose.yml` and `bench/compose.bench.yml` the service `app` is `core-service` and the container `instaklon-app` is
+  `instaklon-core-service`; the gateway's variable `GATEWAY_MONOLITH_URI` is `GATEWAY_CORE_URI` (default unchanged), Prometheus' job
+  `instaklon` is `core-service` and scrapes `core-service:8083`. The CI image is `instaklon-core-service:ci`.
+- **Old results still line up.** `bench/aggregate.py` maps the container name `instaklon-app` to `instaklon-core-service`
+  (`CONTAINER_ALIASES`), so v4's row and v5's row are one row. The Prometheus values in old folders are stored under their own key names, not
+  under the job, so nothing else needed mapping.
+- **Deliberately kept.** The Kafka consumer group ids (`instaklon-moderation`, `instaklon-core-users`, the others): a new group id has no
+  committed offsets, so the service would read its topics from the start and apply old events again. The database `instaklon` and its user,
+  the Flyway history and the migrations, the Java package `com.instaklon`, the Redis key prefixes, the metric names, the Kafka topic names
+  and the outbox tables: renaming any of them would be a data or compatibility change, not a rename. The token issuer `instaklon` and the
+  string `monolith-notification-` that derives notification event ids (a stored identity) stay too.
+
 ### Budget for v5
 The total stays at 4 CPUs and 3,072 MiB. identity-service takes 0.25 CPU from the monolith (2.0 → 1.75). Its memory
 limit is the measured peak plus about 10%, as in ADR-0016: 448 MiB. The six application limits add up to 800 + 400 + 470 + 410 + 460
