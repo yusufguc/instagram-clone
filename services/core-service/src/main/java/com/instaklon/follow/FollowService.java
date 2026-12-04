@@ -16,6 +16,7 @@ import com.instaklon.user.UserRepository;
 import com.instaklon.user.dto.UserSummaryResponse;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,8 @@ public class FollowService {
 		this.notificationPublisher = notificationPublisher;
 	}
 
+	// One transaction: the follow row and its notification (outbox row) commit together or not at all.
+	@Transactional
 	public FollowResponse follow(Long followerId, Long followeeId) {
 		if (followerId.equals(followeeId)) {
 			throw new ConflictException("cannot follow yourself");
@@ -149,6 +152,8 @@ public class FollowService {
 				.collect(Collectors.toMap(User::getId, user -> user));
 	}
 
+	// Same transaction for the status change and both notifications.
+	@Transactional
 	public FollowResponse approve(Long requestId, Long actingUserId) {
 		Follow follow = getOwnedPendingRequest(requestId, actingUserId);
 		follow.setStatus(FollowStatus.ACCEPTED);
