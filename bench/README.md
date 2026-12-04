@@ -100,23 +100,14 @@ gateway, and the orphan cleanup runs in media-service. It also records photo own
 ## How identity-service is run (v5)
 
 `run.sh` starts it with the others, in its own database `identity_bench` owned by the `identity` role (created when missing, and
-reset with the other bench databases before every run). Since ADR-0017 step 4b the stack starts already switched: the gateway
-sends `/api/auth/**` to identity-service, so the setup phase of `load-test.js` registers and signs in its users there (nothing in the
-script changed), the monolith is frozen for auth, and every service verifies tokens against identity's key set. The two services share
-one signing key, `secrets/jwt-private.pem`, made once by `scripts/ensure-jwt-key.sh`. Prometheus scrapes identity-service too (job
-`identity-service`, :8096).
+reset with the other bench databases before every run). The gateway sends `/api/auth/**` to identity-service, so the setup phase of
+`load-test.js` registers and signs in its users there (nothing in the script changed), and every service verifies tokens against
+identity's key set; the monolith has no key and no sign-in since ADR-0017 step 5. identity-service signs with `secrets/jwt-private.pem`,
+made once by `scripts/ensure-jwt-key.sh`. Prometheus scrapes identity-service too (job `identity-service`, :8096).
 
-Two pre-switch tools remain, both for a stack started with `bench/run.sh <version> --prepare-only --pre-switch` (the 4a
-configuration, `bench/compose.pre-switch.yml`; the stack is left running and no results folder is made):
-
-* `bench/auth-parity.sh` runs the same auth scenarios against both services and diffs the answers (see its header; before the import,
-  because it fills identity's tables, and impossible once the monolith is frozen).
-* `bench/switch-rehearsal.sh <version>` rehearses the switch itself and measures it: the stack as it was before the switch, N users
-  with live sessions, a probe through the whole switch (a login, a refresh with a rotating cookie and a feed read every 200 ms),
-  `scripts/switch-to-identity.sh` with the bench compose files, 30 s more of probing, and a report in
-  `bench/results/<version>/<timestamp>-<sha7>-switch/` (`summary.md`: auth outage, 503s, refreshes answered 401, feed errors,
-  sessions still refreshing; also `probe.tsv`, `switch.log`, `summary.json`). The prediction is an outage of at most 30 s and nobody
-  signed out.
+`bench/run.sh <version> --prepare-only` builds, starts and resets the stack, then stops there (no k6, no results folder, the stack is
+left running). The tools of step 4 (the auth golden master, `switch-to-identity.sh`, the switch rehearsal and the pre-switch overlay)
+were removed with step 5: the copy of accounts is done and nothing can export any more. The rehearsal's numbers are in ADR-0017.
 
 ## Traffic (`MODE=full`, about 4.5 minutes)
 

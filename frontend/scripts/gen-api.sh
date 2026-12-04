@@ -24,27 +24,11 @@ curl -fsS "$BASE/v3/api-docs/moderation" -o "$TMP/moderation.json"
 curl -fsS "$BASE/v3/api-docs/media" -o "$TMP/media.json"
 curl -fsS "$BASE/v3/api-docs/identity" -o "$TMP/identity.json"
 
-# Until ADR-0017 step 5 removes them, the monolith's document still lists its own /api/auth/* endpoints, the same four as
-# identity-service's. The join would stop on the duplicate paths, and the gateway sends these URLs to identity-service, so
-# the monolith's copies are dropped here and the auth types come from identity's document. Only the paths are dropped; the
-# monolith's LoginRequest, RegisterRequest and AuthResponse schemas stay, identical to identity's (same source files; a test in
-# identity-service holds its operation ids and required fields), which the join accepts. Delete this step with the endpoints in step 5.
-node -e '
-const fs = require("fs");
-const file = process.argv[1];
-const doc = JSON.parse(fs.readFileSync(file, "utf8"));
-for (const path of Object.keys(doc.paths)) {
-  if (path.startsWith("/api/auth/")) delete doc.paths[path];
-}
-fs.writeFileSync(file, JSON.stringify(doc));
-' "$TMP/monolith.json"
-
-# The documents share component names: bearerAuth in all five, PostResponse (the admin queue returns the monolith's post JSON)
-# and, until step 5, LoginRequest, RegisterRequest and AuthResponse (the monolith's and identity's), and each is identical in
-# every document that has it. join accepts that and stops with an error on a conflict instead of
+# The documents share component names: bearerAuth in all five and PostResponse (the admin queue returns the monolith's post JSON),
+# and each is identical in every document that has it. join accepts that and stops with an error on a conflict instead of
 # silently keeping one. Operation ids are unique across the five (the moderation ones are named approve_1 and reject_1
 # on purpose, the monolith's follow-request endpoints are approve and reject; media-service's is uploadMedia; the auth ones
-# are identity's, the monolith's having been dropped above).
+# are identity's, the monolith has none since ADR-0017 step 5).
 npx --yes @redocly/cli@2.76.0 join "$TMP/monolith.json" "$TMP/notifications.json" "$TMP/moderation.json" "$TMP/media.json" "$TMP/identity.json" \
   --without-x-tag-groups -o "$TMP/joined.json"
 
