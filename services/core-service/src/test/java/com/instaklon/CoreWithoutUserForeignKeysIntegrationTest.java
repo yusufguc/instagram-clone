@@ -30,7 +30,7 @@ import static org.awaitility.Awaitility.await;
 
 /**
  * ADR-0017 step 3, V25: core's tables no longer reference users(id), so a user whose event has not arrived yet (the token
- * proves the account exists) can follow, post, like and comment, and the checks the foreign keys used to make for ids that
+ * proves the account exists) can follow, like and comment (posting waits for the user row: 503), and the checks the foreign keys used to make for ids that
  * come from the request are made in code (404).
  */
 class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
@@ -97,7 +97,7 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void aUserCoreHasNotHeardOfYetCanFollowPostLikeAndComment() throws Exception {
+	void aUserCoreHasNotHeardOfYetCanFollowLikeAndCommentButNotYetPost() throws Exception {
 		Account known = register("nofk_known");
 		Newcomer ghost = newcomer();
 
@@ -108,8 +108,9 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 
 		ResponseEntity<PostResponse> post = restTemplate.exchange("/api/posts", HttpMethod.POST, as(ghost.token(), newPost("from a newcomer")),
 				PostResponse.class);
-		assertThat(post.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		assertThat(countRows("posts", "user_id", ghost.id())).isEqualTo(1);
+		// Posting is the exception: the event it sends needs the author's name, so it waits for the user row (503, Retry-After).
+		assertThat(post.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+		assertThat(countRows("posts", "user_id", ghost.id())).isZero();
 
 		PostResponse knownPost = restTemplate.exchange("/api/posts", HttpMethod.POST, as(known.accessToken(), newPost("known's")),
 				PostResponse.class).getBody();

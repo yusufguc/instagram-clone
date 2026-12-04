@@ -88,6 +88,8 @@ public class EngagementService {
 		return new LikeResponse(false, likeRepository.countByPostId(postId));
 	}
 
+	// The comment and its notification (outbox row) commit together or not at all, as in like().
+	@Transactional
 	public CommentResponse addComment(Long postId, Long userId, String body) {
 		Post post = requirePublishedPost(postId, userId);
 
