@@ -67,12 +67,12 @@ services:
   # Opt-in so a plain `docker compose up` keeps working next to
   # `./mvnw spring-boot:run` (both want :8080, the gateway's port). Start with scripts/setup.sh
   # --with-app: Garage's bucket/key must be bootstrapped before the API boots.
-  app:
+  core-service:
     profiles: ["app"]
     build:
       context: .
-      dockerfile: services/monolith/Dockerfile
-    container_name: instaklon-app
+      dockerfile: services/core-service/Dockerfile
+    container_name: instaklon-core-service
     # No restart policy: Docker brings back any container that has one whenever it restarts itself, so a
     # stale image of the API would come up on its own and hold its port while the infrastructure stays down.
     # setup.sh starts the API after Postgres and Garage are ready, which is all it needs.
@@ -82,7 +82,7 @@ services:
       - kafka
       - redis
       - media-service
-    # The monolith is only meant to be reached through api-gateway (ADR-0009: it trusts the gateway's forwarded
+    # core-service is only meant to be reached through api-gateway (ADR-0009: it trusts the gateway's forwarded
     # headers). It is published on the host's loopback only, for health checks, the benchmark and Swagger while developing;
     # never on the network. Actuator (health, metrics, prometheus) is on :8083, which is not routed and needs no token
     # (ADR-0010); also loopback only, and Prometheus reaches it inside the compose network.
@@ -97,13 +97,13 @@ services:
       INSTAKLON_REDIS_PORT: 6379 # inside the compose network Redis keeps its own port
       # media-service's gRPC port, inside the compose network (ADR-0014): the feed's image addresses come from there.
       INSTAKLON_MEDIA_GRPC_TARGET: media-service:9085
-      # The key set that verifies access tokens (ADR-0017): identity-service's, since it signs them. Required (the monolith has no
-      # key set of its own). Fetched on the first token, not at startup, so the monolith does not wait for identity-service.
+      # The key set that verifies access tokens (ADR-0017): identity-service's, since it signs them. Required (core-service has no
+      # key set of its own). Fetched on the first token, not at startup, so core-service does not wait for identity-service.
       INSTAKLON_JWKS_URI: http://identity-service:8086/.well-known/jwks.json
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
   # The single entry point for the browser (ADR-0009): CORS, routing, token validation and the request limiter
-  # (ADR-0011), in front of the monolith.
+  # (ADR-0011), in front of core-service.
   api-gateway:
     profiles: ["app"]
     build:
@@ -112,7 +112,7 @@ services:
     container_name: instaklon-api-gateway
     restart: "no"
     depends_on:
-      - app
+      - core-service
       - moderation-service
       - notification-service
       - media-service
@@ -124,7 +124,7 @@ services:
       - "8080:8080"
       - "127.0.0.1:8090:8090"
     environment:
-      GATEWAY_MONOLITH_URI: http://app:8082
+      GATEWAY_CORE_URI: http://core-service:8082
       # The admin review queue (/api/admin/moderation/**) is answered by moderation-service (ADR-0012).
       GATEWAY_MODERATION_URI: http://moderation-service:8081
       # The notification API (/api/notifications/**) is answered by notification-service (ADR-0013).
@@ -171,7 +171,7 @@ services:
       INSTAKLON_NSFW_MODEL_URL: http://nsfw-model:8001
       INSTAKLON_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
 
-  # Owns the notifications (ADR-0013): stores them in its own database, imports the ones the monolith already had, and
+  # Owns the notifications (ADR-0013): stores them in its own database, imports the ones core-service already had, and
   # serves /api/notifications/** behind the gateway. Needs the 'notification' database (scripts/setup.sh creates it).
   # Start with scripts/setup.sh --with-app.
   notification-service:
@@ -199,7 +199,7 @@ services:
 
   # Owns the photos (ADR-0014): takes the browser's upload (POST /api/media, step 5), reads and writes Garage with a key of its
   # own (read and write, not owner), signs image addresses, answers gRPC on :9085, and records who owns each photo (from the
-  # upload, and from the post-uploaded and media-imports topics). moderation-service and the monolith call it. Needs the
+  # upload, and from the post-uploaded and media-imports topics). moderation-service and core-service call it. Needs the
   # 'media' database (scripts/setup.sh creates it) and its Garage key (scripts/setup-garage.sh; its dev values are the
   # defaults of the service). Start with
   # scripts/setup.sh --with-app, or: docker compose --profile app up -d --build media-service
@@ -259,7 +259,7 @@ services:
       - postgres
       - kafka
       - redis
-    # The budget the benchmark gives it (ADR-0017, method of ADR-0016): 0.25 CPUs taken from the monolith, so the
+    # The budget the benchmark gives it (ADR-0017, method of ADR-0016): 0.25 CPUs taken from core-service, so the
     # application still sums to 4 CPUs. The memory limit is the measured peak plus about 10% (ADR-0016 method, ADR-0017 step 4b:
     # anon peak 401.4 MiB in the bench stress run, 448 MiB with the margin; the bench load reaches this service only through the
     # setup registrations and logins, so a heavy sign-in burst was not measured). memswap_limit = mem_limit turns swap off.

@@ -4,19 +4,19 @@
 #
 # What it fixes (see bench/README.md for why):
 #   * a resource budget: the application under test gets 4 CPUs in total in every version, and 2 GiB of memory up to v3,
-#     3 GiB from v4 (ADR-0016), divided among its services (v4: monolith 2 CPUs / 800 MiB + api-gateway 0.75 / 400 MiB +
+#     3 GiB from v4 (ADR-0016), divided among its services (v4: core-service 2 CPUs / 800 MiB + api-gateway 0.75 / 400 MiB +
 #     moderation-service 0.25 / 470 MiB + notification-service 0.5 / 410 MiB + media-service 0.5 / 460 MiB = 2540 MiB,
-#     v5 adds identity-service 0.25 / 448 MiB (measured peak 401 MiB + about 10%), taking 0.25 CPU from the monolith, 2988 MiB in
-#     all; v3: monolith 2.25 / 896 MiB + gateway 0.75 / 384 MiB + moderation-service
-#     0.5 / 512 MiB + notification-service 0.5 / 256 MiB; v2: monolith 2.75 / 1152 MiB + the same gateway and
-#     moderation-service; v1: monolith 3 / 1536 MiB + moderation-service 1 / 512 MiB; v0: monolith 4 / 2048 MiB), and the infrastructure gets fixed limits of its own;
+#     v5 adds identity-service 0.25 / 448 MiB (measured peak 401 MiB + about 10%), taking 0.25 CPU from core-service, 2988 MiB in
+#     all; v3: core-service 2.25 / 896 MiB + gateway 0.75 / 384 MiB + moderation-service
+#     0.5 / 512 MiB + notification-service 0.5 / 256 MiB; v2: core-service 2.75 / 1152 MiB + the same gateway and
+#     moderation-service; v1: core-service 3 / 1536 MiB + moderation-service 1 / 512 MiB; v0: core-service 4 / 2048 MiB), and the infrastructure gets fixed limits of its own;
 #   * no swap: every container has memswap_limit = mem_limit. Without memswap_limit Docker gives a container as much swap
 #     as its memory limit, so the limits of v0 to v3 were really "X RAM + X swap" (ADR-0015). From v4 on swap is off, and
 #     memory numbers of v3 and earlier cannot be compared with v4's directly;
 #   * separate databases (instaklon_bench, moderation_bench, notification_bench, media_bench, identity_bench), Redis database 1 and
 #     bucket, so the developer's data is never touched.
 #   * the signing key: `identity-service` keeps the `secrets: jwt_private_key` of docker-compose.yml (secrets/jwt-private.pem,
-#     which run.sh makes once); the monolith has no key (ADR-0017).
+#     which run.sh makes once); core-service has no key (ADR-0017).
 # Limits are ceilings, not reservations, so the sum of the CPU limits may exceed the Docker VM's CPU count.
 services:
   postgres:
@@ -61,7 +61,7 @@ services:
   # the measured peak of the service with 9 MB photos plus 10 to 16% (ADR-0016 and its step-5 addendum), and the heap is fixed with -Xmx instead of a
   # percentage of the limit (ADR-0015). MALLOC_ARENA_MAX=2 stops glibc from keeping a malloc arena per thread (about 110
   # to 175 MiB per service when unset); no latency cost was seen.
-  app:
+  core-service:
     # v5: 1.75 CPUs (0.25 went to identity-service, ADR-0017) / 800 MiB. v4: 2 CPUs / 800 MiB (ADR-0015: 632; v3: 2.25 / 896 MiB, v2: 2.75 / 1152 MiB, v1: 3 / 1536 MiB, v0: 4 / 2048 MiB).
     # Tomcat's thread maximum is the application's own default (64, INSTAKLON_TOMCAT_THREADS_MAX), so nothing is set here.
     cpus: 1.75
@@ -87,7 +87,7 @@ services:
     environment:
       MALLOC_ARENA_MAX: "2"
       JAVA_TOOL_OPTIONS: "-Xmx144m"
-      # The limiter's buckets live in the bench Redis database, which run.sh flushes before every run, like the monolith's.
+      # The limiter's buckets live in the bench Redis database, which run.sh flushes before every run, like core-service's.
       SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
@@ -135,7 +135,7 @@ services:
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
 
   identity-service:
-    # New in v5 (ADR-0017): 0.25 CPUs, taken from the monolith (2.0 -> 1.75), so the application still sums to 4 CPUs.
+    # New in v5 (ADR-0017): 0.25 CPUs, taken from core-service (2.0 -> 1.75), so the application still sums to 4 CPUs.
     # Memory: 448 MiB (total 2540 + 448 = 2988 of 3072 MiB), the measured peak of the stress run (401.4 MiB anon) + about 10%, as in
     # ADR-0016 (ADR-0017 step 4b). That load reaches identity-service only through the setup registrations and logins.
     cpus: 0.25
@@ -147,7 +147,7 @@ services:
       # Its own database, never the dev `identity` one; run.sh creates identity_bench (owned by the `identity` role) before every run
       # and starts this service next to the others (the gateway routes /api/auth/** to it).
       IDENTITY_DB_NAME: identity_bench
-      # Redis database 1 like the monolith's (Spring Boot's own relaxed binding reads it), so the developer's counters are never touched.
+      # Redis database 1 like core-service's (Spring Boot's own relaxed binding reads it), so the developer's counters are never touched.
       SPRING_DATA_REDIS_DATABASE: "1"
       INSTAKLON_TRACING_SAMPLING: "${BENCH_TRACING_SAMPLING:-0}"
       # The bench registers 50 users from one address; the default allows 10 per hour.
@@ -166,7 +166,7 @@ services:
     volumes:
       - ./bench/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
-      - app
+      - core-service
       - api-gateway
       - moderation-service
       - notification-service

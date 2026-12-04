@@ -1,14 +1,14 @@
-# Scrapes the application under test: the monolith, moderation-service, the api-gateway, notification-service, media-service and identity-service. In later versions add one job per service.
+# Scrapes the application under test: core-service, moderation-service, the api-gateway, notification-service, media-service and identity-service. In later versions add one job per service.
 global:
   scrape_interval: 5s
 
 scrape_configs:
-  - job_name: instaklon
+  - job_name: core-service
     metrics_path: /actuator/prometheus
-    # The monolith's actuator is on its management port (8083, ADR-0010): not routed, no token, and published on the
+    # core-service's actuator is on its management port (8083, ADR-0010): not routed, no token, and published on the
     # host's loopback only.
     static_configs:
-      - targets: ["app:8083"]
+      - targets: ["core-service:8083"]
 
   # moderation-service's actuator is on a management port (8091) that nothing routes, so it needs no token. That is safe
   # here: it only listens on the bench's compose network (and on localhost:8091 of this machine), and exposes

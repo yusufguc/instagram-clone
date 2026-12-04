@@ -18,12 +18,12 @@ The application under test gets **4 CPUs in total, and 2 GiB up to v3 and 3 GiB 
 ([ADR-0016](../docs/adr/0016-memory-budget-3-gib.md)); v0 to v3 also had swap, see below. In v0 that was one container; from
 v1 the CPUs and memory are split across the application's services (the split is in the table). In v4 the five limits use
 2,540 MiB of the 3 GiB; the rest is kept for v5's sixth service. Infrastructure limits stay identical in every
-version. `summary.md` reports the sum over the application's containers (`instaklon-app`, `instaklon-moderation-service`,
-`instaklon-api-gateway`, `instaklon-notification-service`, `instaklon-media-service`), so every version compares with v0's one.
+version. `summary.md` reports the sum over the application's containers (`instaklon-core-service`, `instaklon-moderation-service`,
+`instaklon-api-gateway`, `instaklon-notification-service`, `instaklon-media-service`), so every version compares with v0's one. Before ADR-0017 step 6 the core-service container was called `instaklon-app`; `aggregate.py` maps that name to `instaklon-core-service` (`CONTAINER_ALIASES`), so older result folders aggregate into the same row.
 
 | container | CPUs | memory | note |
 |---|---:|---:|---|
-| app (monolith) | 2 (v3: 2.25, v2: 2.75, v1: 3, v0: 4) | 800 MiB (ADR-0015: 632 MiB; v3: 896 MiB, v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | heap `-Xmx240m`, `MALLOC_ARENA_MAX=2`, Tomcat at most 64 threads (v3 and before: heap = 75% of the limit) |
+| core-service | 2 (v3: 2.25, v2: 2.75, v1: 3, v0: 4) | 800 MiB (ADR-0015: 632 MiB; v3: 896 MiB, v2: 1152 MiB, v1: 1.5 GiB, v0: 2 GiB) | heap `-Xmx240m`, `MALLOC_ARENA_MAX=2`, Tomcat at most 64 threads (v3 and before: heap = 75% of the limit) |
 | moderation-service (from v1) | 0.25 (v3 and v2: 0.5, v1: 1) | 470 MiB (ADR-0015: 400 MiB; v3 and before: 512 MiB) | heap `-Xmx112m`, `MALLOC_ARENA_MAX=2` |
 | api-gateway (from v2) | 0.75 | 400 MiB (ADR-0015: 368 MiB; v3 and v2: 384 MiB) | heap `-Xmx144m`, `MALLOC_ARENA_MAX=2` |
 | notification-service (from v3) | 0.5 | 410 MiB (ADR-0015: 376 MiB; v3: 256 MiB) | heap `-Xmx128m`, `MALLOC_ARENA_MAX=2` |
@@ -62,10 +62,10 @@ v4's. The reasoning and the measurements are in [ADR-0015](../docs/adr/0015-memo
 
 ## How moderation-service is run (v1)
 
-`run.sh` builds and starts it next to the monolith, with its own state:
+`run.sh` builds and starts it next to core-service, with its own state:
 
 * database `moderation_bench` on the same Postgres, dropped and recreated before every run (the dev database
-  `moderation` is never touched); the monolith keeps `instaklon_bench`;
+  `moderation` is never touched); core-service keeps `instaklon_bench`;
 * no Garage key since v4 step 3 (ADR-0014): it gets the photos from media-service over gRPC (`MODERATION_MEDIA_GRPC_TARGET=media-service:9085`),
   which reads the bench bucket with its own read and write key; `run.sh` no longer imports a moderation-service key;
 * Kafka: before every run `run.sh` deletes the 18 topics of the application (the nine in `Topics.java` and their `.DLT`; one
@@ -91,9 +91,9 @@ gateway's `/api/notifications/**` route. All four application containers are res
 
 Same pattern as the other services: database `media_bench` (dropped and recreated before every run; the dev database `media`
 is never touched), `MEDIA_DB_NAME` and `INSTAKLON_MEDIA_BUCKET=instaklon-bench` in the overlay, consumer group `media-service`
-reset with the Kafka topics (including `media-imports`), the bench bucket readable and writable by its own Garage key, the only one (`run.sh` grants it; the monolith has none since step 6),
+reset with the Kafka topics (including `media-imports`), the bench bucket readable and writable by its own Garage key, the only one (`run.sh` grants it; core-service has none since step 6),
 Prometheus job `media-service` on its management port :8095 (not routed, no token), gRPC on :9085 and HTTP on :8085. Since
-step 3 of ADR-0014 moderation-service calls it for every photo it scores; the monolith calls GetSignedUrls (the images of every
+step 3 of ADR-0014 moderation-service calls it for every photo it scores; core-service calls GetSignedUrls (the images of every
 feed and detail answer) and CheckOwner (when a post is created), the browser uploads photos to `POST /api/media` through the
 gateway, and the orphan cleanup runs in media-service. It also records photo ownership from Kafka. All five application containers are restarted before every run.
 
@@ -102,7 +102,7 @@ gateway, and the orphan cleanup runs in media-service. It also records photo own
 `run.sh` starts it with the others, in its own database `identity_bench` owned by the `identity` role (created when missing, and
 reset with the other bench databases before every run). The gateway sends `/api/auth/**` to identity-service, so the setup phase of
 `load-test.js` registers and signs in its users there (nothing in the script changed), and every service verifies tokens against
-identity's key set; the monolith has no key and no sign-in since ADR-0017 step 5. identity-service signs with `secrets/jwt-private.pem`,
+identity's key set; core-service has no key and no sign-in since ADR-0017 step 5. identity-service signs with `secrets/jwt-private.pem`,
 made once by `scripts/ensure-jwt-key.sh`. Prometheus scrapes identity-service too (job `identity-service`, :8096).
 
 `bench/run.sh <version> --prepare-only` builds, starts and resets the stack, then stops there (no k6, no results folder, the stack is
@@ -139,7 +139,7 @@ bench/run.sh v0 --keep              # leave the stack running afterwards
 Needs Docker, `k6` and `python3`. The script builds the application images from the working tree, starts the
 infrastructure, creates the bench bucket, and for every run resets the databases, Redis and Kafka, starts the services,
 warms them up, measures.
-All traffic (k6) goes through the api-gateway on :8080; the monolith listens on :8082 (actuator on :8083) and
+All traffic (k6) goes through the api-gateway on :8080; core-service listens on :8082 (actuator on :8083) and
 moderation-service on :8081 (actuator on :8091), notification-service on :8084 (actuator on :8094), media-service on :8085 (gRPC :9085, actuator :8095). It refuses to run when something else listens on one of these ports (for example a dev
 service started with mvnw).
 Afterwards it runs `bench/aggregate.py` and stops the containers (`stop`, never `down -v`).
@@ -153,7 +153,7 @@ report), `summary.json`, and per run `run-N/`: `report.html` (k6 dashboard), `su
 ## Watching a run
 
 With the stack up (during a run, or after `--keep`): Grafana http://localhost:3000 (anonymous viewer, dashboard
-"InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus` of the monolith on its management port
+"InstaKlon bench"), Prometheus http://localhost:9090. Prometheus scrapes `/actuator/prometheus` of core-service on its management port
 (`app:8083`, no token: that port is not routed and is published on 127.0.0.1 only), like the other services.
 
 ## Never against the dev database

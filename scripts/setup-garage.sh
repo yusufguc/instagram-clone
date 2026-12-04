@@ -13,7 +13,7 @@ BUCKET="instaklon-media"
 # previous version of the service still works; remove it by hand when that is no longer wanted:
 #   docker compose exec garage /garage key delete --yes GK2f1b0a7c9d3e5a6b8c4d7e1f
 
-# The monolith used to have a read/write key of its own (named instaklon-app, GKe81be038c656c93a3a01f83e). Since ADR-0014
+# The monolith (now core-service) used to have a read/write key of its own (named instaklon-app, GKe81be038c656c93a3a01f83e). Since ADR-0014
 # step 6 its media code is gone and it has no Garage key: this script no longer imports or grants it. A key that an
 # earlier run created is deliberately NOT deleted, so going back to the previous version still works; remove it by hand
 # when that is no longer wanted:
