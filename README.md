@@ -20,7 +20,7 @@ each one changed and what it cost:
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
 | v3 | notification-service: its own database and API, `user-events` username copy, one-time import, gateway route, old read side deleted | [report](docs/versions/v3-notification-service.md) | [explainer](docs/versions/v3-notification-service.explainer.html) | [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3) |
 | v4 | media-service: photo upload, thumbnails, signed URLs and cleanup in their own service, the first gRPC calls (deadline + circuit breaker), two-step upload with `CheckOwner`, memory budget without swap (3 GiB) | [report](docs/versions/v4-media-service.md) | [explainer](docs/versions/v4-media-service.explainer.html) | [v4](https://github.com/yusufguc/instagram-clone/releases/tag/v4) |
-| v5 | identity + core services | planned | | |
+| v5 | identity-service: accounts, sign-in and the signing key leave the monolith (own database, tokens verified by everyone through its key set); the monolith's remainder is renamed core-service and learns its users from `user-events` | not measured yet | | |
 
 The scorecard that compares the versions side by side is [`docs/versions/README.md`](docs/versions/README.md). The
 explainer is a single HTML file: open it from a clone (or download it) in a browser.
@@ -73,7 +73,7 @@ Load target: ~12 rps average, ~100-200 rps peak, measured with k6: see [bench/RE
 13. As a user, I get notified when someone follows me, likes my post, or
     comments on it.
 
-## Architecture (v4)
+## Architecture (v5)
 
 ```mermaid
 flowchart LR
@@ -122,7 +122,7 @@ flowchart LR
   S1 -->|HTTP| N["NudeNet model"]
 ```
 
-The gateway is the only address the browser knows: it answers CORS, checks the access token against core-service's public
+The gateway is the only address the browser knows: it answers CORS, checks the access token against identity-service's public
 keys, limits requests per user (or per address) with counters in Redis, and forwards the request to core-service, telling
 it who the caller was through `X-Forwarded-For` (core-service believes that header only from trusted proxies) and
 continuing the trace ([ADR-0009](docs/adr/0009-api-gateway.md), [ADR-0011](docs/adr/0011-edge-authentication-and-rate-limit.md)).
@@ -163,21 +163,22 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 
 ## Roadmap
 
-The next steps are the planned versions in the table above: an API gateway (v2), then notification (v3), media (v4) and
-identity (v5) as their own services, each measured against the versions before it.
+The versions in the table above each took one part out of the monolith into its own service, and each is measured against
+the ones before it: an API gateway (v2), notification (v3), media (v4) and identity (v5, which also leaves the remainder
+of the monolith as core-service). The v5 measurement is still to come.
 
 ## Local Development
 
 ### Infrastructure
 
 ```
-./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6380) + Garage (3900) + NSFW model (8001) + Jaeger (16686), bucket/key bootstrapped
+./scripts/setup.sh            # Postgres (5433) + Kafka (9092) + Redis (6380) + Garage (3900) + NSFW model (8001) + Jaeger (16686), bucket/key bootstrapped; all published on 127.0.0.1 only
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
 ./scripts/seed-demo.sh        # demo users, follows, posts (real uploads), likes and comments through the API (needs the API, Kafka, Garage and the model service running)
 python3 scripts/nsfw-scores.py <folder>  # model score per image (numbers only) and how many pass each threshold; for choosing the moderation thresholds
-./scripts/setup.sh --with-app  # same, plus gateway, API, moderation-service and notification-service in containers (http://localhost:8080 is the gateway)
+./scripts/setup.sh --with-app  # same, plus gateway, core-service, moderation-service, notification-service, media-service and identity-service in containers (http://localhost:8080 is the gateway)
 ```
 
 `seed.sh` wraps the Go CLI in `tools/seeder`, which talks to its own
@@ -188,14 +189,18 @@ collide with the application's Flyway-managed schema in the main
 ### Backend
 
 ```
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/core-service -am spring-boot:run             # start the API on :8082 (behind the gateway)
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081 (second terminal)
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/api-gateway spring-boot:run              # start the gateway on :8080 (third terminal; the address the frontend uses)
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/identity-service -am spring-boot:run     # start identity-service on :8086 (accounts, sign-in, the key set; first, the others fetch its keys)
+INSTAKLON_JWKS_URI=http://localhost:8086/.well-known/jwks.json \
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/core-service -am spring-boot:run         # start the API on :8082 (behind the gateway; needs identity-service's key set)
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/notification-service -am spring-boot:run # start notification-service on :8084
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/media-service -am spring-boot:run        # start media-service on :8085 (photo upload; gRPC on :9085)
+JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/api-gateway spring-boot:run              # start the gateway on :8080 (the address the frontend uses)
 JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
 
-**Three processes, one address.** The browser (and every `curl` below) talks to the gateway on `:8080`; it forwards to the
-core-service on `:8082` (`GATEWAY_CORE_URI` changes the target). Browser CORS is configured only in the gateway
+**Many processes, one address.** The browser (and every `curl` below) talks to the gateway on `:8080`; it forwards to the
+services behind it (core-service on `:8082`, `GATEWAY_CORE_URI` changes that target; identity-service, notification-service, media-service and moderation-service have their own routes). Each service verifies the access token itself with identity-service's key set, which is why `INSTAKLON_JWKS_URI` (`.env.example`) must be set when core-service is started with `spring-boot:run`. Browser CORS is configured only in the gateway
 (`INSTAKLON_CORS_ALLOWED_ORIGINS`). core-service takes the caller's address from `X-Forwarded-For` only when the request
 comes from loopback or a private range (`INSTAKLON_TRUSTED_PROXIES`, [ADR-0009](docs/adr/0009-api-gateway.md)); in local
 development everything is on loopback, so that is not a security boundary there. Without the gateway the
@@ -248,7 +253,7 @@ answer is `503`, not `401`, so the frontend does not end a session over it.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
 (core-service's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`,
-moderation-service's at `/v3/api-docs/moderation`; the frontend's `npm run gen:api` fetches all three and joins them, see [frontend/README.md](frontend/README.md)). All endpoints except `/api/auth/**` and
+moderation-service's at `/v3/api-docs/moderation`, media-service's at `/v3/api-docs/media`, identity-service's at `/v3/api-docs/identity`; the frontend's `npm run gen:api` fetches all five and joins them, see [frontend/README.md](frontend/README.md)). All endpoints except `/api/auth/**` and
 the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
 flow:
 
@@ -257,14 +262,17 @@ curl -c cookies.txt -X POST localhost:8080/api/auth/register -H 'Content-Type: a
   -d '{"username":"yusufguc","email":"yusuf@example.com","password":"changeme123"}'
 # -> { "accessToken": "...", "userId": 1, "username": "yusufguc" }, plus a refresh_token httpOnly cookie (saved by -c)
 
-curl -X POST localhost:8080/api/posts -H 'Authorization: Bearer <accessToken>' \
-  -F 'caption=ilk post' -F 'image=@photo.jpg;type=image/jpeg'   # returns status: PENDING, imageUrl, thumbnailUrl
+curl -X POST localhost:8080/api/media -H 'Authorization: Bearer <accessToken>' \
+  -F 'image=@photo.jpg;type=image/jpeg'   # step 1, the upload: -> { "mediaKey": "...", "thumbnailKey": "..." }
+curl -X POST localhost:8080/api/posts -H 'Authorization: Bearer <accessToken>' -H 'Content-Type: application/json' \
+  -d '{"mediaKey":"<mediaKey>","caption":"ilk post"}'   # step 2, returns status: PENDING, imageUrl, thumbnailUrl
+# Right after registering, this can answer 503 with Retry-After: 2 while the new account is still reaching core-service; try again.
 curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a moment later: status: PUBLISHED
 
 curl -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh   # rotates the cookie, returns a new access token
 # If that reply never reaches the client, retrying with the OLD cookie within `jwt.refresh-grace-ms` (60 s) is answered
 # with the same new cookie that was already issued (and a fresh access token) instead of signing the user out.
-# Not after a logout, once the new cookie has itself been used and rotated, or after the window.
+# Not after a logout, or once the new cookie has itself been used and rotated; presenting such a spent cookie ends the whole session.
 # The cookie is `<row id>.<proof>`, the proof an HMAC under a key derived from `jwt.secret`; the database stores only a
 # random nonce, so a copy of the table is not a set of working sessions. Changing `jwt.secret` ends every session.
 # Old and rotated rows are deleted by a background job once they can no longer matter.
@@ -364,13 +372,13 @@ message per user, so a consumer such as notification-service can always rebuild 
 
 ### Tracing (Jaeger)
 
-Both services export traces to Jaeger, which `./scripts/setup.sh` starts. One upload is one trace: the HTTP request,
+Every service exports traces to Jaeger, which `./scripts/setup.sh` starts. One upload is one trace: the HTTP request,
 the outbox send, moderation-service's processing, its reply and core-service applying it (see
 [ADR-0008](docs/adr/0008-distributed-tracing.md)).
 
-1. Start the infrastructure and both services, upload a photo (or `./scripts/seed-demo.sh`).
-2. Open http://localhost:16686, pick service `instaklon`, operation `http post /api/posts`, **Find Traces**. The trace
-   with spans from both `instaklon` and `moderation-service` is that upload; its spans are `post-uploaded send`,
+1. Start the infrastructure and the services, upload a photo (or `./scripts/seed-demo.sh`).
+2. Open http://localhost:16686, pick service `core-service`, operation `http post /api/posts`, **Find Traces**. The trace
+   with spans from both `core-service` and `moderation-service` is that upload; its spans are `post-uploaded send`,
    `post-uploaded process`, `post-moderated send` and `post-moderated process`.
 3. Scripted: `curl -s -G localhost:16686/api/v3/traces --data-urlencode query.service_name=moderation-service
    --data-urlencode query.start_time_min=<RFC 3339> --data-urlencode query.start_time_max=<RFC 3339>`.
@@ -416,7 +424,7 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 | Redis                 | 6380 | running |
 | NSFW model (FastAPI)  | 8001 | running (called by moderation-service) |
 | Jaeger UI             | 16686 | running (`setup.sh`) |
-| Jaeger OTLP/HTTP      | 4318 | running (spans from both services) |
+| Jaeger OTLP/HTTP      | 4318 | running (spans from every service) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address; its actuator is on 8090 (loopback only in compose) |
 | Spring Boot API (core-service) | 8082 | `./mvnw -pl services/core-service -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway (needs `INSTAKLON_JWKS_URI`, identity-service's key set) |
