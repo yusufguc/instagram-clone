@@ -39,15 +39,6 @@ spring:
     template:
       # Trace context travels in the Kafka headers (traceparent), so a trace continues across services.
       observation-enabled: true
-    listener:
-      # The consumer continues the trace of the message it reads (traceparent header).
-      observation-enabled: true
-    consumer:
-      group-id: identity-service
-      # A copy sent before this service was up (or while it was down) is still read from its first message.
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
 
 server:
   port: ${IDENTITY_SERVER_PORT:8086}

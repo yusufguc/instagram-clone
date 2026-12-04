@@ -91,7 +91,7 @@ if [[ "$LOW_POWER_MODE" == "1" ]]; then
 fi
 
 # The harness owns the application containers; stop leftovers first so they are not mistaken for something else on their ports.
-APP_SERVICES=(api-gateway core-service moderation-service notification-service media-service identity-service)
+APP_SERVICES=(api-gateway core-service moderation-service notification-service media-service)
 "${DC[@]}" stop "${APP_SERVICES[@]}" >/dev/null 2>&1 || true
 for port in 8080 8081 8082 8083 8084 8090 8091 8094 8095 8085 9085 8086 8096; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -125,7 +125,7 @@ echo "Results: $OUT (mode=$MODE, traced=$TRACED, runs=$RUNS, sha=$SHA7, dirty=$D
 
 # --- infrastructure ----------------------------------------------------------------------------------------------
 
-# core-service and identity-service sign with one key (ADR-0017): a file in secrets/, made once and never replaced, mounted by
+# identity-service signs access tokens with one key (ADR-0017); the other services only verify with its public half. The key is a file in secrets/, made once and never replaced, mounted by
 # the compose files (docker-compose.yml, `secrets:`). Without it compose would refuse to start them.
 ./scripts/ensure-jwt-key.sh
 
@@ -216,12 +216,12 @@ KAFKA_BIN="/opt/kafka/bin"
 # review-item-seeded were in neither). The names are those of libs/events Topics.java; every topic the services declare
 # has a .DLT sibling in the list too, whether or not a service creates it (deleting a missing topic is harmless).
 # The groups are the ones the services use: instaklon-moderation is core-service's default group (post-moderated,
-# post-reviewed), instaklon-core-users (user-events, ADR-0017 step 3), moderation-service, notification-service, media-service and
-# identity-service (its default group) name theirs.
+# post-reviewed), instaklon-core-users (user-events, ADR-0017 step 3), moderation-service, notification-service and
+# media-service name theirs. identity-service only produces (the outbox relay), so it has no group.
 BASE_TOPICS=(post-uploaded post-moderated notifications post-reviewed review-item-seeded user-events notification-imports media-imports)
 KAFKA_TOPICS=("${BASE_TOPICS[@]}")
 for t in "${BASE_TOPICS[@]}"; do KAFKA_TOPICS+=("$t.DLT"); done   # 16 in all
-KAFKA_GROUPS=(instaklon-moderation instaklon-core-users moderation-service notification-service media-service identity-service)
+KAFKA_GROUPS=(instaklon-moderation instaklon-core-users moderation-service notification-service media-service)
 # Kafka keeps them across runs, so a message a service had not read when the previous run ended (or a group's old
 # offset) would otherwise leak into the next run: the moderation-service would score photos of a database that no longer
 # exists. Deleting both makes every run start from an empty log; the services declare the topics again when they start.
