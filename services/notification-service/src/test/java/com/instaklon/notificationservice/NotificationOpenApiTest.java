@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * The frontend's TypeScript types for the notification URLs are generated from this document (joined with the
- * monolith's, see frontend `gen:api`). A field not listed as required becomes optional there, forcing undefined checks on
+ * core-service's, see frontend `gen:api`). A field not listed as required becomes optional there, forcing undefined checks on
  * data the API always sends; and a changed operation id renames the calls the screens make.
  */
 @AutoConfigureMockMvc
@@ -32,7 +32,7 @@ class NotificationOpenApiTest extends ServiceTestBase {
 	MockMvc mvc;
 
 	private JsonNode document() throws Exception {
-		// No token: the type generator fetches the document the way it fetches the monolith's.
+		// No token: the type generator fetches the document the way it fetches core-service's.
 		return new ObjectMapper().readTree(mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString());
 	}
 
@@ -53,7 +53,7 @@ class NotificationOpenApiTest extends ServiceTestBase {
 	}
 
 	@Test
-	void theDocumentHoldsTheFourOperationsUnderTheMonolithsOperationIds() throws Exception {
+	void theDocumentHoldsTheFourOperationsUnderTheCoreServicesOperationIds() throws Exception {
 		JsonNode paths = document().path("paths");
 
 		assertThat(paths.fieldNames()).toIterable().containsExactlyInAnyOrder("/api/notifications", "/api/notifications/unread-count",
@@ -65,7 +65,7 @@ class NotificationOpenApiTest extends ServiceTestBase {
 	}
 
 	@Test
-	void theDocumentNamesTheSameBearerSchemeAsTheMonolithAndNeedsNoToken() throws Exception {
+	void theDocumentNamesTheSameBearerSchemeAsTheCoreServiceAndNeedsNoToken() throws Exception {
 		JsonNode scheme = document().path("components").path("securitySchemes").path("bearerAuth");
 
 		assertThat(scheme.path("type").asText()).isEqualTo("http");

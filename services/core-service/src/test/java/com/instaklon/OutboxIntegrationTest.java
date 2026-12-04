@@ -134,12 +134,12 @@ class OutboxIntegrationTest extends IntegrationTestBase {
 			resumeKafka();
 		}
 
-		// moderation-service answers the delivered question; here only the monolith's side is under test: the event
+		// moderation-service answers the delivered question; here only core-service's side is under test: the event
 		// that was waiting in the outbox goes out, once, when Kafka is back.
 		Awaitility.await().atMost(Duration.ofSeconds(40)).untilAsserted(() ->
 				assertThat(eventsFor(Topics.POST_UPLOADED).stream().filter(e -> e.getEventKey().equals(postId.toString())))
 						.hasSize(1).allSatisfy(e -> assertThat(e.getSentAt()).isNotNull()));
-		assertThat(statusOf(postId)).as("the monolith does not decide on its own").isEqualTo(PostStatus.PENDING);
+		assertThat(statusOf(postId)).as("core-service does not decide on its own").isEqualTo(PostStatus.PENDING);
 	}
 
 	@Test

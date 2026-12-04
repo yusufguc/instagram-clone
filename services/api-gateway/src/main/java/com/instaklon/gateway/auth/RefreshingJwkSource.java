@@ -15,11 +15,11 @@ import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /**
- * The monolith's public keys, cached. A token whose key id is not in the cache makes the gateway fetch the set again
- * (a development monolith gets a new key at every start; in production a new key arrives with a rotation), but never
+ * identity-service's public keys, cached. A token whose key id is not in the cache makes the gateway fetch the set again
+ * (a development core-service gets a new key at every start; in production a new key arrives with a rotation), but never
  * more often than once per {@code minRefetchInterval}: without that, a stream of tokens with made-up key ids would turn
- * every request into a request to the monolith (Spring's own decoder has no such limit). Concurrent requests that need a
- * fetch share one. The cache also expires after {@code ttl}, so a key the monolith has dropped does not stay trusted for
+ * every request into a request to core-service (Spring's own decoder has no such limit). Concurrent requests that need a
+ * fetch share one. The cache also expires after {@code ttl}, so a key core-service has dropped does not stay trusted for
  * as long as the gateway runs. When a fetch fails the last known set keeps serving; with none at all the token cannot
  * be checked, which is an error (503), not a verdict on the token.
  */

@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.HashMap;
 import java.util.Map;
 
-/** The answers of the monolith's handler for what the auth API can throw, with the same bodies and statuses. */
+/** The answers of the former monolith handler for what the auth API can throw, with the same bodies and statuses. */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 

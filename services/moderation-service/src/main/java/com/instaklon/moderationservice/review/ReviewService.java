@@ -19,7 +19,7 @@ import java.util.Objects;
 
 /**
  * The admin review queue. This service decides whether a decision is allowed, against its own state, and records it with
- * the event that tells the monolith, in one transaction. The monolith alone changes posts.status and notifies the author
+ * the event that tells core-service, in one transaction. core-service alone changes posts.status and notifies the author
  * (ADR-0012), so a decision made here reaches users a moment later, over Kafka.
  */
 @Service
@@ -27,7 +27,7 @@ public class ReviewService {
 
 	private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
 
-	// Same bounds as the monolith's list endpoints had.
+	// Same bounds as core-service's list endpoints had.
 	static final int MAX_LIMIT = 100;
 
 	private final ReviewItemRepository items;

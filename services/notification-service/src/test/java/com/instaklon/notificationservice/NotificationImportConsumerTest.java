@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-/** The one-time copy of the monolith's notifications (ADR-0013, step 3): the archive is stored exactly, and twice is once. */
+/** The one-time copy of core-service's notifications (ADR-0013, step 3): the archive is stored exactly, and twice is once. */
 class NotificationImportConsumerTest extends ServiceTestBase {
 
 	private static final AtomicLong USERS = new AtomicLong(700_000);
@@ -124,7 +124,7 @@ class NotificationImportConsumerTest extends ServiceTestBase {
 		sendImport(new NotificationImportedEvent(UUID.randomUUID(), recipient, NotificationType.LIKE, 8L, 9L, true, 1_700_000_001_000L));
 		awaitMarker();
 
-		assertThat(rowsOf(recipient)).as("the monolith holds both rows, so both are copied").hasSize(2);
+		assertThat(rowsOf(recipient)).as("core-service holds both rows, so both are copied").hasSize(2);
 	}
 
 	@Test

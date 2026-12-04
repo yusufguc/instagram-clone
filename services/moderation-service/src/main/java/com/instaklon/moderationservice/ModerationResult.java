@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 
-/** What was decided about one post. Written once; the monolith never sees this table. */
+/** What was decided about one post. Written once; core-service never sees this table. */
 @Entity
 @Table(name = "moderation_results")
 public class ModerationResult {

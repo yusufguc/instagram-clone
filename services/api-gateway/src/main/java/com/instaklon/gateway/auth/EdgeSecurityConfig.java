@@ -32,8 +32,8 @@ import java.time.Duration;
 
 /**
  * Authentication at the edge (ADR-0011). The gateway only learns who the caller is; what that caller may do stays with
- * the monolith, which validates the same token again. Two chains: the public one lets through what the monolith
- * permits without a token (and never looks at an Authorization header there, as the monolith ignores a bad one on such a
+ * core-service, which validates the same token again. Two chains: the public one lets through what core-service
+ * permits without a token (and never looks at an Authorization header there, as core-service ignores a bad one on such a
  * path), the other requires a valid access token.
  */
 @Configuration
@@ -83,7 +83,7 @@ class EdgeSecurityConfig {
 	}
 
 	/**
-	 * 401 with an empty body, as the monolith answers (its entry point is HttpStatusEntryPoint), because the frontend
+	 * 401 with an empty body, as core-service answers (its entry point is HttpStatusEntryPoint), because the frontend
 	 * refreshes on a bare 401. A token that cannot be checked because the key set is unreachable is not the caller's
 	 * fault and must not end their session: that is a 503, which the frontend does not treat as "signed out".
 	 */
@@ -119,7 +119,7 @@ class EdgeSecurityConfig {
 		NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withJwkSource(keys)
 				.jwsAlgorithm(SignatureAlgorithm.RS256)
 				.build();
-		// Zero skew, like the monolith's parser: a token is dead the moment its exp passes.
+		// Zero skew, like core-service's parser: a token is dead the moment its exp passes.
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<Jwt>(
 				new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(ISSUER)));
 		// The decoder turns a failure to get keys into an IllegalStateException (a 500).

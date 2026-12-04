@@ -162,7 +162,7 @@ class OwnershipConsumerTest extends ServiceTestBase {
 		long owner = IDS.incrementAndGet(), post = IDS.incrementAndGet();
 		send(Topics.MEDIA_IMPORTS, String.valueOf(owner), new MediaImportedEvent(key, key + ".thumb", owner, post, 1_700_000_000_000L));
 		awaitImportMarker();
-		// what the monolith sent before the event carried the thumbnail, or a sweeper re-send of an older message
+		// what core-service sent before the event carried the thumbnail, or a sweeper re-send of an older message
 		send(Topics.POST_UPLOADED, String.valueOf(post), new PostUploadedEvent(post, owner, key, "ayse", "c", 1_700_000_000_000L, null));
 		awaitPostUploadedMarker();
 

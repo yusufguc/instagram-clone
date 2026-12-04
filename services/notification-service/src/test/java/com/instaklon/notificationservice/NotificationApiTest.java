@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The four endpoints the monolith used to serve, answered from this service's own tables (ADR-0013, step 3). */
+/** The four endpoints core-service used to serve, answered from this service's own tables (ADR-0013, step 3). */
 @AutoConfigureMockMvc
 class NotificationApiTest extends ServiceTestBase {
 

@@ -29,7 +29,7 @@
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 		<!-- Publishes this service's own API document at /v3/api-docs (ADR-0017 step 4b): the frontend's auth types are generated
-		     from it, joined with the other services' documents. Same version as the monolith and notification-service; the
+		     from it, joined with the other services' documents. Same version as core-service and notification-service; the
 		     document only, no Swagger UI. -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
@@ -48,7 +48,7 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
-		<!-- Sign-in limits (Redis only speeds things up: without it the limits are skipped, as in the monolith). -->
+		<!-- Sign-in limits (Redis only speeds things up: without it the limits are skipped, as in the monolith before step 5). -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-redis</artifactId>
@@ -62,7 +62,7 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-flyway</artifactId>
 		</dependency>
-		<!-- RS256 access tokens, same library and version as the monolith (ADR-0010). -->
+		<!-- RS256 access tokens, same library and version the monolith used (ADR-0010). -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>
 			<artifactId>jjwt-api</artifactId>

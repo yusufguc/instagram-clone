@@ -25,14 +25,14 @@ public final class Topics {
 	public static final String USER_EVENTS = "user-events";
 
 	/**
-	 * Every notification the monolith had stored when notification-service took over the reads, copied once (ADR-0013,
+	 * Every notification core-service had stored when notification-service took over the reads, copied once (ADR-0013,
 	 * step 3). A normal topic, not compacted: it is a one-time copy, not the current state of something. Carries a
 	 * {@link com.instaklon.events.notification.NotificationImportedEvent}.
 	 */
 	public static final String NOTIFICATION_IMPORTS = "notification-imports";
 
 	/**
-	 * Every photo the monolith had stored when media-service started to record ownership, copied once (ADR-0014, step 2).
+	 * Every photo core-service had stored when media-service started to record ownership, copied once (ADR-0014, step 2).
 	 * A normal topic, not compacted, like {@link #NOTIFICATION_IMPORTS}. Carries a
 	 * {@link com.instaklon.events.media.MediaImportedEvent}.
 	 */

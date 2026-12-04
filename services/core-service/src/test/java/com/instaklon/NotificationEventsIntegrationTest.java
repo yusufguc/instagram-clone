@@ -26,7 +26,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The producer side of notifications: who is told about what. The monolith only writes a NotificationEvent to its
+ * The producer side of notifications: who is told about what. core-service only writes a NotificationEvent to its
  * outbox (the row is written in the caller's transaction, so it is there when the request returns); storing and
  * serving notifications is notification-service's job (ADR-0013), tested there.
  */

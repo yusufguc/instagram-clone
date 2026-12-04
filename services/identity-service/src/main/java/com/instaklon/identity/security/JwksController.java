@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.Map;
 
 /** The public keys that verify access tokens, for services that must check a token without being able to mint one. */
-// Not in the API document: it is not an /api path, the frontend has no call for it, and the monolith's own is hidden too.
+// Not in the API document: it is not an /api path, the frontend has no call for it, and core-service's own is hidden too.
 @Hidden
 @RestController
 public class JwksController {

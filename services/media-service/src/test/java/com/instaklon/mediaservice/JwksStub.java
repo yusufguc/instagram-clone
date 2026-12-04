@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** The monolith's /.well-known/jwks.json: a key set that a test can swap, like a monolith restarting with a new key. */
+/** identity-service's /.well-known/jwks.json: a key set that a test can swap, like identity-service restarting with a new key. */
 final class JwksStub {
 
 	private final AtomicReference<String> body = new AtomicReference<>();

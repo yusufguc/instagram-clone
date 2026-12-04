@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * The JSON the frontend reads, byte for byte: field names, order, types, and no null fields. These are the literals the
- * monolith's own API test asserted until it stopped serving the notification URLs (ADR-0013, step 4); the frontend's
+ * core-service's own API test asserted until it stopped serving the notification URLs (ADR-0013, step 4); the frontend's
  * generated types (frontend/src/api/schema.d.ts) describe the same shape.
  */
 @AutoConfigureMockMvc
@@ -37,7 +37,7 @@ class NotificationJsonContractTest extends ServiceTestBase {
 	}
 
 	@Test
-	void aNotificationIsWrittenWithTheMonolithsFieldsAndOmitsWhatIsNull() throws Exception {
+	void aNotificationIsWrittenWithTheCoreServicesFieldsAndOmitsWhatIsNull() throws Exception {
 		long me = 900_001;
 		long actor = 900_002;
 		jdbc.update("INSERT INTO user_names (user_id, username) VALUES (?, 'ayse') ON CONFLICT DO NOTHING", actor);

@@ -73,7 +73,7 @@ class OutboxAutoConfigurationTest {
 
 	@Test
 	void doesNotRegisterItsPackageTwiceWhenTheApplicationPackageAlreadyCoversIt() {
-		// The monolith's base package is com.instaklon; adding com.instaklon.outbox as well would make Spring Data
+		// core-service's base package is com.instaklon; adding com.instaklon.outbox as well would make Spring Data
 		// scan OutboxRepository twice.
 		runner.withInitializer(context -> AutoConfigurationPackages.register((BeanDefinitionRegistry) context.getBeanFactory(), "com.instaklon"))
 				.run(context -> assertThat(AutoConfigurationPackages.get(context.getBeanFactory()))

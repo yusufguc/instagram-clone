@@ -7,7 +7,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Step 2 of ADR-0014: takes in the photos the monolith had already stored. Same statement as for a new post
+ * Step 2 of ADR-0014: takes in the photos core-service had already stored. Same statement as for a new post
  * ({@link OwnershipRepository#record}), so a photo seen on both topics, in either order, or twice, is one row.
  * A message that cannot be stored (for example one without an owner) fails and is dead-lettered by the shared error
  * handler: an import is complete or it is a defect.

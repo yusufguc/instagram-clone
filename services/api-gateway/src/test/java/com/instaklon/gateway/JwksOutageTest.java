@@ -9,7 +9,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** What the gateway does when the monolith's key endpoint is down or its key set changes without a new token. */
+/** What the gateway does when identity-service's key endpoint is down or its key set changes without a new token. */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class JwksOutageTest extends GatewayTestBase {
 
@@ -30,7 +30,7 @@ class JwksOutageTest extends GatewayTestBase {
 	}
 
 	@Test
-	void withNoKeysAtAllAndTheMonolithDownATokenCannotBeCheckedWhichIs503NotASignedOutUser() {
+	void withNoKeysAtAllAndTheCoreServiceDownATokenCannotBeCheckedWhichIs503NotASignedOutUser() {
 		OWN_JWKS.failing(true);
 		try {
 			assertThat(status(Tokens.valid(OWN_KEY, "1"))).isEqualTo(503);
@@ -42,7 +42,7 @@ class JwksOutageTest extends GatewayTestBase {
 	}
 
 	@Test
-	void keysAlreadyFetchedKeepWorkingWhileTheMonolithIsDownEvenPastTheirExpiry() throws InterruptedException {
+	void keysAlreadyFetchedKeepWorkingWhileTheCoreServiceIsDownEvenPastTheirExpiry() throws InterruptedException {
 		assertThat(status(Tokens.valid(OWN_KEY, "1"))).isEqualTo(200);
 		OWN_JWKS.failing(true);
 		try {
@@ -56,7 +56,7 @@ class JwksOutageTest extends GatewayTestBase {
 	}
 
 	@Test
-	void aKeyTheMonolithDroppedStopsBeingTrustedOnceTheCachedSetExpires() throws InterruptedException {
+	void aKeyTheCoreServiceDroppedStopsBeingTrustedOnceTheCachedSetExpires() throws InterruptedException {
 		assertThat(status(Tokens.valid(OWN_KEY, "1"))).isEqualTo(200);
 		RSAKey replacement = Tokens.newKey();
 		OWN_JWKS.publish(replacement);

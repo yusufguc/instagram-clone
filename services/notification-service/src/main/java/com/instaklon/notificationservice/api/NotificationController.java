@@ -14,8 +14,8 @@ import java.util.List;
 
 /**
  * The method names are the operation ids of the API document, and the frontend's generated client names its calls after
- * them: they are the names the monolith used (getNotifications, unreadCount, markAllRead, markRead).
- * The URLs the monolith served (the browser does not know the service moved); the gateway routes them here.
+ * them: they are the names core-service used (getNotifications, unreadCount, markAllRead, markRead).
+ * The URLs core-service served (the browser does not know the service moved); the gateway routes them here.
  */
 @RestController
 @RequestMapping("/api/notifications")
@@ -50,7 +50,7 @@ public class NotificationController {
 		return ResponseEntity.noContent().build();
 	}
 
-	/** The monolith puts the user id in the token's subject. */
+	/** identity-service puts the user id in the token's subject. */
 	private static long userId(Jwt user) {
 		return Long.parseLong(user.getSubject());
 	}

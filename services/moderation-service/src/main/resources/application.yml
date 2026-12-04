@@ -3,7 +3,7 @@ spring:
     name: moderation-service
 
   datasource:
-    # Same Postgres server as the monolith, a database of its own (and its own Flyway history).
+    # Same Postgres server as core-service, a database of its own (and its own Flyway history).
     url: jdbc:postgresql://${MODERATION_DB_HOST:localhost}:${MODERATION_DB_PORT:5433}/${MODERATION_DB_NAME:moderation}
     username: ${MODERATION_DB_USER:instaklon}
     password: ${MODERATION_DB_PASSWORD:instaklon}
@@ -36,7 +36,7 @@ spring:
     consumer:
       group-id: moderation-service
       # A group that has no committed offset (the first start of this service) reads post-uploaded from the beginning,
-      # so nothing uploaded before it existed is lost. Posts the monolith has already decided are scored once more
+      # so nothing uploaded before it existed is lost. Posts core-service has already decided are scored once more
       # and then ignored there (ADR-0007).
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer

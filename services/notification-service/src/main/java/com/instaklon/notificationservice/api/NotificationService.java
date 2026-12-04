@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * The reads and the two "mark read" writes the monolith used to do (ADR-0013, step 3). The actor's username is joined
+ * The reads and the two "mark read" writes core-service used to do (ADR-0013, step 3). The actor's username is joined
  * from this service's own copy at read time, so a username that arrives late or changes needs no rewriting; a user
  * without a copy yet simply has no name in the answer.
  */

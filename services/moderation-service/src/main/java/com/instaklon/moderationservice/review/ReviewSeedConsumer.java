@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 
 /**
- * Takes in the posts that were FLAGGED or REJECTED in the monolith before the queue moved here (ADR-0012). Idempotent: a
+ * Takes in the posts that were FLAGGED or REJECTED in core-service before the queue moved here (ADR-0012). Idempotent: a
  * post that already has a review item (scored here, or seeded before) is left exactly as it is, so a message delivered
  * twice, or a migration run again, changes nothing.
  */

@@ -27,14 +27,14 @@ spring:
     consumer:
       group-id: media-service
       # The first start of this service reads every post-uploaded and media-imports message ever sent, so its table
-      # catches up with the monolith's posts (ADR-0014, step 2).
+      # catches up with core-service's posts (ADR-0014, step 2).
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
 
   servlet:
     multipart:
-      # The limits the monolith's multipart endpoint had (it is gone since ADR-0014 step 6).
+      # The limits core-service's multipart endpoint had (it is gone since ADR-0014 step 6).
       max-file-size: 10MB
       max-request-size: 11MB
 

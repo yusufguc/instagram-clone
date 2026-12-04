@@ -16,7 +16,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * What the gateway lets through to the monolith. The public paths are those the monolith permits without a token
+ * What the gateway lets through to core-service. The public paths are those core-service permits without a token
  * (SecurityConfig), nothing more; on every other path a request without a good token ends at the gateway.
  */
 class EdgeAuthenticationTest extends GatewayTestBase {
@@ -28,7 +28,7 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void aValidTokenIsForwardedAndTheAuthorizationHeaderIsStillThereForTheMonolithToCheckAgain() {
+	void aValidTokenIsForwardedAndTheAuthorizationHeaderIsStillThereForTheCoreServiceToCheckAgain() {
 		String token = Tokens.valid(KEY, "42");
 
 		client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus().isOk();
@@ -45,7 +45,7 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void theRejectionHasTheMonolithsShapeSoTheFrontendRefreshesOnIt() {
+	void theRejectionHasTheCoreServicesShapeSoTheFrontendRefreshesOnIt() {
 		client.get().uri("/api/feed").header(HttpHeaders.ORIGIN, FRONTEND_ORIGIN).exchange()
 				.expectStatus().isUnauthorized()
 				.expectBody().isEmpty();
@@ -67,7 +67,7 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 				arguments("HS256 with a real kid", key -> Tokens.hs256(key, "42")),
 				arguments("wrong issuer", key -> Tokens.wrongIssuer(key, "42")),
 				arguments("alg none", key -> Tokens.unsigned("42")),
-				arguments("signed by a key the monolith never published", key -> Tokens.valid(stranger, "42")),
+				arguments("signed by a key core-service never published", key -> Tokens.valid(stranger, "42")),
 				arguments("not a token", key -> "garbage"));
 	}
 
@@ -96,11 +96,11 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 		client.get().uri("/v3/api-docs/swagger-config").exchange().expectStatus().isOk();
 
 		assertThat(IDENTITY.seen()).as("the auth paths are identity-service's").hasSize(4);
-		assertThat(UPSTREAM.seen()).as("Swagger and the API documents are the monolith's").hasSize(4);
+		assertThat(UPSTREAM.seen()).as("Swagger and the API documents are core-service's").hasSize(4);
 	}
 
 	@Test
-	void aBadTokenOnAPublicPathIsIgnoredAsTheMonolithDoesAndTheRequestIsForwarded() {
+	void aBadTokenOnAPublicPathIsIgnoredAsTheCoreServiceDoesAndTheRequestIsForwarded() {
 		client.post().uri("/api/auth/refresh").header(HttpHeaders.AUTHORIZATION, bearer(Tokens.expired(KEY, "42"))).exchange()
 				.expectStatus().isOk();
 
@@ -130,7 +130,7 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void theAdminAreaIsLeftToTheMonolithBecauseTheGatewayChecksWhoYouAreNotWhatYouMayDo() {
+	void theAdminAreaIsLeftToTheCoreServiceBecauseTheGatewayChecksWhoYouAreNotWhatYouMayDo() {
 		client.get().uri("/api/admin/posts").header(HttpHeaders.AUTHORIZATION, bearer(Tokens.valid(KEY, "42"))).exchange()
 				.expectStatus().isOk();
 

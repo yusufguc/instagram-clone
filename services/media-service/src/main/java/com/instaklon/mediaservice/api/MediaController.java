@@ -35,7 +35,7 @@ public class MediaController {
 			content = @Content)
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<UploadResponse> uploadMedia(@AuthenticationPrincipal Jwt user, @RequestPart("image") MultipartFile image) {
-		// The monolith puts the user id in the token's subject.
+		// identity-service puts the user id in the token's subject.
 		return ResponseEntity.status(HttpStatus.CREATED).body(uploads.upload(image, Long.parseLong(user.getSubject())));
 	}
 

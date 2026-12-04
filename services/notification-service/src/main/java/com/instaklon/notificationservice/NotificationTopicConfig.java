@@ -7,9 +7,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
 /**
- * The topics this service consumes and their dead-letter topics. The monolith, which produces the three topics, declares
+ * The topics this service consumes and their dead-letter topics. core-service, which produces the three topics, declares
  * them too with the same settings, so they exist whichever service starts first. The dead-letter topics are this
- * service's alone since the monolith stopped consuming notifications (ADR-0013, step 4).
+ * service's alone since core-service stopped consuming notifications (ADR-0013, step 4).
  */
 @Configuration
 public class NotificationTopicConfig {
@@ -24,7 +24,7 @@ public class NotificationTopicConfig {
 		return TopicBuilder.name(Topics.NOTIFICATIONS + ".DLT").partitions(1).replicas(1).build();
 	}
 
-	// Compacted, as the monolith declares it: one message per user, the latest wins.
+	// Compacted, as core-service declares it: one message per user, the latest wins.
 	@Bean
 	public NewTopic userEventsTopic() {
 		return TopicBuilder.name(Topics.USER_EVENTS).partitions(1).replicas(1).compact().build();
@@ -35,7 +35,7 @@ public class NotificationTopicConfig {
 		return TopicBuilder.name(Topics.USER_EVENTS + ".DLT").partitions(1).replicas(1).build();
 	}
 
-	// Produced by the monolith's V22 migration, which declares the topic too; one-time copy of the existing notifications.
+	// Produced by core-service's V22 migration, which declares the topic too; one-time copy of the existing notifications.
 	@Bean
 	public NewTopic notificationImportsTopic() {
 		return TopicBuilder.name(Topics.NOTIFICATION_IMPORTS).partitions(1).replicas(1).build();

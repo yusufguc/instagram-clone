@@ -77,7 +77,7 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 		this.signedUrlsTimeout = signedUrlsTimeout;
 		this.downloadBreaker = breaker("media-download");
 		this.signedUrlsBreaker = breaker("media-signed-urls");
-		// Same as the monolith's MediaServiceClient: a circuit that half-opens lets probes through, and they must find a channel
+		// Same as core-service's MediaServiceClient: a circuit that half-opens lets probes through, and they must find a channel
 		// that is connecting, not one sleeping in its reconnect backoff (which keeps growing while the circuit is open).
 		for (CircuitBreaker each : List.of(downloadBreaker, signedUrlsBreaker)) {
 			each.getEventPublisher().onStateTransition(event -> {
@@ -144,7 +144,7 @@ public class GrpcMediaStorage implements MediaStorage, DisposableBean {
 
 	/**
 	 * A probe waits for the reconnect (within its deadline) instead of being rejected by a channel that has not yet left
-	 * TRANSIENT_FAILURE, as in the monolith's client; other calls stay fail-fast so that a down media-service costs nothing.
+	 * TRANSIENT_FAILURE, as in core-service's client; other calls stay fail-fast so that a down media-service costs nothing.
 	 */
 	private MediaGrpc.MediaBlockingStub waitingWhenProbing(CircuitBreaker circuit) {
 		return circuit.getState() == CircuitBreaker.State.HALF_OPEN ? stub.withWaitForReady() : stub;

@@ -6,10 +6,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
 /**
- * The same JSON as the monolith's PostResponse, which the admin pages already read (ADR-0012): the frontend does not change.
+ * The same JSON as core-service's PostResponse, which the admin pages already read (ADR-0012): the frontend does not change.
  * Like, comment and "liked by me" are what a post that was never published has: nothing. The admin pages do not show them.
  *
- * In the API document this is published under the monolith's name, PostResponse, with the monolith's fields, enum and
+ * In the API document this is published under core-service's name, PostResponse, with core-service's fields, enum and
  * required list, so that the two documents the frontend's types are generated from (joined) describe one schema, not two;
  * the join accepts a component that is identical in both and stops on one that differs. thumbnailUrl is part of that
  * schema but is never sent here (null, so left out of the JSON).

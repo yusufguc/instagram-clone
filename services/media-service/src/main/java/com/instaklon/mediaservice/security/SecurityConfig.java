@@ -33,9 +33,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Who may call the upload (ADR-0014 step 5). The tokens are the monolith's (RS256, ADR-0010), checked against the key
+ * Who may call the upload (ADR-0014 step 5). The tokens are identity-service's (RS256, ADR-0010), checked against the key
  * set it publishes; the user is the token's subject, so nothing is looked up per request. Any valid token will do. gRPC (9085) is a different server and is not touched by this. The
- * answer to a missing or bad token matches the monolith's: 401 with an empty body (the frontend refreshes on a bare 401).
+ * answer to a missing or bad token matches core-service's: 401 with an empty body (the frontend refreshes on a bare 401).
  */
 @Configuration
 class SecurityConfig {
@@ -52,7 +52,7 @@ class SecurityConfig {
 						// matcher is the actuator's own, so on the public port it matches nothing and /actuator/** falls
 						// through to "authenticated".
 						.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
-						// The API document, as the monolith's is: the frontend's type generator fetches it without a token.
+						// The API document, as core-service's is: the frontend's type generator fetches it without a token.
 						.requestMatchers("/v3/api-docs", "/v3/api-docs/**").permitAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resourceServer -> resourceServer
@@ -62,7 +62,7 @@ class SecurityConfig {
 	}
 
 	/**
-	 * An empty 401, as the monolith answers. A token that cannot be checked because the key set is unreachable is not the
+	 * An empty 401, as core-service answers. A token that cannot be checked because the key set is unreachable is not the
 	 * caller's fault and must not end their session: that is a 503, which the frontend does not treat as "signed out".
 	 */
 	private static AuthenticationEntryPoint rejection() {
@@ -75,7 +75,7 @@ class SecurityConfig {
 			@Value("${media.auth.jwks-min-refetch-interval}") Duration minRefetchInterval,
 			@Value("${media.auth.jwks-cache-ttl}") Duration cacheTtl) {
 		// Spring's own withJwkSetUri decoder fetches the key set again for EVERY token with an unknown key id, so a stream of
-		// made-up ids would be a stream of requests to the monolith. Nimbus's source takes the same refetch, at most once per
+		// made-up ids would be a stream of requests to core-service. Nimbus's source takes the same refetch, at most once per
 		// minRefetchInterval, and keeps the cached set for cacheTtl (a dropped key is not trusted for ever).
 		JWKSource<SecurityContext> keys = JWKSourceBuilder.create(url(jwksUri), new DefaultResourceRetriever(2_000, 2_000))
 				.cache(cacheTtl.toMillis(), 2_000)
@@ -84,7 +84,7 @@ class SecurityConfig {
 				.refreshAheadCache(false)
 				.build();
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(unknownKeyIsNotAnOutage(keys)).jwsAlgorithm(SignatureAlgorithm.RS256).build();
-		// Zero skew, like the monolith's parser: a token is dead the moment its exp passes.
+		// Zero skew, like core-service's parser: a token is dead the moment its exp passes.
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<Jwt>(
 				new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(ISSUER)));
 		return decoder;

@@ -138,7 +138,7 @@ class ReviewQueueTest extends ServiceTestBase {
 			}
 		}
 		assertThat(shown).isNotNull();
-		// The same fields as the monolith's PostResponse, nothing else.
+		// The same fields as core-service's PostResponse, nothing else.
 		assertThat(shown.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "userId", "authorUsername", "caption", "status",
 				"likeCount", "likedByMe", "commentCount", "imageUrl", "createdAt");
 		assertThat(shown.get("userId").asLong()).isEqualTo(7);
@@ -311,7 +311,7 @@ class ReviewQueueTest extends ServiceTestBase {
 		}
 	}
 
-	// ---- items that come from the monolith ----
+	// ---- items that come from core-service ----
 
 	private void seed(long postId, ModerationVerdict verdict, String caption) throws Exception {
 		kafkaTemplate.send(Topics.REVIEW_ITEM_SEEDED, String.valueOf(postId),

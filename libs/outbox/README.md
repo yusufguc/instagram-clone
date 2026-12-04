@@ -114,7 +114,7 @@ observation then puts the same trace id in the record's `traceparent` header. Se
 - It is active only when `io.micrometer:micrometer-tracing` is on the classpath and a `Tracer` bean exists (Spring Boot
   provides one with `spring-boot-starter-opentelemetry`); the dependency is optional here. Without it nothing is
   stored and the outbox behaves as before.
-- Rows with no stored context (written outside a trace, older rows, the monolith's sweeper) start a new trace when sent.
+- Rows with no stored context (written outside a trace, older rows, core-service's sweeper) start a new trace when sent.
 - A stored value that cannot be read is ignored; it never blocks a send.
 - The library does not create the column: add `trace_parent VARCHAR(55)` in your own migration (the entity maps it, and
   `ddl-auto: validate` fails without it). Define an `OutboxTracing` bean to replace the Micrometer-based one.

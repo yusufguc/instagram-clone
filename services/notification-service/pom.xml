@@ -28,10 +28,10 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
-		<!-- Checks the monolith's access tokens itself (RS256, key set over HTTP), as moderation-service does. -->
+		<!-- Checks the access tokens itself (RS256, key set over HTTP), as moderation-service does. -->
 		<!-- Publishes this service's own API document at /v3/api-docs; the frontend's types are generated from it and the
-		     monolith's together (ADR-0013, step 4). Same version as the monolith; the document only, no Swagger UI, which the
-		     gateway still serves from the monolith. -->
+		     core-service's together (ADR-0013, step 4). Same version as core-service; the document only, no Swagger UI, which the
+		     gateway still serves from core-service. -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>

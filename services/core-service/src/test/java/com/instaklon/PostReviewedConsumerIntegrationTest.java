@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * The monolith's half of the admin review (ADR-0012): moderation-service decides who may do what and announces the
- * decision as {@code post-reviewed}; the monolith alone writes {@code posts.status} and tells the author. This test
+ * core-service's half of the admin review (ADR-0012): moderation-service decides who may do what and announces the
+ * decision as {@code post-reviewed}; core-service alone writes {@code posts.status} and tells the author. This test
  * plays moderation-service by publishing those messages.
  */
 class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
@@ -163,7 +163,7 @@ class PostReviewedConsumerIntegrationTest extends IntegrationTestBase {
 		Post rejected = post(author, PostStatus.PENDING, "rev7 rejected");
 		Post restored = post(author, PostStatus.PENDING, "rev7 restored");
 
-		// The admin queue is fed by a verdict the monolith has not consumed yet: the decision is authoritative.
+		// The admin queue is fed by a verdict core-service has not consumed yet: the decision is authoritative.
 		decide(approved.getId(), ReviewDecision.APPROVED);
 		decide(rejected.getId(), ReviewDecision.REJECTED);
 		decide(restored.getId(), ReviewDecision.RESTORED);

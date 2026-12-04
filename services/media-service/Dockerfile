@@ -12,7 +12,7 @@ COPY libs/outbox/src libs/outbox/src
 COPY libs/contracts/pom.xml libs/contracts/pom.xml
 COPY libs/contracts/src libs/contracts/src
 # Maven reads every module the root pom lists, so the other services' poms must be present (their sources need not be).
-COPY services/monolith/pom.xml services/monolith/pom.xml
+COPY services/core-service/pom.xml services/core-service/pom.xml
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
 COPY services/moderation-service/pom.xml services/moderation-service/pom.xml
 COPY services/notification-service/pom.xml services/notification-service/pom.xml

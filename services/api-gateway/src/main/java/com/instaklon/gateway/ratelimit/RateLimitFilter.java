@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
  * The request limiter at the edge (ADR-0011): a token bucket per signed-in user (the token's subject, which the edge
  * has just verified), or per client address for everyone else. It is Spring Cloud Gateway's own RedisRateLimiter; the
  * stock RequestRateLimiter filter is not used because it answers an empty 429 without Retry-After and takes one
- * limit per route, while the monolith's 429 has a JSON body and a Retry-After and the two kinds of caller need
+ * limit per route, while core-service's 429 has a JSON body and a Retry-After and the two kinds of caller need
  * different limits. When Redis fails the limiter lets the request through (RedisRateLimiter's own behaviour).
  */
 @Component

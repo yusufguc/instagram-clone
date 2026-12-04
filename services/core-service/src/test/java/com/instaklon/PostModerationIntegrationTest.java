@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * The monolith's half of post moderation (ADR-0007). It no longer looks at images: an uploaded post stays PENDING
+ * core-service's half of post moderation (ADR-0007). It no longer looks at images: an uploaded post stays PENDING
  * until moderation-service's verdict arrives as a {@code post-moderated} message, and this test plays that service
  * by publishing the messages itself. (The full path through both services is exercised by hand and by the
  * moderation-service tests; each service is tested against the contract between them.)
@@ -92,7 +92,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 		assertThat(response.getBody().status()).isEqualTo(PostStatus.PENDING);
 		assertThat(response.getBody().imageUrl()).isNotBlank();
 		assertThat(response.getBody().thumbnailUrl()).isNotBlank();
-		// the addresses come from media-service (here a fake), which signs them; the monolith only passes them on
+		// the addresses come from media-service (here a fake), which signs them; core-service only passes them on
 		assertThat(response.getBody().imageUrl()).isEqualTo(FakeMediaServer.urlFor(
 				postRepository.findById(response.getBody().id()).orElseThrow().getMediaKey()));
 		// nothing in this application decides on its own
@@ -165,7 +165,7 @@ class PostModerationIntegrationTest extends IntegrationTestBase {
 		awaitHandled(author, "marker for unknown");
 	}
 
-	/** The monolith no longer takes the photo itself (ADR-0014 step 6): a multipart request has no handler. */
+	/** core-service no longer takes the photo itself (ADR-0014 step 6): a multipart request has no handler. */
 	@Test
 	void aMultipartUploadToPostsIsRejectedWith415() {
 		HttpHeaders headers = new HttpHeaders();

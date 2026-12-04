@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Stands in for the monolith and records what reached it, so a test can tell "rejected" from "forwarded". */
+/** Stands in for core-service and records what reached it, so a test can tell "rejected" from "forwarded". */
 final class UpstreamStub {
 
 	/** bodyBytes: how many bytes of request body arrived. */

@@ -75,8 +75,8 @@
 			</plugins>
 		</pluginManagement>
 		<plugins>
-			<!-- Skipped everywhere (the parent and libs/* are not runnable apps); services/monolith turns it back on.
-			     This lets `./mvnw -pl services/monolith -am spring-boot:run` run from a clean checkout. -->
+			<!-- Skipped everywhere (the parent and libs/* are not runnable apps); services/core-service turns it back on.
+			     This lets `./mvnw -pl services/core-service -am spring-boot:run` run from a clean checkout. -->
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

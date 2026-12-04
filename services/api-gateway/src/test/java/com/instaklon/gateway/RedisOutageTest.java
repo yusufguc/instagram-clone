@@ -10,7 +10,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Redis is only a convenience at the edge: when it is gone the limiter lets requests through (as the monolith's does). */
+/** Redis is only a convenience at the edge: when it is gone the limiter lets requests through (as core-service's does). */
 class RedisOutageTest extends GatewayTestBase {
 
 	@DynamicPropertySource

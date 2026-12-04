@@ -44,7 +44,7 @@ class UpstreamMisbehavingTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		registry.add("GATEWAY_JWKS_URI", JWKS::uri);
-		registry.add("GATEWAY_MONOLITH_URI", SILENT::uri);
+		registry.add("GATEWAY_CORE_URI", SILENT::uri);
 		registry.add("GATEWAY_MODERATION_URI", NOT_HTTP::uri);
 		registry.add("spring.data.redis.host", SharedRedis::host);
 		registry.add("spring.data.redis.port", SharedRedis::port);

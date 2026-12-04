@@ -9,7 +9,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Step 2 of ADR-0014: every new post tells this service who owns its photo and which post uses it. The monolith's
+ * Step 2 of ADR-0014: every new post tells this service who owns its photo and which post uses it. core-service's
  * sweeper sends the same post again when moderation is slow; that is the same row, so it is harmless.
  *
  * A message without {@code mediaKey}, {@code postId} or {@code authorId} (written before the event carried them) cannot

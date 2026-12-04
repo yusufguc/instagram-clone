@@ -9,7 +9,7 @@ import org.springframework.kafka.config.TopicBuilder;
 @Configuration
 public class KafkaTopicConfig {
 
-	// Produced here through the outbox (ADR-0013, ADR-0017). The monolith and notification-service declare the topic too,
+	// Produced here through the outbox (ADR-0013, ADR-0017). core-service and notification-service declare the topic too,
 	// with exactly these settings (compacted, one partition, one replica), so the declarations agree whichever service
 	// starts first and Kafka's admin client never sees a conflicting one.
 	@Bean

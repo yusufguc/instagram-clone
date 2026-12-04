@@ -18,17 +18,17 @@ import java.util.Optional;
 /**
  * Answers "this post was uploaded" with "this is its verdict".
  *
- * Delivery is at least once and the monolith's sweeper asks again for posts whose answer it never saw, so the same
+ * Delivery is at least once and core-service's sweeper asks again for posts whose answer it never saw, so the same
  * question arrives more than once: a post that already has a result is answered from it, with no second model call.
  *
  * Two kinds of failure, treated differently:
  * <ul>
  * <li>media-service cannot be reached (down, too slow, circuit open): the message is skipped and finishes normally, with
  * a warning and the counter instaklon.moderation.skipped{reason=media_unavailable}. It is not retried and not
- * dead-lettered: retrying would only hold the listener thread while media is down, and the monolith's sweeper asks again
+ * dead-lettered: retrying would only hold the listener thread while media is down, and core-service's sweeper asks again
  * after five minutes (ADR-0014).</li>
  * <li>Everything else is not caught, and neither are the model's failures: a photo media-service says does not exist,
- * a model error. The error handler (libs/outbox) retries and then dead-letters the message, and the monolith's sweeper
+ * a model error. The error handler (libs/outbox) retries and then dead-letters the message, and core-service's sweeper
  * asks again later.</li>
  * </ul>
  */
@@ -65,7 +65,7 @@ public class PostUploadedConsumer {
 			return;
 		}
 
-		// Written before PR 2, when the event carried only the post id. If the post is still PENDING the monolith's
+		// Written before PR 2, when the event carried only the post id. If the post is still PENDING core-service's
 		// sweeper publishes it again with every field; this message is not an error, so it is not dead-lettered.
 		if (event.mediaKey() == null) {
 			log.warn("post-uploaded for post {} has no mediaKey (old message), skipped", event.postId());

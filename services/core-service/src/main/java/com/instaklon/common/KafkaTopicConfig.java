@@ -18,7 +18,7 @@ public class KafkaTopicConfig {
 	}
 
 	// Produced here (NotificationPublisher, through the outbox) and consumed by notification-service, which also declares
-	// the topic and its dead-letter topic (identical settings). The monolith no longer reads it (ADR-0013, step 4).
+	// the topic and its dead-letter topic (identical settings). core-service no longer reads it (ADR-0013, step 4).
 	@Bean
 	public NewTopic notificationsTopic() {
 		return TopicBuilder.name(Topics.NOTIFICATIONS)
@@ -29,7 +29,7 @@ public class KafkaTopicConfig {
 
 	// Where records that could not be processed end up (the error handler in libs/outbox sends them to <topic>.DLT),
 	// declared for the topics this service consumes so they exist before the first failure.
-	// post-moderated is produced by moderation-service, which declares it; the monolith consumes it and declares the same
+	// post-moderated is produced by moderation-service, which declares it; core-service consumes it and declares the same
 	// topic so it exists whichever service starts first (identical settings, so the two declarations agree).
 	@Bean
 	public NewTopic postModeratedTopic() {

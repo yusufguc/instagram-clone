@@ -14,11 +14,11 @@ service Media {
   // content); a storage failure is UNAVAILABLE.
   rpc Download(DownloadRequest) returns (DownloadReply);
 
-  // The monolith asks for the browser-reachable, one-hour addresses of every image on a page in one call. The keys are
+  // core-service asks for the browser-reachable, one-hour addresses of every image on a page in one call. The keys are
   // signed as given: whether an object exists is not checked.
   rpc GetSignedUrls(SignedUrlsRequest) returns (SignedUrlsReply);
 
-  // The monolith asks, before it accepts a post, whether this user uploaded this photo. When so, the reply also carries
+  // core-service asks, before it accepts a post, whether this user uploaded this photo. When so, the reply also carries
   // the thumbnail's key, which the post stores next to the photo's.
   rpc CheckOwner(CheckOwnerRequest) returns (CheckOwnerReply);
 }
