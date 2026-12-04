@@ -106,8 +106,8 @@ class CoreWithoutUserForeignKeysIntegrationTest extends IntegrationTestBase {
 		assertThat(follow.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		assertThat(follow.getBody().status()).isEqualTo(FollowStatus.ACCEPTED);
 
-		ResponseEntity<PostResponse> post = restTemplate.exchange("/api/posts", HttpMethod.POST, as(ghost.token(), newPost("from a newcomer")),
-				PostResponse.class);
+		ResponseEntity<String> post = restTemplate.exchange("/api/posts", HttpMethod.POST, as(ghost.token(), newPost("from a newcomer")),
+				String.class);
 		// Posting is the exception: the event it sends needs the author's name, so it waits for the user row (503, Retry-After).
 		assertThat(post.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(countRows("posts", "user_id", ghost.id())).isZero();
