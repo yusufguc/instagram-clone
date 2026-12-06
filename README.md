@@ -1,9 +1,9 @@
-# InstaKlon
+# Monolith to microservices, measured
 
-A monolith split into six services, one at a time, with the same load test after every split to show what each one cost.
-The app is an Instagram-style photo feed, built with Spring Boot and React.
+One monolith split into six services, one at a time, with the same load test after every split to show what each one
+cost. The app is InstaKlon, an Instagram-style photo feed built with Spring Boot and React.
 
-[![CI](https://github.com/yusufguc/instagram-clone/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yusufguc/instagram-clone/actions/workflows/ci.yml)
+[![CI](https://github.com/yusufguc/monolith-to-microservices/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yusufguc/monolith-to-microservices/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Java 21](https://img.shields.io/badge/Java-21-orange.svg)
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.1-6db33f.svg)
@@ -98,12 +98,12 @@ Each version goes through the same steps, so the history shows what it changed a
 
 | Version | What changed | Report | Explainer | Release |
 |---|---|---|---|---|
-| v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/instagram-clone/releases/tag/v0) |
-| v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](https://yusufguc.github.io/instagram-clone/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/instagram-clone/releases/tag/v1) |
-| v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](https://yusufguc.github.io/instagram-clone/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
-| v3 | notification-service: its own database and API, `user-events` username copy, one-time import, gateway route, old read side deleted | [report](docs/versions/v3-notification-service.md) | [explainer](https://yusufguc.github.io/instagram-clone/versions/v3-notification-service.explainer.html) | [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3) |
-| v4 | media-service: photo upload, thumbnails, signed URLs and cleanup in their own service, the first gRPC calls (deadline + circuit breaker), two-step upload with `CheckOwner`, memory budget without swap (3 GiB) | [report](docs/versions/v4-media-service.md) | [explainer](https://yusufguc.github.io/instagram-clone/versions/v4-media-service.explainer.html) | [v4](https://github.com/yusufguc/instagram-clone/releases/tag/v4) |
-| v5 | identity-service: accounts, sign-in and the signing key leave the monolith (own database, tokens verified by everyone through its key set); the monolith's remainder is renamed core-service and learns its users from `user-events`, no foreign keys to `users`, memory budget split six ways (4 CPUs, 3 GiB) | [report](docs/versions/v5-identity-service.md) | [explainer](https://yusufguc.github.io/instagram-clone/versions/v5-identity-service.explainer.html) | [v5](https://github.com/yusufguc/instagram-clone/releases/tag/v5) |
+| v0 | Monolith baseline | [report](docs/versions/v0-monolith.md) | | [v0](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v0) |
+| v1 | moderation-service, distributed tracing | [report](docs/versions/v1-moderation-service.md) | [explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v1-moderation-service.explainer.html) | [v1](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v1) |
+| v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v2) |
+| v3 | notification-service: its own database and API, `user-events` username copy, one-time import, gateway route, old read side deleted | [report](docs/versions/v3-notification-service.md) | [explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v3-notification-service.explainer.html) | [v3](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v3) |
+| v4 | media-service: photo upload, thumbnails, signed URLs and cleanup in their own service, the first gRPC calls (deadline + circuit breaker), two-step upload with `CheckOwner`, memory budget without swap (3 GiB) | [report](docs/versions/v4-media-service.md) | [explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v4-media-service.explainer.html) | [v4](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v4) |
+| v5 | identity-service: accounts, sign-in and the signing key leave the monolith (own database, tokens verified by everyone through its key set); the monolith's remainder is renamed core-service and learns its users from `user-events`, no foreign keys to `users`, memory budget split six ways (4 CPUs, 3 GiB) | [report](docs/versions/v5-identity-service.md) | [explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v5-identity-service.explainer.html) | [v5](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v5) |
 
 The scorecard that compares the versions side by side is [`docs/versions/README.md`](docs/versions/README.md). The
 explainer is a single HTML file: open it from a clone (or download it) in a browser.
@@ -215,9 +215,9 @@ Each service
 writes only its own database; the only path between them is Kafka, through a transactional outbox on each
 side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` posts wait in an admin review queue (user
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
-failure cases, is the [v1 explainer](https://yusufguc.github.io/instagram-clone/versions/v1-moderation-service.explainer.html) (moderation) and the
-[v2 explainer](https://yusufguc.github.io/instagram-clone/versions/v2-api-gateway.explainer.html) (the gateway and the admin path). v2 is measured
-([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2). The [v3 explainer](https://yusufguc.github.io/instagram-clone/versions/v3-notification-service.explainer.html) follows a notification through its move into notification-service; v3 is measured ([report](docs/versions/v3-notification-service.md)) and released as [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3). The [v4 explainer](https://yusufguc.github.io/instagram-clone/versions/v4-media-service.explainer.html) follows a photo through its move into media-service and the first gRPC calls between services; v4 is measured ([report](docs/versions/v4-media-service.md)) and released as [v4](https://github.com/yusufguc/instagram-clone/releases/tag/v4). The [v5 explainer](https://yusufguc.github.io/instagram-clone/versions/v5-identity-service.explainer.html) follows an account through its move into identity-service and the rename of the monolith to core-service; v5 is measured ([report](docs/versions/v5-identity-service.md)) and released as [v5](https://github.com/yusufguc/instagram-clone/releases/tag/v5).
+failure cases, is the [v1 explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v1-moderation-service.explainer.html) (moderation) and the
+[v2 explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v2-api-gateway.explainer.html) (the gateway and the admin path). v2 is measured
+([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v2). The [v3 explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v3-notification-service.explainer.html) follows a notification through its move into notification-service; v3 is measured ([report](docs/versions/v3-notification-service.md)) and released as [v3](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v3). The [v4 explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v4-media-service.explainer.html) follows a photo through its move into media-service and the first gRPC calls between services; v4 is measured ([report](docs/versions/v4-media-service.md)) and released as [v4](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v4). The [v5 explainer](https://yusufguc.github.io/monolith-to-microservices/versions/v5-identity-service.explainer.html) follows an account through its move into identity-service and the rename of the monolith to core-service; v5 is measured ([report](docs/versions/v5-identity-service.md)) and released as [v5](https://github.com/yusufguc/monolith-to-microservices/releases/tag/v5).
 
 ## ADRs
 

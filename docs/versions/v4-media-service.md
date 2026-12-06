@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | `v4` |
-| Measured commit | `0db09ab` (`main` after [#83](https://github.com/yusufguc/instagram-clone/pull/83)); the benchmark and report PR only adds `bench/results/` and documents |
+| Measured commit | `0db09ab` (`main` after [#83](https://github.com/yusufguc/monolith-to-microservices/pull/83)); the benchmark and report PR only adds `bench/results/` and documents |
 | Date | 2026-12-02 |
 | Services | 5 applications: api-gateway + monolith + moderation-service + notification-service + media-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
 | Results | [`bench/results/v4/`](../../bench/results/v4/) |
@@ -19,7 +19,7 @@ harness and traffic as [v0](v0-monolith.md), [v1](v1-moderation-service.md), [v2
 ## Prediction (written before measuring)
 
 Written before any v4 measurement, in [ADR-0014](../adr/0014-media-service.md) under "Prediction (checked in step 7)",
-commit `f435a9d` (2026-11-27, [#75](https://github.com/yusufguc/instagram-clone/pull/75)). Quoted here unchanged:
+commit `f435a9d` (2026-11-27, [#75](https://github.com/yusufguc/monolith-to-microservices/pull/75)). Quoted here unchanged:
 
 > Mixed p95 14 to 16 ms (v3: 12), upload to published p50 680 to 750 ms (v3: 665), like to notification unchanged,
 > stress p95 worse (1,300 to 1,600 ms; v3: 1,229), memory +200 to +300 MiB. Risk: media-service may not fit 256 MiB.
@@ -39,20 +39,20 @@ changed after any run.
 
 | PR | What it did |
 |---|---|
-| [#75](https://github.com/yusufguc/instagram-clone/pull/75) | media-service in shadow mode and the gRPC contract (`media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`), with a read-only Garage key ([ADR-0014](../adr/0014-media-service.md)) |
-| [#76](https://github.com/yusufguc/instagram-clone/pull/76) | Ownership copy: `post-uploaded` carries the thumbnail key, a one-time `media-imports` export (V23), a unique `posts.media_key` (V24); media-service records who owns each photo |
-| [#77](https://github.com/yusufguc/instagram-clone/pull/77) | Memory budget without swap ([ADR-0015](../adr/0015-memory-budget-without-swap.md)) |
-| [#78](https://github.com/yusufguc/instagram-clone/pull/78) | Memory budget of 3 GiB ([ADR-0016](../adr/0016-memory-budget-3-gib.md)) |
-| [#79](https://github.com/yusufguc/instagram-clone/pull/79) | moderation-service downloads photos over gRPC with a circuit breaker and has no Garage key; an outage is skipped, not dead-lettered |
-| [#80](https://github.com/yusufguc/instagram-clone/pull/80) | The monolith gets signed URLs over gRPC, one call per page; with media-service down the page answers 200 without images |
-| [#81](https://github.com/yusufguc/instagram-clone/pull/81) | Two-step upload: the photo goes to media-service, the post is created from its key after `CheckOwner` (fail-closed) |
-| [#82](https://github.com/yusufguc/instagram-clone/pull/82) | The monolith's media code is deleted; media-service cleans up what was never posted (`claimed_at`) |
-| [#83](https://github.com/yusufguc/instagram-clone/pull/83) | Fixes from the end-of-version review (below) |
+| [#75](https://github.com/yusufguc/monolith-to-microservices/pull/75) | media-service in shadow mode and the gRPC contract (`media.proto`: `Download`, `GetSignedUrls`, `CheckOwner`), with a read-only Garage key ([ADR-0014](../adr/0014-media-service.md)) |
+| [#76](https://github.com/yusufguc/monolith-to-microservices/pull/76) | Ownership copy: `post-uploaded` carries the thumbnail key, a one-time `media-imports` export (V23), a unique `posts.media_key` (V24); media-service records who owns each photo |
+| [#77](https://github.com/yusufguc/monolith-to-microservices/pull/77) | Memory budget without swap ([ADR-0015](../adr/0015-memory-budget-without-swap.md)) |
+| [#78](https://github.com/yusufguc/monolith-to-microservices/pull/78) | Memory budget of 3 GiB ([ADR-0016](../adr/0016-memory-budget-3-gib.md)) |
+| [#79](https://github.com/yusufguc/monolith-to-microservices/pull/79) | moderation-service downloads photos over gRPC with a circuit breaker and has no Garage key; an outage is skipped, not dead-lettered |
+| [#80](https://github.com/yusufguc/monolith-to-microservices/pull/80) | The monolith gets signed URLs over gRPC, one call per page; with media-service down the page answers 200 without images |
+| [#81](https://github.com/yusufguc/monolith-to-microservices/pull/81) | Two-step upload: the photo goes to media-service, the post is created from its key after `CheckOwner` (fail-closed) |
+| [#82](https://github.com/yusufguc/monolith-to-microservices/pull/82) | The monolith's media code is deleted; media-service cleans up what was never posted (`claimed_at`) |
+| [#83](https://github.com/yusufguc/monolith-to-microservices/pull/83) | Fixes from the end-of-version review (below) |
 | this PR | The benchmark with the five-way budget split, this report and the explainer |
 
 ## Step-by-step explainer
 
-[`v4-media-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v4-media-service.explainer.html) follows one photo through the migration steps (shadow
+[`v4-media-service.explainer.html`](https://yusufguc.github.io/monolith-to-microservices/versions/v4-media-service.explainer.html) follows one photo through the migration steps (shadow
 service and contract, ownership copy, memory budget, moderation and the monolith over gRPC, the two-step upload, deletion
 of the old code, the end-of-version review) and then the benchmark and the outage run, in 22 animated steps on one diagram.
 It is a single self-contained file in Turkish and English (the buttons at the top switch); download it or open it from a
@@ -119,7 +119,7 @@ still writes the `post-uploaded` event to its outbox). What is new: two synchron
 |---|---:|---:|---:|---:|---:|
 | Backend tests | 262, 0 failures | 315, 0 failures (CI) | 436, 0 failures (local) | 487, 0 failures (local) | **600, 0 failures (local run on the fix branch of #83)** |
 | Frontend tests | n/a | n/a | 323 | 323, 0 failures (vitest, 27 files) | **327, 0 failures (vitest, run on this branch)** |
-| CI `test` job | 4 min 39 s | 5 min 06 s | not measured | 7 min 43 s | **8 min 45 s** (CI run 46921669785, [#83](https://github.com/yusufguc/instagram-clone/pull/83); the job, not the workflow) |
+| CI `test` job | 4 min 39 s | 5 min 06 s | not measured | 7 min 43 s | **8 min 45 s** (CI run 46921669785, [#83](https://github.com/yusufguc/monolith-to-microservices/pull/83); the job, not the workflow) |
 | Backend coverage | 92.1% lines | not re-measured | not re-measured | not re-measured | not re-measured |
 
 The 600 backend tests ran locally on the fix branch of #83, all green; this PR changes only `bench/`, documents and
@@ -129,7 +129,7 @@ results. Their split by module was not recorded.
 
 New from v4. Before measuring, the whole v3 to v4 diff was reviewed read-only by a second, independent reviewer, in four
 narrow parts: security, data loss, failure paths, and resources and configuration. Every finding was verified by hand
-before anything was changed. Found and fixed in [#83](https://github.com/yusufguc/instagram-clone/pull/83), before the
+before anything was changed. Found and fixed in [#83](https://github.com/yusufguc/monolith-to-microservices/pull/83), before the
 measured runs:
 
 1. **Critical: the orphan cleanup could delete the photo of a post created while a cleanup pass was running.** The second
