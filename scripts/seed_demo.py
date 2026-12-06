@@ -123,15 +123,30 @@ def load_photos():
     return sorted(f for f in PHOTO_DIR.iterdir() if f.is_file() and f.suffix.lower() in PHOTO_TYPES)
 
 
-def multipart(caption, image, filename="demo.png", image_type="image/png"):
+def multipart(image, filename="demo.png", image_type="image/png"):
     boundary = uuid.uuid4().hex
     parts = [
-        ("--%s\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n%s\r\n" % (boundary, caption)).encode(),
         ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"%s\"\r\n"
          "Content-Type: %s\r\n\r\n" % (boundary, filename, image_type)).encode() + image + b"\r\n",
         ("--%s--\r\n" % boundary).encode(),
     ]
     return b"".join(parts), "multipart/form-data; boundary=" + boundary
+
+
+def create_post(token, caption, image, filename, image_type):
+    """The two-step upload (ADR-0014): the photo goes to media-service, the post is created from the key it returns.
+    A post right after registration can meet a 503 while the new account is still on its way to core-service
+    (Retry-After), so that answer is retried a few times."""
+    raw, content_type = multipart(image, filename, image_type)
+    status, media = call("POST", "/api/media", token, raw=raw, content_type=content_type)
+    if status != 201:
+        return status, media
+    for _ in range(10):
+        status, post = call("POST", "/api/posts", token, body={"mediaKey": media["mediaKey"], "caption": caption})
+        if status != 503:
+            return status, post
+        time.sleep(1)
+    return status, post
 
 
 def sign_in(name):
@@ -187,8 +202,7 @@ def main():
         else:
             image, name, image_type = make_png(pattern, seed), "demo.png", "image/png"
         files.append(name if index < len(photos) else "(generated %s pattern)" % pattern)
-        raw, content_type = multipart(caption, image, name, image_type)
-        status, post = call("POST", "/api/posts", sessions[author]["accessToken"], raw=raw, content_type=content_type)
+        status, post = create_post(sessions[author]["accessToken"], caption, image, name, image_type)
         if status != 201:
             sys.exit("upload by %s failed: HTTP %s %s" % (author, status, post))
         post_ids.append(post["id"])
