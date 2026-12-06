@@ -165,6 +165,53 @@ class AuthApiIntegrationTest extends IdentityIntegrationTestBase {
 	}
 
 	@Test
+	void aUsernameMustBeThreeToThirtyLettersDigitsDotsAndUnderscores() {
+		for (String bad : new String[] { "has space", "<b>x</b>", "ab", "a".repeat(31), "semi;colon", "dash-ed", "ünicode" }) {
+			ResponseEntity<String> response = restTemplate.postForEntity("/api/auth/register",
+					new RegisterRequest(bad, "pattern@example.com", "password123"), String.class);
+			assertThat(response.getStatusCode()).as("username %s", bad).isEqualTo(HttpStatus.BAD_REQUEST);
+			assertThat(response.getBody()).as("username %s", bad).contains("\"username\":\"must be 3 to 30 characters");
+		}
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = 'pattern@example.com'", Long.class)).isZero();
+
+		for (String good : new String[] { "pat", "Pat.Tern_9", "a".repeat(30) }) {
+			ResponseEntity<String> response = restTemplate.postForEntity("/api/auth/register",
+					new RegisterRequest(good, "pattern-" + good.length() + good.hashCode() + "@example.com", "password123"), String.class);
+			assertThat(response.getStatusCode()).as("username %s", good).isEqualTo(HttpStatus.CREATED);
+		}
+	}
+
+	@Test
+	void aUsernameDifferingOnlyInCaseIsTaken() {
+		registerRaw("Case.Name");
+
+		ResponseEntity<String> second = restTemplate.postForEntity("/api/auth/register",
+				new RegisterRequest("CASE.name", "case-other@example.com", "password123"), String.class);
+
+		assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(second.getBody()).isEqualTo("{\"error\":\"username already taken: CASE.name\"}");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = 'case-other@example.com'", Long.class)).isZero();
+	}
+
+	@Test
+	void anEmailDifferingOnlyInCaseIsTakenAndLoginIgnoresCase() {
+		restTemplate.postForEntity("/api/auth/register",
+				new RegisterRequest("mixedmail", "Mixed.Mail@Example.com", "password123"), String.class);
+		assertThat(jdbc.queryForObject("SELECT email FROM users WHERE username = 'mixedmail'", String.class))
+				.as("stored in one form").isEqualTo("mixed.mail@example.com");
+
+		ResponseEntity<String> second = restTemplate.postForEntity("/api/auth/register",
+				new RegisterRequest("mixedmail2", "MIXED.MAIL@example.com", "password123"), String.class);
+		assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(second.getBody()).isEqualTo("{\"error\":\"email already registered: mixed.mail@example.com\"}");
+
+		ResponseEntity<AuthResponse> login = restTemplate.postForEntity("/api/auth/login",
+				new LoginRequest("MIXED.mail@EXAMPLE.com", "password123"), AuthResponse.class);
+		assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(login.getBody().username()).isEqualTo("mixedmail");
+	}
+
+	@Test
 	void aWrongPasswordOrUnknownEmailIs401WithOneBodyForBoth() {
 		registerRaw("wrongpw");
 

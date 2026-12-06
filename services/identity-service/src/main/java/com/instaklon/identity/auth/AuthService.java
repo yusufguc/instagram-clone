@@ -62,8 +62,9 @@ public class AuthService {
 
 	@Transactional
 	public AuthResult register(RegisterRequest request) {
-		if (userRepository.existsByEmail(request.email())) {
-			throw new ConflictException("email already registered: " + request.email());
+		String email = normalised(request.email());
+		if (userRepository.existsByEmail(email)) {
+			throw new ConflictException("email already registered: " + email);
 		}
 
 		if (userRepository.existsByUsername(request.username())) {
@@ -72,7 +73,7 @@ public class AuthService {
 
 		User user = User.builder()
 				.username(request.username())
-				.email(request.email())
+				.email(email)
 				.passwordHash(passwordEncoder.encode(request.password()))
 				.build();
 		try {
@@ -82,7 +83,7 @@ public class AuthService {
 			// Two registrations can pass the checks above together; the unique constraint then refuses the second. Only
 			// those two constraints mean "taken" (anything else stays the error it is). The exception ends the transaction,
 			// so no user and no user-events row is left.
-			throw taken(e, request).orElseThrow(() -> e);
+			throw taken(e, request.username(), email).orElseThrow(() -> e);
 		}
 		// Same transaction as the insert: the user exists if and only if the event does (ADR-0013). Key = user id, so the
 		// compacted topic keeps the latest state per user. A username cannot be changed today, so this is the only place.
@@ -91,27 +92,33 @@ public class AuthService {
 		return buildAuthResult(user);
 	}
 
-	private static java.util.Optional<ConflictException> taken(DataIntegrityViolationException e, RegisterRequest request) {
+	private static java.util.Optional<ConflictException> taken(DataIntegrityViolationException e, String username, String email) {
 		for (Throwable cause = e; cause != null; cause = cause.getCause()) {
 			if (cause instanceof org.hibernate.exception.ConstraintViolationException violation && violation.getConstraintName() != null) {
 				String constraint = violation.getConstraintName().toLowerCase(java.util.Locale.ROOT);
-				if (constraint.contains("users_username_key")) {
-					return java.util.Optional.of(new ConflictException("username already taken: " + request.username()));
+				if (constraint.contains("users_username_key") || constraint.contains("users_username_lower_key")) {
+					return java.util.Optional.of(new ConflictException("username already taken: " + username));
 				}
-				if (constraint.contains("users_email_key")) {
-					return java.util.Optional.of(new ConflictException("email already registered: " + request.email()));
+				if (constraint.contains("users_email_key") || constraint.contains("users_email_lower_key")) {
+					return java.util.Optional.of(new ConflictException("email already registered: " + email));
 				}
 			}
 		}
 		return java.util.Optional.empty();
 	}
 
+	// An address is the same address whatever its case or stray spaces, so it is stored and looked up in one form.
+	private static String normalised(String email) {
+		return email.trim().toLowerCase(java.util.Locale.ROOT);
+	}
+
 	@Transactional
 	public AuthResult login(LoginRequest request) {
+		String email = normalised(request.email());
 		authenticationManager.authenticate(
-				new UsernamePasswordAuthenticationToken(request.email(), request.password()));
+				new UsernamePasswordAuthenticationToken(email, request.password()));
 
-		User user = userRepository.findByEmail(request.email())
+		User user = userRepository.findByEmail(email)
 				.orElseThrow(() -> new BadCredentialsException("invalid credentials"));
 
 		return buildAuthResult(user);
