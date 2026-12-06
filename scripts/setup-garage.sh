@@ -22,6 +22,7 @@ BUCKET="instaklon-media"
 # media-service is the only service with a Garage key. It can READ and WRITE the bucket but does not own it (ADR-0014): it
 # writes the photo and its thumbnail (step 5) and deletes orphans (step 6). The same values are the defaults in
 # services/media-service/src/main/resources/application.yml.
+# local development value only, not a secret; never reuse
 MEDIA_KEY_ID="GK7d3c91ab5e20f48a6b1c9e3d"
 MEDIA_SECRET_KEY="8f2b6c0a4e19d7358b3a5f1c9e72d04b6a8c3e5f7192b4d6083a1c5e7f9b2d4a"
 
