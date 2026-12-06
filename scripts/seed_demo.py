@@ -50,11 +50,13 @@ POSTS = [
 ]
 # (liker, post index)
 LIKES = [("mehmet", 0), ("zeynep", 0), ("can", 0), ("demo", 0), ("demo", 3), ("ayse", 3), ("zeynep", 3),
-         ("demo", 6), ("ayse", 6), ("ayse", 9), ("mehmet", 9), ("demo", 4), ("can", 1), ("demo", 8)]
+         ("demo", 6), ("ayse", 6), ("ayse", 9), ("mehmet", 9), ("demo", 4), ("can", 1), ("demo", 8),
+         ("ayse", 7), ("mehmet", 7), ("can", 7), ("ayse", 5), ("zeynep", 5)]
 # (commenter, post index, text)
 COMMENTS = [("mehmet", 0, "Which book is it?"), ("zeynep", 0, "Love this"), ("can", 0, "Same here"),
             ("ayse", 3, "That monitor arm is a great idea"), ("demo", 6, "Wow"), ("ayse", 6, "Where was this?"),
-            ("mehmet", 9, "Do you ever sleep?")]
+            ("mehmet", 9, "Do you ever sleep?"),
+            ("ayse", 7, "Those lights!"), ("can", 7, "Perfect spot for a tea"), ("zeynep", 5, "Which route?")]
 
 PHOTO_DIR = Path(__file__).resolve().parent / "demo-photos"
 PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif"}
