@@ -1,8 +1,80 @@
 # InstaKlon
 
-A social photo-sharing app (Spring Boot + React) built as a step-by-step learning series: first a monolith (v0), then
-split into microservices one service at a time. Every version goes through the same steps, so the history shows what
-each one changed and what it cost:
+An Instagram-style photo app (Spring Boot + React), built as a monolith and split into six services one at a time, with the
+same load test run after every step.
+
+[![CI](https://github.com/yusufguc/instagram-clone/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yusufguc/instagram-clone/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Java 21](https://img.shields.io/badge/Java-21-orange.svg)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.1-6db33f.svg)
+
+<p align="center">
+  <img src="docs/img/feed-desktop.png" alt="The feed on a desktop screen" width="62%">
+  <img src="docs/img/feed-mobile.png" alt="The feed on a phone screen" width="22%">
+</p>
+
+## What this project shows
+
+- **A strangler-fig migration, v0 to v5:** one monolith becomes six services (gateway, moderation, notification, media,
+  identity, and what is left of the monolith as core-service), one extraction per version, each with an
+  [ADR](docs/adr/) that says why, a report and a git tag.
+- **A transactional outbox with Kafka:** events are written in the same database transaction as the change and relayed
+  afterwards, so a Kafka outage costs nothing at request time (see [How events reach Kafka](#how-events-reach-kafka-outbox)).
+- **An API gateway with RS256 tokens and a JWKS endpoint:** the gateway checks tokens against identity-service's public
+  keys and rate-limits per user and per address with counters in Redis.
+- **gRPC between services with deadlines and circuit breakers:** core-service and moderation-service call
+  media-service; with it stopped, the feed still answers (without images) and posting fails closed with a 503 instead of losing
+  anything ([v4 report](docs/versions/v4-media-service.md)).
+- **Refresh-token rotation with reuse detection:** a spent refresh token that is presented again ends the whole session
+  chain, with a short grace period for a lost reply.
+- **Testcontainers integration tests:** real PostgreSQL, Kafka, Redis and Garage in the tests (__BACKEND_TESTS__ backend and __FRONTEND_TESTS__
+  frontend tests).
+- **A k6 benchmark with a prediction written before every measurement:** the same harness, seeded data and resource
+  budget for every version ([`bench/`](bench/README.md)).
+- **Distributed tracing:** OpenTelemetry spans from every service into Jaeger; one upload is one trace.
+
+## Results at a glance
+
+Same machine, 4 CPUs for the whole application, same seeded data, median of three runs. The full scorecard, with
+CPU, memory, upload and notification latency and what each step predicted, is in
+[`docs/versions/README.md`](docs/versions/README.md).
+
+| | v0 | v1 | v2 | v3 | v4 | v5 |
+|---|---:|---:|---:|---:|---:|---:|
+| application services | 1 | 2 | 3 | 4 | 5 | 6 |
+| p95 latency at 150 it/s | 10 ms | 9 ms | 10 ms | 12 ms | 11 ms | 16 ms |
+| p95 latency at 1,500 it/s | 19 ms | 717 ms | 878 ms | 1,229 ms | 912 ms | 899 ms |
+
+At the expected load (150 iterations per second) the p95 of every version is between 9 and 16 ms. At 1,500, a stress
+level, the split versions are far slower than the monolith, which has all 4 CPUs to itself. The reports explain each number.
+
+## Quick start
+
+You need:
+
+- Docker with Compose v2,
+- a JDK 21 (any distribution; set `JAVA_HOME` to it),
+- Node 24 and npm,
+- `openssl` and `python3`,
+- these local ports free: 5433, 9092, 6380, 3900, 3903, 8001, 16686, 4318, 5173 and 8080 to 8096.
+
+```
+./scripts/setup.sh --with-app   # infrastructure and all six services in containers; the first run builds the images and takes several minutes
+./scripts/seed-demo.sh          # demo users, follows, posts, likes and comments
+cd frontend && npm ci && npm run dev
+```
+
+Then open http://localhost:5173 and sign in as `demo@example.com` / `demo12345`.
+
+`setup.sh` creates the token signing key (`secrets/jwt-private.pem`, through `./scripts/ensure-jwt-key.sh`). A plain
+`docker compose up` without that key fails: run `./scripts/ensure-jwt-key.sh` first.
+
+This is a portfolio and learning project. It is not deployed, and the passwords and keys in the repository are
+local-development values only. The user interface is in Turkish. Licensed under the [MIT License](LICENSE).
+
+## How the series works
+
+Each version goes through the same steps, so the history shows what it changed and what it cost:
 
 1. an [ADR](docs/adr/) that says why,
 2. small pull requests, each one building and passing CI on its own,
@@ -10,6 +82,8 @@ each one changed and what it cost:
 4. the same load test with the same resource budget ([`bench/`](bench/README.md)),
 5. a report and an interactive step-by-step explainer ([`docs/versions/`](docs/versions/README.md)),
 6. a git tag and a GitHub release with the raw results.
+
+"The monolith" means v0 to v4. Since v5 the same code, with accounts taken out, is called core-service.
 
 ## Versions
 
@@ -152,6 +226,8 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 - [ADR-0012: The admin review queue moves to moderation-service](docs/adr/0012-admin-review-in-moderation-service.md)
 - [ADR-0013: Notifications move into notification-service](docs/adr/0013-notification-service.md)
 - [ADR-0014: Media moves into media-service, behind the first synchronous service call](docs/adr/0014-media-service.md)
+- [ADR-0015: Memory budget without swap](docs/adr/0015-memory-budget-without-swap.md)
+- [ADR-0016: Application memory budget of 3 GiB from v4](docs/adr/0016-memory-budget-3-gib.md)
 - [ADR-0017: Accounts move into identity-service, the monolith's remainder becomes core-service](docs/adr/0017-identity-service.md)
 
 ## Tech Stack
@@ -165,7 +241,8 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 
 The versions in the table above each took one part out of the monolith into its own service, and each is measured against
 the ones before it: an API gateway (v2), notification (v3), media (v4) and identity (v5, which also leaves the remainder
-of the monolith as core-service). All four are measured.
+of the monolith as core-service). All four are measured. v5 is the last version of the series; what is left undone is
+listed under "Open issues" in the [v5 report](docs/versions/v5-identity-service.md#open-issues).
 
 ## Local Development
 
@@ -176,7 +253,7 @@ of the monolith as core-service). All four are measured.
 ./scripts/healthcheck.sh      # check whether Postgres is accepting connections
 ./scripts/backup.sh           # pg_dump a timestamped snapshot into backups/ (gitignored)
 ./scripts/seed.sh             # seed fake data into a separate instaklon_seed DB (not the app's schema)
-./scripts/seed-demo.sh        # demo users, follows, posts (real uploads), likes and comments through the API (needs the API, Kafka, Garage and the model service running)
+./scripts/seed-demo.sh        # demo users, follows, posts (real uploads), likes and comments through the API (needs the API, Kafka, Garage and the model service running); see "Demo photos" below
 python3 scripts/nsfw-scores.py <folder>  # model score per image (numbers only) and how many pass each threshold; for choosing the moderation thresholds
 ./scripts/setup.sh --with-app  # same, plus gateway, core-service, moderation-service, notification-service, media-service and identity-service in containers (http://localhost:8080 is the gateway)
 ```
@@ -186,17 +263,39 @@ python3 scripts/nsfw-scores.py <folder>  # model score per image (numbers only) 
 collide with the application's Flyway-managed schema in the main
 `instaklon` database.
 
+#### Demo photos
+
+`seed-demo.sh` draws striped placeholder images by default. To use real photos instead, put image files (`.jpg`, `.jpeg`,
+`.png` or `.gif`, at most 10 MB each) in `scripts/demo-photos/`: they are used in sorted file-name order, one per post, in
+the order of the `POSTS` list in `scripts/seed_demo.py`, and a post without a file gets a generated pattern. The folder is
+not part of the repository. `./scripts/seed-demo.sh --patterns` ignores it. A real photo goes through the same NSFW check
+as any upload; if a post ends up `FLAGGED` (which never shows in a feed) the script prints a warning that names the file.
+Re-running is safe: when the demo users exist nothing is added unless `--force` is given.
+
+### Environment variables
+
+`.env.example` lists every environment variable the services read, with the value they use on a developer machine. It is a
+reference and a template, not a file the build loads for you: the services read plain environment variables and have the same
+defaults built in, and `docker-compose.yml` sets its own values for the containers. To change something, copy the lines you need
+into your shell (`set -a; source .env.example; set +a`) or into a `.env` file of your own (gitignored) and export it before
+starting a service with `mvnw`. The Garage key and the passwords in it are local-development values.
+
 ### Backend
 
+You need a JDK 21 of any distribution; point `JAVA_HOME` at it. On macOS with Homebrew, for example:
+`export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`.
+
+
+
 ```
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/identity-service -am spring-boot:run     # start identity-service on :8086 (accounts, sign-in, the key set; first, the others fetch its keys)
+./mvnw -pl services/identity-service -am spring-boot:run     # start identity-service on :8086 (accounts, sign-in, the key set; first, the others fetch its keys)
 INSTAKLON_JWKS_URI=http://localhost:8086/.well-known/jwks.json \
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/core-service -am spring-boot:run         # start the API on :8082 (behind the gateway; needs identity-service's key set)
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/notification-service -am spring-boot:run # start notification-service on :8084
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/media-service -am spring-boot:run        # start media-service on :8085 (photo upload; gRPC on :9085)
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw -pl services/api-gateway spring-boot:run              # start the gateway on :8080 (the address the frontend uses)
-JAVA_HOME=$(brew --prefix openjdk@21) ./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
+./mvnw -pl services/core-service -am spring-boot:run         # start the API on :8082 (behind the gateway; needs identity-service's key set)
+./mvnw -pl services/moderation-service -am spring-boot:run   # start moderation-service on :8081
+./mvnw -pl services/notification-service -am spring-boot:run # start notification-service on :8084
+./mvnw -pl services/media-service -am spring-boot:run        # start media-service on :8085 (photo upload; gRPC on :9085)
+./mvnw -pl services/api-gateway spring-boot:run              # start the gateway on :8080 (the address the frontend uses)
+./mvnw test              # unit + Testcontainers integration tests (stub NSFW checker, no model service needed)
 ```
 
 **Many processes, one address.** The browser (and every `curl` below) talks to the gateway on `:8080`; it forwards to the
@@ -259,13 +358,13 @@ flow:
 
 ```
 curl -c cookies.txt -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
-  -d '{"username":"yusufguc","email":"yusuf@example.com","password":"changeme123"}'
-# -> { "accessToken": "...", "userId": 1, "username": "yusufguc" }, plus a refresh_token httpOnly cookie (saved by -c)
+  -d '{"username":"alice","email":"alice@example.com","password":"changeme123"}'
+# -> { "accessToken": "...", "userId": 1, "username": "alice" }, plus a refresh_token httpOnly cookie (saved by -c)
 
 curl -X POST localhost:8080/api/media -H 'Authorization: Bearer <accessToken>' \
   -F 'image=@photo.jpg;type=image/jpeg'   # step 1, the upload: -> { "mediaKey": "...", "thumbnailKey": "..." }
 curl -X POST localhost:8080/api/posts -H 'Authorization: Bearer <accessToken>' -H 'Content-Type: application/json' \
-  -d '{"mediaKey":"<mediaKey>","caption":"ilk post"}'   # step 2, returns status: PENDING, imageUrl, thumbnailUrl
+  -d '{"mediaKey":"<mediaKey>","caption":"first post"}'   # step 2, returns status: PENDING, imageUrl, thumbnailUrl
 # Right after registering, this can answer 503 with Retry-After: 2 while the new account is still reaching core-service; try again.
 curl localhost:8080/api/posts/1 -H 'Authorization: Bearer <accessToken>' # a moment later: status: PUBLISHED
 
@@ -288,7 +387,7 @@ curl -X POST localhost:8080/api/follow-requests/1/approve -H 'Authorization: Bea
 
 curl localhost:8080/api/users/me -H 'Authorization: Bearer <accessToken>'          # includes your own email
 curl localhost:8080/api/users/2 -H 'Authorization: Bearer <accessToken>'           # someone else's public profile, no email
-curl localhost:8080/api/users/search?q=yusuf -H 'Authorization: Bearer <accessToken>'
+curl localhost:8080/api/users/search?q=ali -H 'Authorization: Bearer <accessToken>'
 curl localhost:8080/api/users/2/followers -H 'Authorization: Bearer <accessToken>'  # 403 if user 2 is private and you're not them
 curl localhost:8080/api/users/2/following -H 'Authorization: Bearer <accessToken>'
 
@@ -346,7 +445,7 @@ and `{"error": ...}`. Redis down: requests pass. Defaults are generous (a runawa
 ### Frontend
 
 ```
-cd frontend && npm install && npm run dev   # http://localhost:5173
+cd frontend && npm ci && npm run dev   # http://localhost:5173
 ```
 
 After `./scripts/seed-demo.sh`, log in as `demo@example.com` / `demo12345` (the other demo users share the password).
@@ -390,7 +489,7 @@ benchmark ([`bench/`](bench/README.md)) runs with sampling 0.
 ### Admin and the review queue
 
 Posts the NSFW check cannot decide on (score between the FLAGGED and REJECTED thresholds) wait in a review queue.
-Admins see it under **Yönetim** in the UI (`/yonetim`) or through `GET /api/admin/moderation/flagged`; they publish
+Admins see it in the UI under `/yonetim` (labelled "Yönetim", Turkish for "Admin") or through `GET /api/admin/moderation/flagged`; they publish
 (`POST .../posts/{id}/approve`, silent) or reject (`.../reject`, the author is notified) each post once. Every decision
 is recorded by moderation-service (table `review_decisions`; core-service's `moderation_decisions` is history and no longer
 written). Everything under `/api/admin/**` answers 403 to non-admins.
@@ -400,10 +499,10 @@ routes `/api/admin/moderation/**` there (`GATEWAY_MODERATION_URI`), and the serv
 itself (`MODERATION_JWKS_URI`, role claim `ADMIN`). A decision is recorded there and sent as `post-reviewed`; core-service
 alone changes `posts.status` and notifies the author, so a decision shows up on the post about a second later.
 
-Rejections can be undone: **Reddedilenler** (`/yonetim/reddedilenler`, `GET /api/admin/moderation/rejected`) lists the
+Rejections can be undone. The rejected list (`/yonetim/reddedilenler`, "Reddedilenler" in the UI; `GET /api/admin/moderation/rejected`) shows the
 rejected posts, newest first, whether the model (score at or above the REJECTED threshold, which never reach the queue)
-or an admin rejected them. `POST .../posts/{id}/restore` publishes one directly and sends its author a
-"yeniden incelendi ve yayınlandı" notification. Like every decision it is a conditional update (only a still-REJECTED
+or an admin rejected them. `POST .../posts/{id}/restore` publishes one directly and sends its author
+a notification that the post was reviewed again and published. Like every decision it is a conditional update (only a still-REJECTED
 post can be restored, once) and is recorded as RESTORED.
 
 There is deliberately no API to make someone an admin. Use the script. The role is a claim of the access token, so the
@@ -415,16 +514,16 @@ change applies to the next token (the frontend gets one within 15 minutes, or at
 
 ### Ports
 
-| Service              | Port | Status  |
+| Service              | Port | How it runs |
 |-----------------------|------|---------|
-| PostgreSQL            | 5433 | running |
-| Kafka                 | 9092 | running |
-| Garage (S3 API)       | 3900 | running |
-| Garage (admin API)    | 3903 | running |
-| Redis                 | 6380 | running |
-| NSFW model (FastAPI)  | 8001 | running (called by moderation-service) |
-| Jaeger UI             | 16686 | running (`setup.sh`) |
-| Jaeger OTLP/HTTP      | 4318 | running (spans from every service) |
+| PostgreSQL            | 5433 | container, started by `./scripts/setup.sh` |
+| Kafka                 | 9092 | container, started by `./scripts/setup.sh` |
+| Garage (S3 API)       | 3900 | container, started by `./scripts/setup.sh` |
+| Garage (admin API)    | 3903 | container, started by `./scripts/setup.sh` |
+| Redis                 | 6380 | container, started by `./scripts/setup.sh` |
+| NSFW model (FastAPI)  | 8001 | container, started by `./scripts/setup.sh` (called by moderation-service) |
+| Jaeger UI             | 16686 | container, started by `./scripts/setup.sh` |
+| Jaeger OTLP/HTTP      | 4318 | container, started by `./scripts/setup.sh` (spans from every service) |
 | Frontend (Vite dev)   | 5173 | `npm run dev` in `frontend/` |
 | api-gateway           | 8080 | `./mvnw -pl services/api-gateway spring-boot:run`, or a container via `setup.sh --with-app` (not both: same port). The browser's address; its actuator is on 8090 (loopback only in compose) |
 | Spring Boot API (core-service) | 8082 | `./mvnw -pl services/core-service -am spring-boot:run`, or a container via `setup.sh --with-app` (published on 127.0.0.1 only). Reach it through the gateway (needs `INSTAKLON_JWKS_URI`, identity-service's key set) |
