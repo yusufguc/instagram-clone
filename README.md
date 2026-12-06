@@ -9,7 +9,7 @@ The app is an Instagram-style photo feed, built with Spring Boot and React.
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.1-6db33f.svg)
 
 <p align="center">
-  <img src="docs/img/architecture.png" alt="The monolith split one service per version, v0 to v5, with the p95 latency of each version at 10 times the expected load" width="100%">
+  <img src="docs/img/services.png" alt="The six services: requests through the gateway, gRPC calls to media-service, events on Kafka, a PostgreSQL database per service" width="100%">
 </p>
 
 <p align="center">
@@ -19,9 +19,6 @@ The app is an Instagram-style photo feed, built with Spring Boot and React.
 
 ## What this project shows
 
-<p align="center">
-  <img src="docs/img/services.png" alt="The six services: requests through the gateway, gRPC calls to media-service, events on Kafka, a PostgreSQL database per service" width="100%">
-</p>
 
 - **A strangler-fig migration, v0 to v5:** one monolith becomes six services (gateway, moderation, notification, media,
   identity, and what is left of the monolith as core-service), one extraction per version, each with an
@@ -42,6 +39,10 @@ The app is an Instagram-style photo feed, built with Spring Boot and React.
 - **Distributed tracing:** OpenTelemetry spans from every service into Jaeger; one upload is one trace.
 
 ## Results at a glance
+
+<p align="center">
+  <img src="docs/img/architecture.png" alt="The monolith split one service per version, v0 to v5, with the p95 latency of each version at 10 times the expected load" width="100%">
+</p>
 
 Same machine, 4 CPUs for the whole application, same seeded data, median of three runs. The full scorecard, with
 CPU, memory, upload and notification latency and what each step predicted, is in
