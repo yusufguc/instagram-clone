@@ -58,9 +58,13 @@ The prediction table above is the one in the ADR; it was not changed after any r
 
 ## Step-by-step explainer
 
-[`v5-identity-service.explainer.html`](v5-identity-service.explainer.html) follows one account through the migration steps and
-then the benchmark and the outage run. It is a single self-contained file in Turkish and English; download it or open it from
-a clone in any browser.
+[`v5-identity-service.explainer.html`](v5-identity-service.explainer.html) follows one account through the migration steps
+(why accounts move and what stays, the shadow service and its API, core learning users from `user-events`, the switch, the
+deletion of the old code, the rename, the end-of-version review) and then the benchmark, the outage run and the prediction
+table, in 22 animated steps on one diagram. It is a single self-contained file in Turkish and English (the buttons at the
+top switch); download it or open it from a clone in any browser. `#en-21` at the end of the address opens step 21 in English.
+
+![Step 5 of the explainer: core learns users from user-events](img/v5-step-5.png)
 
 ## Architecture
 
@@ -166,6 +170,8 @@ independent reviewer. Every finding was verified against the code before anythin
    overlay, the README and `bench/README.md` were brought up to v5, and identity-service's unused Kafka consumer settings were
    removed.
 
+![Step 11 of the explainer: a reused refresh token now revokes the whole chain](img/v5-step-11.png)
+
 Known limits, written down and not fixed, are under "Open issues" below.
 
 ## Harness changes for this version
@@ -258,6 +264,8 @@ as before v4, after being below it there, and requests waited for a database con
 stress p95 is about the same as v4's although core-service has 0.25 CPU less was not tested. One run of v4 against three of
 v5: the v5 runs alone range from p95 749 to 929 ms, which is wider than the difference to v4's 912.
 
+![Step 18 of the explainer: stress, core-service at its cap](img/v5-step-18.png)
+
 ### Cost of tracing (3 runs, `--traced`)
 
 | metric (expected load, medians of 3) | untraced | traced |
@@ -326,6 +334,8 @@ What it shows:
 - **The pipelines were not affected:** 0 upload timeouts and 0 notification timeouts in the run. Posts left PENDING and
   dead-letter counts were not checked after this run, so "nothing was lost" is not claimed.
 
+![Step 21 of the explainer: identity-service stopped, existing tokens keep working](img/v5-step-21.png)
+
 ### Registration to visible in core-service
 
 `bench/results/v5/20261206-1401-e694d9b-register` (`register-probe.sh`, output `register-probe.txt`): 50 registrations, each
@@ -342,6 +352,8 @@ response. Core answers 200 once it has the user from `user-events`.
 
 Caveat: the timestamps are taken by starting `python3`, and the loop uses `curl`, so every value includes some probe overhead
 (the smallest values, 38 to 59 ms, are first-try 200s and bound it). The numbers are upper bounds, not exact copy times.
+
+![Step 20 of the explainer: registration to visible in core](img/v5-step-20.png)
 
 ### Prediction against result
 

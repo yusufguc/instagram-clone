@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InstaKlon v5, step by step</title>
+<style>
+/* Layout: one system diagram (left) + a narration panel (right) driven by a stepper; stacks on phones. Warm paper/ink look. */
+:root {
+  --paper: #f4ebe0; --paper-2: #fbf6ef; --ink: #1d1b18; --ink-2: #3a342c; --muted: #7a7064;
+  --line: #d9cebf; --edge: #b9ae9f;
+  --green: #d7e8bf; --green-ink: #3d5a1e; --orange: #fcdcbd; --orange-ink: #9a4a0c;
+  --red: #f6cfc8; --red-ink: #a3261a; --blue: #d6e3f0; --blue-ink: #2a4f7a;
+  --hl: #1d1b18;
+  --font: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #211e1a; --paper-2: #2a2621; --ink: #efe6d6; --ink-2: #d6ccbb; --muted: #a3998b;
+  --line: #3d372f; --edge: #5a5248;
+  --green: #3f4c2b; --green-ink: #cfe3b2; --orange: #5a4531; --orange-ink: #fcdcbd;
+  --red: #5a2a24; --red-ink: #f6b8ae; --blue: #2b3a4c; --blue-ink: #c3d6ea; --hl: #efe6d6; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #211e1a; --paper-2: #2a2621; --ink: #efe6d6; --ink-2: #d6ccbb; --muted: #a3998b;
+  --line: #3d372f; --edge: #5a5248;
+  --green: #3f4c2b; --green-ink: #cfe3b2; --orange: #5a4531; --orange-ink: #fcdcbd;
+  --red: #5a2a24; --red-ink: #f6b8ae; --blue: #2b3a4c; --blue-ink: #c3d6ea; --hl: #efe6d6; color-scheme: dark }
+
+html, body { background: var(--paper); color: var(--ink); font-family: var(--font); }
+body { font-size: 14px; line-height: 1.6; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px; }
+h1 { font-size: clamp(20px, 3vw, 26px); margin: 0; font-weight: 700; letter-spacing: -.01em; }
+.sub { color: var(--muted); margin: 0; max-width: 80ch; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chapters button { font: 500 12.5px var(--font); color: var(--ink-2); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.chapters button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.diagram { background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.panel { background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel .count { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.panel h2 { font-size: 17px; margin: 0; line-height: 1.35; }
+.panel p { margin: 0; }
+.panel .text { display: flex; flex-direction: column; gap: 8px; min-height: 150px; }
+.panel code { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+.panel b { font-weight: 700; }
+.note { color: var(--muted); font-size: 12.5px; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctrl button { font: 500 13px var(--font); color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.ctrl button:hover { border-color: var(--ink); }
+.ctrl button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+button:focus-visible { outline: 2px solid var(--orange-ink); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.dots button { width: 22px; height: 22px; padding: 0; font: 500 10.5px var(--font); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.dots button[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.keys { color: var(--muted); font-size: 11.5px; }
+.bars { display: flex; flex-direction: column; gap: 4px; }
+.bars .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(64px, auto); gap: 8px; align-items: center; font-size: 12px; }
+.bars .track { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 3px; position: relative; overflow: hidden; }
+.bars .fill { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+.bars .num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+footer { color: var(--muted); font-size: 12px; max-width: 100ch; }
+
+/* svg */
+.box { fill: var(--paper); stroke: var(--edge); stroke-width: 1.2; }
+.group { fill: none; stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.glabel { fill: var(--muted); font: 600 12px var(--font); }
+.nlabel { fill: var(--ink); font: 500 11.5px var(--font); }
+.nsub { fill: var(--muted); font: 400 9.4px var(--font); }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.2; opacity: .55; }
+.node { transition: opacity .25s; }
+.node.dim { opacity: .28; }
+.node.on .box { stroke: var(--hl); stroke-width: 2.2; }
+.node.tint-green .box { fill: var(--green); }
+.node.tint-orange .box { fill: var(--orange); }
+.node.tint-red .box { fill: var(--red); }
+.node.tint-blue .box { fill: var(--blue); }
+.tag rect { stroke-width: 1; }
+.tag text { font: 600 10.5px var(--font); }
+.tag.g rect { fill: var(--green); stroke: var(--green-ink); } .tag.g text { fill: var(--green-ink); }
+.tag.o rect { fill: var(--orange); stroke: var(--orange-ink); } .tag.o text { fill: var(--orange-ink); }
+.tag.r rect { fill: var(--red); stroke: var(--red-ink); } .tag.r text { fill: var(--red-ink); }
+.tag.k rect { fill: var(--paper-2); stroke: var(--ink); } .tag.k text { fill: var(--ink); }
+.tag.b rect { fill: var(--blue); stroke: var(--blue-ink); } .tag.b text { fill: var(--blue-ink); }
+.meter rect.core { fill: var(--paper); stroke: var(--edge); }
+.meter rect.fillc { transition: height .8s ease, y .8s ease; }
+.meter text { font: 500 10.5px var(--font); fill: var(--ink-2); }
+.pk { stroke: var(--paper-2); stroke-width: 1.5; }
+.trace { stroke: var(--blue-ink); stroke-width: 1.2; stroke-dasharray: 3 3; fill: none; }
+.group.off, .glabel.off { display: none; }
+.node.off { opacity: 0; pointer-events: none; }
+.edge.off { display: none; }
+.edge.key { stroke: var(--blue-ink); stroke-dasharray: 5 4; opacity: .7; }
+.edge.ev { stroke: var(--green-ink); stroke-dasharray: 5 4; opacity: .7; }
+.stage:fullscreen { background: var(--paper); padding: 16px; overflow: auto; }
+.pred { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12.5px; line-height: 1.45; }
+.chip { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 1px 8px; border: 1px solid; text-align: center; }
+.chip.hit { background: var(--green); color: var(--green-ink); border-color: var(--green-ink); }
+.chip.miss { background: var(--red); color: var(--red-ink); border-color: var(--red-ink); }
+.chip.good { background: var(--blue); color: var(--blue-ink); border-color: var(--blue-ink); }
+@media (prefers-reduced-motion: reduce) { .node, .meter rect.fillc { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+      <h1 id="h1"></h1>
+      <div class="chapters" role="group" aria-label="Language / Dil">
+        <button id="langTr" type="button">Türkçe</button>
+        <button id="langEn" type="button">English</button>
+      </div>
+    </div>
+    <p class="sub" id="sub"></p>
+  </header>
+
+  <nav class="chapters" id="chapters"></nav>
+
+  <div class="stage" id="stage">
+    <div class="diagram" id="diagram">
+      <svg id="svg" viewBox="0 0 1000 580" role="img" aria-labelledby="svgTitle">
+        <title id="svgTitle"></title>
+        <g id="layerGroups"></g>
+        <g id="layerEdges"></g>
+        <g id="layerNodes"></g>
+        <g id="layerTags"></g>
+        <g id="layerPk"></g>
+      </svg>
+    </div>
+
+    <aside class="panel" aria-live="polite">
+      <span class="count" id="count"></span>
+      <h2 id="stitle"></h2>
+      <div class="text" id="stext"></div>
+      <div class="ctrl">
+        <button id="prev" type="button"></button>
+        <button id="next" type="button" class="primary"></button>
+        <button id="replay" type="button"></button>
+        <button id="pause" type="button"></button>
+        <button id="wholeBtn" type="button" aria-pressed="false"></button>
+        <button id="fsBtn" type="button"></button>
+      </div>
+      <div class="dots" id="dots"></div>
+      <span class="keys" id="keys"></span>
+      <div class="legend" id="legend"></div>
+    </aside>
+  </div>
+
+  <footer id="footer"></footer>
+</div>
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  /* ---------- language ---------- */
+  var lang = 'en';
+  try { lang = localStorage.getItem('v5-lang') || 'en'; } catch (e) {}
+  var hashStep = null;
+  (function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; if (m[2]) hashStep = parseInt(m[2], 10) - 1; } })();
+  var cur = 0;
+  function L(o) { if (typeof o === 'function') o = o(cur); return typeof o === 'string' ? o : (o[lang] || o.tr); }
+
+  var UI = {
+    h1: { tr: 'InstaKlon v5: hesaplar identity-service\'e taşınıyor', en: 'InstaKlon v5: accounts move into identity-service' },
+    sub: { tr: 'Bir hesabın yolunu adım adım izle: hesapların neden ve nereye taşındığı, gölge servis ve kimlik API\'si, core\'un kullanıcıları olaylardan öğrenmesi, geçiş, eski kodun silinmesi, sürüm sonu incelemesi, ölçüm ve identity-service\'in kapatıldığı koşu. Her adımda diyagram canlanır, yazı neye baktığını anlatır.',
+           en: 'Follow one account step by step: why accounts move and where, the shadow service and the sign-in API, core learning its users from events, the switch, the deletion of the old code, the end-of-version review, the benchmark, and the run where identity-service is stopped. Each step animates the diagram; the text says what you are looking at.' },
+    svg: { tr: 'Tarayıcı, api-gateway, identity-service, core-service, Kafka, Postgres ve Redis arasındaki akış', en: 'Flow between the browser, the api-gateway, identity-service, core-service, Kafka, Postgres and Redis' },
+    chapters: [{ tr: '0 · Neden', en: '0 · Why' }, { tr: '1 · Gölge ve API', en: '1 · Shadow and API' }, { tr: '2 · Core kullanıcıları öğreniyor', en: '2 · Core learns users' }, { tr: '3 · Geçiş', en: '3 · The switch' }, { tr: '4 · Temizlik', en: '4 · Clean-up' }, { tr: '5 · İnceleme', en: '5 · Review' }, { tr: '6 · Ölçüm', en: '6 · The benchmark' }],
+    step: { tr: 'adım', en: 'step' },
+    prev: { tr: '◀ Önceki', en: '◀ Back' }, next: { tr: 'Sonraki ▶', en: 'Next ▶' },
+    replay: { tr: '↻ Tekrar', en: '↻ Replay' }, pause: { tr: '❚❚ Durdur', en: '❚❚ Pause' }, resume: { tr: '▶ Devam', en: '▶ Resume' },
+    full: { tr: '⤢ Tüm diyagram', en: '⤢ Whole diagram' }, fs: { tr: '⛶ Tam ekran', en: '⛶ Fullscreen' },
+    keys: { tr: 'Klavye: ← → adım · R tekrar · Boşluk durdur · 0 tüm diyagram', en: 'Keys: ← → step · R replay · Space pause · 0 whole diagram' },
+    legend: [['--ink', { tr: 'HTTP isteği', en: 'HTTP request' }], ['--green-ink', { tr: 'Kafka olayı', en: 'Kafka event' }], ['--blue-ink', { tr: 'anahtar seti (JWKS)', en: 'key set (JWKS)' }],
+             ['--orange-ink', { tr: 'tek seferlik kopya', en: 'one-time copy' }], ['--red-ink', { tr: 'silinen / sorun', en: 'removed / failure' }]],
+    footer: { tr: 'Rakamlar: <code>bench/results/v5/20261206-1243-e694d9b</code> (3 koşunun ortancası); aşırı yük, izleme, kesinti ve kayıt koşuları <code>-1305-e694d9b-stress</code>, <code>-1328-e694d9b-traced</code>, <code>-1351-e694d9b-outage</code> ve <code>-1401-e694d9b-register</code> klasörlerinde. v4 karşılaştırması: <code>bench/results/v4/20261202-1622-0db09ab</code>. Geçiş provası ve tahmin: ADR-0017. Tüm ölçümler tek bir dizüstü bilgisayardan (raporun sınırlar bölümüne bak). Animasyon süreleri temsilidir; yalnız ölçüm adımlarındaki rakamlar gerçek ölçümdür.',
+              en: 'Numbers: <code>bench/results/v5/20261206-1243-e694d9b</code> (median of 3 runs); the stress, traced, outage and registration runs are in the folders <code>-1305-e694d9b-stress</code>, <code>-1328-e694d9b-traced</code>, <code>-1351-e694d9b-outage</code> and <code>-1401-e694d9b-register</code>. v4 baseline: <code>bench/results/v4/20261202-1622-0db09ab</code>. Switch rehearsal and prediction: ADR-0017. All measurements are from one laptop (see the report\'s limits). Animation timings are illustrative; only the numbers in the benchmark steps are measured.' }
+  };
+
+  /* ---------- diagram ---------- */
+  /* from/until: the step index range (0-based) in which a part is drawn */
+  var groups = [
+    { x: 124, y: 30, w: 200, h: 440, label: 'api-gateway  :8080' },
+    { x: 340, y: 30, w: 250, h: 228, label: 'identity-service  :8086', from: 2 },
+    { x: 340, y: 272, w: 250, h: 232, label: function (i) { return i < 9 ? 'monolith  :8082' : 'core-service  :8082'; } },
+    { x: 724, y: 30, w: 264, h: 96, label: 'notification-service' }
+  ];
+  var N = {
+    client:   { x: 8,   y: 240, w: 104, h: 60, t: { tr: 'Tarayıcı', en: 'Browser' }, s: 'React' },
+    g_auth:   { x: 136, y: 50,  w: 180, h: 44, t: { tr: 'token kontrolü', en: 'token check' }, s: { tr: 'RS256, son anahtar seti', en: 'RS256, last key set' } },
+    g_ri:     { x: 136, y: 105, w: 180, h: 44, t: { tr: 'yol: /api/auth/**', en: 'route: /api/auth/**' }, s: { tr: 'identity-service\'e', en: 'to identity-service' }, from: 7 },
+    g_rc:     { x: 136, y: 397, w: 180, h: 44, t: { tr: 'yol: /api/**', en: 'route: /api/**' }, s: function (i) { return i < 7 ? { tr: 'hepsi → monolith (auth dahil)', en: 'all → monolith (incl. auth)' } : { tr: 'gerisi → core-service', en: 'the rest → core-service' }; } },
+    i_shadow: { x: 354, y: 56,  w: 216, h: 44, t: { tr: 'gölge servis', en: 'shadow service' }, s: { tr: 'trafik yok, kendi veritabanı', en: 'no traffic, own database' }, from: 2, until: 3 },
+    i_api:    { x: 354, y: 56,  w: 216, h: 44, t: { tr: 'kayıt, giriş, çıkış', en: 'register, sign in, sign out' }, s: { tr: 'giriş sınırları Redis\'te', en: 'sign-in limits in Redis' }, from: 3 },
+    i_ref:    { x: 354, y: 106, w: 216, h: 44, t: { tr: 'refresh döngüsü', en: 'refresh rotation' }, s: { tr: 'her seferinde yeni, 60 sn tolerans', en: 'new each time, 60 s grace' }, from: 3 },
+    i_key:    { x: 354, y: 156, w: 216, h: 44, t: { tr: 'imza anahtarı + anahtar seti', en: 'signing key + key set' }, s: { tr: 'RS256, JWKS, aynı kid', en: 'RS256, JWKS, same kid' }, from: 3 },
+    i_out:    { x: 354, y: 206, w: 216, h: 44, t: { tr: 'outbox → user-events', en: 'outbox → user-events' }, s: { tr: 'yeni kullanıcıyla aynı işlemde', en: 'in the new user\'s transaction' }, from: 3 },
+    c_verify: { x: 354, y: 296, w: 216, h: 44, t: { tr: 'token kontrolü (JWKS)', en: 'token check (JWKS)' }, s: { tr: 'RS256, kid, 5 dk önbellek', en: 'RS256, kid, 5 min cache' } },
+    c_users:  { x: 354, y: 346, w: 216, h: 44, t: { tr: 'users: profil kopyası', en: 'users: profile copy' }, s: 'id, username, is_private' },
+    c_posts:  { x: 354, y: 396, w: 216, h: 44, t: { tr: 'gönderi, akış, /users/me', en: 'posts, feed, /users/me' }, s: { tr: 'users\'a yabancı anahtar yok', en: 'no foreign keys to users' } },
+    c_old:    { x: 354, y: 446, w: 216, h: 44, t: { tr: 'eski hesap kodu', en: 'old account code' }, s: { tr: 'giriş, refresh, imza anahtarı', en: 'sign-in, refresh, signing key' }, until: 9 },
+    kafka:    { x: 608, y: 50, w: 104, h: 450, t: 'Kafka', s: '' },
+    k_imp:    { x: 616, y: 456, w: 88, h: 24, t: 'identity-imports', small: true, from: 6, until: 8 },
+    n_cons:   { x: 740, y: 62, w: 232, h: 48, t: { tr: 'user-events tüketicisi', en: 'user-events consumer' }, s: { tr: 'kullanıcı adı kopyası', en: 'username copy' } },
+    mod_s:    { x: 740, y: 142, w: 232, h: 44, t: 'moderation-service  :8081', s: { tr: 'v5\'te arka planda', en: 'background in v5' } },
+    med_s:    { x: 740, y: 196, w: 232, h: 44, t: 'media-service  :8085', s: { tr: 'v5\'te arka planda', en: 'background in v5' } },
+    redis:    { x: 190, y: 516, w: 126, h: 48, t: 'Redis', s: { tr: 'giriş sınırları', en: 'sign-in limits' }, from: 2 },
+    pg_id:    { x: 340, y: 516, w: 110, h: 48, t: 'Postgres', s: 'identity', from: 2 },
+    pg_core:  { x: 470, y: 516, w: 120, h: 48, t: 'Postgres', s: 'instaklon' },
+    a_t1:     { x: 740, y: 300, w: 60, h: 44, t: 'T1', aux: true },
+    a_t2:     { x: 830, y: 300, w: 60, h: 44, t: 'T2', aux: true },
+    a_t3:     { x: 920, y: 300, w: 60, h: 44, t: 'T3', aux: true },
+    a_thief:  { x: 740, y: 370, w: 240, h: 44, t: { tr: 'hırsız', en: 'thief' }, s: { tr: 'T1\'in bir kopyası elinde', en: 'holds a copy of T1' }, aux: true },
+    a_victim: { x: 740, y: 424, w: 240, h: 44, t: { tr: 'kurban', en: 'victim' }, s: { tr: 'hâlâ T1\'i tutuyor', en: 'still holds T1' }, aux: true }
+  };
+  /* edges starting with _ are never drawn: only packets travel on them */
+  var E = {
+    cGa:    [[112,270],[118,270],[118,72],[136,72]],
+    cGi:    [[112,270],[118,270],[118,127],[136,127]],
+    cGc:    [[112,270],[118,270],[118,419],[136,419]],
+    gwId:   [[316,127],[354,127]],
+    gwCore: [[316,419],[354,419]],
+    jwksGw: [[354,177],[320,177],[320,72],[316,72]],
+    redisE: [[354,86],[328,86],[328,540],[316,540]],
+    pgIdE:  [[354,227],[334,227],[334,540],[340,540]],
+    userK:  [[570,227],[608,227]],
+    kCore:  [[608,360],[570,360]],
+    kNot:   [[712,86],[740,86]],
+    pgCore: [[570,417],[586,417],[586,516]],
+    jwksCore: [[570,177],[580,177],[580,318],[570,318]],
+    jwksOld:  [[570,467],[580,467],[580,318],[570,318]],
+    _key:   [[570,467],[580,467],[580,177],[570,177]],
+    _exp:   [[570,467],[616,468]],
+    _imp:   [[660,468],[704,468],[704,140],[570,140]],
+    _c12:   [[800,322],[830,322]],
+    _c23:   [[890,322],[920,322]],
+    _vt1:   [[770,424],[770,344]]
+  };
+  var EM = { cGi: { from: 7 }, gwId: { from: 7 }, jwksGw: { from: 7, dash: 1 }, jwksCore: { from: 7, dash: 1 }, jwksOld: { from: 4, until: 7, dash: 1 },
+             redisE: { from: 2 }, pgIdE: { from: 2 }, userK: { from: 3, dash: 2 }, kCore: { from: 4, dash: 2 }, kNot: { dash: 2 } };
+  function vis(m, i) { return !m || ((m.from === undefined || i >= m.from) && (m.until === undefined || i < m.until)); }
+
+  var gG = document.getElementById('layerGroups'), gE = document.getElementById('layerEdges'),
+      gN = document.getElementById('layerNodes'), gT = document.getElementById('layerTags'),
+      gP = document.getElementById('layerPk');
+
+  var groupEls = [], groupTexts = [];
+  groups.forEach(function (g) {
+    var r = el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 12, class: 'group' }, gG);
+    var t = el('text', { x: g.x + 12, y: g.y + 20, class: 'glabel' }, gG);
+    groupEls.push([g, r, t]);
+  });
+  var edgeEls = {};
+  Object.keys(E).forEach(function (k) {
+    if (k.charAt(0) === '_') return;
+    var m = EM[k] || {};
+    edgeEls[k] = el('polyline', { points: E[k].map(function (p) { return p.join(','); }).join(' '), class: 'edge' + (m.dash === 1 ? ' key' : m.dash === 2 ? ' ev' : '') }, gE);
+  });
+  var nodeEls = {}, nodeTexts = [];
+  Object.keys(N).forEach(function (k) {
+    var n = N[k], g = el('g', { class: 'node', id: 'n-' + k }, gN);
+    el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.small ? 5 : 7, class: 'box' }, g);
+    if (n.small) { nodeTexts.push([el('text', { x: n.x + 8, y: n.y + 16, class: 'nsub' }, g), n.t]); }
+    else {
+      nodeTexts.push([el('text', { x: n.x + 10, y: n.y + (n.s ? 19 : 27), class: 'nlabel' }, g), n.t]);
+      if (n.s) nodeTexts.push([el('text', { x: n.x + 10, y: n.y + 35, class: 'nsub' }, g), n.s]);
+    }
+    nodeEls[k] = g;
+  });
+  [['user-events', 221]].forEach(function (p) {
+    el('text', { x: 618, y: p[1] - 6, class: 'nsub' }, nodeEls.kafka).textContent = p[0];
+    el('line', { x1: 616, y1: p[1], x2: 704, y2: p[1], stroke: 'var(--edge)', 'stroke-width': 1 }, nodeEls.kafka);
+  });
+
+  function tag(x, y, text, cls) {
+    var g = el('g', { class: 'tag ' + (cls || 'k') }, gT);
+    var w = text.length * 6.6 + 14;
+    el('rect', { x: x, y: y, width: w, height: 20, rx: 10 }, g);
+    el('text', { x: x + 7, y: y + 14 }, g).textContent = text;
+  }
+  function pathLen(pts) { var d = 0; for (var i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return d; }
+  function pointAt(pts, f) {
+    var d0 = pathLen(pts) * f;
+    for (var i = 1; i < pts.length; i++) {
+      var d = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+      if (d0 <= d) { var r = d ? d0 / d : 0; return [pts[i-1][0] + (pts[i][0] - pts[i-1][0]) * r, pts[i-1][1] + (pts[i][1] - pts[i-1][1]) * r]; }
+      d0 -= d;
+    }
+    return pts[pts.length - 1];
+  }
+  var COL = { req: '--ink', lim: '--orange-ink', ev: '--green-ink', key: '--blue-ink', bad: '--red-ink' };
+
+  function bars(rows) {
+    return '<div class="bars">' + rows.map(function (r) {
+      return '<div class="row"><span>' + r[0] + '</span><span class="track"><span class="fill" style="left:' + r[1] + '%;width:' + r[2] + '%;background:var(' + r[3] + ')"></span></span><span class="num">' + r[4] + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function chip(cls, text) { return '<span class="chip ' + cls + '">' + text + '</span>'; }
+
+  /* ---------- steps ---------- */
+  var S = [
+    /* 0 · Why */
+    { ch: 0, title: { tr: 'Hesaplar hâlâ monolith\'te: ne taşınıyor, ne kalıyor', en: 'Accounts still live in the monolith: what moves, what stays' }, on: ['g_rc', 'c_old', 'c_users', 'c_posts'], tint: { c_old: 'orange' },
+      pk: [['cGc', 0, 900, 'req', 2200]],
+      tags: [[724, 270, { tr: 'taşınan: giriş, refresh, anahtar', en: 'moves: sign-in, refresh, keys' }, 'o'], [724, 296, { tr: 'kalan: gizlilik, /api/users/me', en: 'stays: privacy, /api/users/me' }, 'g']],
+      text: { tr: `<p>v4'ten sonra hesaplar hâlâ monolith'te: kayıt, giriş, yenileme belirteçlerinin (refresh token) döngüsü, RS256 imza anahtarı ve diğer her servisin okuduğu anahtar seti (JWKS). Aynı <code>users</code> tablosu, sosyal tarafın her istekte ihtiyaç duyduğu şeyi de tutuyor: kullanıcı adı ve hesabın gizli olup olmadığı.</p><p>v5 planın son bölünmesi. <b>Taşınan:</b> kimlik bilgileri, yenileme belirteçleri, imza anahtarı. <b>Kalan:</b> gizlilik (<code>is_private</code>), çünkü takip kuralları ve her akış okuması ona bağlı. <code>/api/users/me</code> de core'da kalıyor; e-posta ve rol erişim belirtecinden (access token) geliyor.</p>`,
+              en: `<p>After v4 the monolith still owns accounts: registration, sign-in, refresh-token rotation, the RS256 signing key and the key set (JWKS) that every other service reads. The same <code>users</code> table also holds what the social side needs on every request: the username and whether the account is private.</p><p>v5 is the last split of the plan. <b>Moving:</b> credentials, refresh tokens, the signing key. <b>Staying:</b> privacy (<code>is_private</code>), because the follow rules and every feed read depend on it. <code>/api/users/me</code> stays in core too; the email and the role come from the access token.</p>` } },
+    { ch: 0, title: { tr: 'Plan yedi adım, tahmin ölçümden önce yazıldı', en: 'Seven steps, and a prediction written before measuring' }, on: [],
+      tags: [[724, 270, { tr: 'tahmin: ADR-0017, 25be5b6', en: 'prediction: ADR-0017, 25be5b6' }, 'k']],
+      text: { tr: `<p>ADR-0017: yedi adım, her biri ayrı bir PR. Tahmin ölçümden önce yazıldı (2026-12-03, <code>25be5b6</code>) ve hiçbir koşudan sonra değiştirilmedi:</p><p>normal yükte p95 <b>11 → 11-13 ms</b>; yüklemeden yayına ve beğeniden bildirime süreleri <b>değişmez</b>; aşırı yükte p95 <b>912 → 900-1.100 ms</b>; tüm konteynerlerde <b>+300 ile +400 MiB</b>; kayıttan core'da görünmeye p50 <b>300-700 ms</b>; geçiş kesintisi <b>en çok 30 sn, kimse oturumdan atılmadan</b>.</p>`,
+              en: `<p>ADR-0017: seven steps, one PR each. The prediction was written before measuring (2026-12-03, <code>25be5b6</code>) and not changed after any run:</p><p>normal load p95 <b>11 → 11 to 13 ms</b>; upload to published and like to notification <b>unchanged</b>; stress p95 <b>912 → 900 to 1,100 ms</b>; all containers <b>+300 to +400 MiB</b>; registration to visible in core p50 <b>300 to 700 ms</b>; switch outage <b>at most 30 s with nobody signed out</b>.</p>` } },
+    /* 1 · Shadow + API */
+    { ch: 1, title: { tr: 'identity-service var, kimse çağırmıyor (#86)', en: 'identity-service exists, nobody calls it (#86)' }, on: ['i_shadow', 'pg_id'], tint: { i_shadow: 'green' },
+      tags: [[724, 270, { tr: 'trafik yok', en: 'no traffic' }, 'g'], [724, 296, { tr: 'kendi veritabanı: identity', en: 'its own database: identity' }, 'k']],
+      text: { tr: `<p>İlk adım gölge: yeni <b>identity-service</b> kendi veritabanıyla (<code>identity</code>) ve kendi veritabanı kullanıcısıyla ayağa kalkıyor, ama ona hiçbir şey yönlenmiyor. HTTP 8086, yönetim 8096. Gateway, anahtar seti adresleri ve monolith'in hesap kodu olduğu gibi duruyor; kullanıcının gördüğü hiçbir şey değişmedi.</p><p>Aynı PR'da ADR-0017 yazıldı: kim neye sahip, hangi adımlar, ve ölçümden önceki tahmin.</p>`,
+              en: `<p>The first step is a shadow: the new <b>identity-service</b> comes up with its own database (<code>identity</code>) and its own database user, but nothing is routed to it. HTTP 8086, management 8096. The gateway, the key-set addresses and the monolith's account code are untouched; nothing the user sees changed.</p><p>The same PR wrote ADR-0017: who owns what, the steps, and the prediction made before any measurement.</p>` } },
+    { ch: 1, title: { tr: 'Kimlik API\'si: kayıt, giriş, 60 sn toleranslı yenileme (#87)', en: 'The API: register, sign in, refresh with a 60 s grace window (#87)' }, on: ['i_api', 'i_ref', 'i_out', 'redis', 'kafka', 'n_cons'], tint: { i_ref: 'green' },
+      pk: [['redisE', 0, 800, 'lim'], ['userK', 1000, 500, 'ev'], ['kNot', 1500, 500, 'ev']],
+      tags: [[724, 270, { tr: 'yenileme: 60 sn tolerans', en: 'refresh: 60 s grace window' }, 'g'], [724, 296, { tr: 'alınmış kullanıcı adı: 409', en: 'taken username: 409' }, 'k']],
+      text: { tr: `<p>#87, monolith'in kimlik API'sini identity-service'e taşıyor: <code>/api/auth/register</code>, <code>/login</code>, <code>/refresh</code>, <code>/logout</code>; aynı JSON, aynı durum kodları, aynı yenileme çerezi. Henüz hiçbir şey buraya yönlenmiyor.</p><p><b>Yenileme döngüsü:</b> her yenilemede yeni bir belirteç veriliyor, eskisi emekli oluyor. <b>60 saniye</b> boyunca eski belirteç, cevap yolda kaybolmuş olabilir diye, aynı yeni belirteçle yeniden cevaplanıyor. Giriş sınırları (rate limit) Redis'te, <code>idn:</code> önekiyle. Kayıt, kullanıcıyı ve bir <code>user-events</code> mesajını tek işlemde yazıyor (outbox): kullanıcı varsa olay da vardır.</p>`,
+              en: `<p>#87 ports the monolith's auth API into identity-service: <code>/api/auth/register</code>, <code>/login</code>, <code>/refresh</code> and <code>/logout</code>, with the same JSON, statuses and refresh cookie. Nothing routes to it yet.</p><p><b>Refresh rotation:</b> every refresh gives a new token and retires the old one. For <b>60 seconds</b> the old token is answered again with the same successor, in case the reply was lost on the way. Sign-in limits live in Redis under the prefix <code>idn:</code>. Registration writes the user and a <code>user-events</code> message in one transaction (outbox): the user exists if and only if the event does.</p>` } },
+    /* 2 · Core learns users */
+    { ch: 2, title: { tr: 'Core kullanıcıları olaylardan öğreniyor, yabancı anahtarlar kalkıyor (#88)', en: 'Core learns users from events and drops the foreign keys (#88)' }, still: 800, on: ['i_out', 'kafka', 'c_users', 'c_verify', 'c_posts'], tint: { c_users: 'blue', c_posts: 'blue' },
+      pk: [['userK', 0, 500, 'ev'], ['kCore', 600, 500, 'ev'], ['jwksOld', 1300, 800, 'key']],
+      tags: [[724, 270, { tr: 'yeni hesap biraz sonra gelir', en: 'a new account arrives later' }, 'o'], [724, 296, { tr: 'users\'a yabancı anahtar yok', en: 'no foreign keys to users' }, 'b']],
+      text: { tr: `<p>#88: core-service kullanıcıları <code>user-events</code> mesajlarından öğreniyor (bir tüketici <code>users</code> satırını ekliyor ya da güncelliyor). Yeni bir hesap, kayıttan birkaç yüz milisaniye sonra core'a ulaşıyor; bu arada o kullanıcının isteği yabancı anahtar (foreign key) hatasıyla düşmemeli. Bu yüzden core'un tabloları artık <code>users(id)</code>'ye bağlı değil (<code>posts</code>, <code>follows</code>, <code>likes</code>, <code>comments</code>, moderasyon kararları). Veritabanının yaptığı kontroller, örneğin "takip edilen kullanıcı var mı", koda taşındı.</p><p>Core belirteçleri de artık bir anahtar seti (JWKS) ile doğruluyor. Belirteçten gelen kullanıcı kimliği için ayrıca kontrol yok: belirteç hesabın var olduğunu zaten kanıtlıyor. Bu aşamada anahtar seti hâlâ monolith'in kendisinden geliyor; identity-service'e işaret etmesi 8. adımda.</p>`,
+              en: `<p>#88: core-service learns users from <code>user-events</code> (a consumer inserts or updates the <code>users</code> row). A new account reaches core a few hundred milliseconds after registration, and a request from that user in between must not fail on a foreign key. So core's tables no longer reference <code>users(id)</code> (<code>posts</code>, <code>follows</code>, <code>likes</code>, <code>comments</code>, moderation decisions). Checks the database used to make, such as "the followed user exists", moved into code.</p><p>Core also verifies tokens through a key set (JWKS) now. Where the user id comes from the token nothing is checked: the token proves the account exists. At this stage the key set still comes from the monolith itself; pointing it at identity-service is step 8.</p>` } },
+    { ch: 2, title: { tr: 'Aynı imza anahtarı, aynı kid taşınıyor: belirteçler çalışmaya devam ediyor', en: 'The same signing key and kid move, so tokens keep working' }, on: ['c_old', 'i_key', 'c_verify'], tint: { c_old: 'orange', i_key: 'orange' },
+      pk: [['_key', 0, 1500, 'lim']],
+      tags: [[724, 270, { tr: 'aynı RSA anahtarı, aynı kid', en: 'same RSA key, same kid' }, 'o'], [724, 296, { tr: 'refresh sırrı da taşınır', en: 'the refresh secret moves too' }, 'o']],
+      text: { tr: `<p>Karar: monolith'in RSA anahtarı, aynı <code>kid</code> ile (varsayılan olarak anahtarın parmak izi) identity-service'e taşınıyor. Böylece çoktan verilmiş erişim belirteçleri geçerli kalıyor. Yenileme belirteçleri ve sırları da taşınıyor, bu yüzden yenileme çerezleri de çalışmaya devam ediyor. Her servis, core dahil, belirteçleri identity'nin anahtar setiyle doğruluyor.</p><p>Reddedilen yollar: identity için yeni bir anahtar, ya her oturumu geçişte bitirirdi ya da bir belirteç ömrü (15 dakika) boyunca iki anahtarı birden yayınlamak gerekirdi.</p>`,
+              en: `<p>The decision: the monolith's RSA key moves to identity-service with the same <code>kid</code> (by default the key's thumbprint). So access tokens already issued stay valid. The refresh tokens and their secret move too, so refresh cookies keep working. Every service, core included, verifies tokens with identity's key set.</p><p>Rejected: a new key for identity would either end every session at the switch or need both keys published for a token lifetime (15 minutes).</p>` } },
+    /* 3 · The switch */
+    { ch: 3, title: { tr: 'Geçişe hazırlık, henüz kapalı: tek anahtar, dondurma, dışa ve içe aktarma (#89)', en: 'Dormant preparation: one key, the freeze, export and import (#89)' }, on: ['c_old', 'k_imp', 'kafka', 'i_api', 'i_key'], tint: { c_old: 'orange', k_imp: 'orange' },
+      pk: [['_exp', 0, 800, 'lim'], ['_imp', 1000, 1300, 'lim']],
+      tags: [[724, 270, { tr: 'iki servis, tek anahtar dosyası', en: 'one key file for both' }, 'o'], [724, 296, { tr: 'geçici konu: 1 saat saklanır', en: 'temporary topic: 1 h retention' }, 'o'], [724, 322, { tr: 'yaklaşık 20 karşılaştırma', en: 'about 20 parity scenarios' }, 'g']],
+      text: { tr: `<p>#89 geçişi hazırlıyor ama açmıyor. <b>Tek kalıcı imza anahtarı</b> (<code>secrets/jwt-private.pem</code>, asla ezilmiyor) iki servise de bağlanıyor; ikisi aynı <code>kid</code>'i çıkarıyor. <b>Dondurma:</b> monolith'te yalnız <code>/api/auth/**</code> 503 ve <code>Retry-After: 5</code> ile cevap veriyor. <b>Dışa aktarma</b> kullanıcıları ve yenileme belirteçlerini tek bir anlık görüntüden geçici bir Kafka konusuna (<code>identity-imports</code>, 1 saat saklama) yolluyor; <b>içe aktarma</b> sayıları karşılaştırıyor ve identity'nin <code>users</code> tablosu boş değilse çalışmayı reddediyor.</p><p>Bir karşılaştırma betiği iki serviste yaklaşık yirmi kimlik senaryosu çalıştırıp durum kodunu, JSON'u ve çerez özelliklerini karşılaştırıyor. Bilerek kalan tek fark: alınmış kullanıcı adı monolith'te 500, identity'de 409.</p>`,
+              en: `<p>#89 builds the switch without turning it on. <b>One persistent signing key</b> (<code>secrets/jwt-private.pem</code>, never overwritten) is mounted by both services, so both derive the same <code>kid</code>. The <b>freeze</b>: in the monolith only <code>/api/auth/**</code> answers 503 with <code>Retry-After: 5</code>. The <b>export</b> sends users and refresh tokens, from one snapshot, through a temporary Kafka topic (<code>identity-imports</code>, 1 hour retention); the <b>import</b> compares the counts and refuses to run if identity's <code>users</code> table is not empty.</p><p>A parity script runs about twenty auth scenarios against both services and compares status, JSON and cookie attributes. The one intended difference: a taken username is 500 in the monolith and 409 in identity.</p>` } },
+    { ch: 3, title: { tr: 'Geçiş: gateway /api/auth/** isteklerini identity\'ye yolluyor (#90)', en: 'The switch: the gateway routes /api/auth/** to identity (#90)' }, on: ['client', 'g_ri', 'i_ref', 'i_key', 'c_old', 'g_auth', 'c_verify'], tint: { c_old: 'red', g_ri: 'green' },
+      pk: [['cGi', 0, 700, 'req', 2400], ['gwId', 700, 500, 'req', 2400], ['jwksGw', 1500, 800, 'key'], ['jwksCore', 1500, 1000, 'key']],
+      tags: [[724, 270, { tr: '10,8 sn kullanılamadı', en: '10.8 s unavailable' }, 'r'], [724, 296, { tr: '12,9 sn dondurmadan cevaba', en: '12.9 s freeze to answer' }, 'o'], [724, 322, { tr: '0 refresh 401, 20/20 oturum', en: '0 refresh 401, 20/20 sessions' }, 'g']],
+      text: { tr: `<p>#90 trafiği değiştiren tek adım. Sırayla: monolith'in kimliğini dondur, dışa aktar, identity-service aynı sayılara gelene kadar bekle, gateway'de <code>/api/auth/**</code> yolunu identity-service'e çevir, sonra gateway'in ve diğer servislerin anahtar seti adreslerini tek tek identity'ye çevir. Anahtar aynı olduğu için her belirteç iki yerde de doğrulanıyor.</p><p><b>Prova</b> (bench ortamı, ADR-0017): canlı oturumlu 20 kullanıcı, 108 yenileme belirteci ve 34 bağlantı yaklaşık 2 sn'de kopyalandı. Giriş, kayıt ve yenileme <b>10,8 sn</b> kullanılamadı (dondurmadan gateway'in identity'den cevap vermesine 12,9 sn). <b>0</b> yenileme 401 döndü, <b>20 oturumun 20'si</b> sonra yenilenebildi. Tahmin "en çok 30 sn, kimse atılmadan" idi: <b>tuttu</b>. Tek gateway yeniden oluşturulurken akış okumaları yaklaşık 8 sn cevap alamadı.</p>`,
+              en: `<p>#90 is the only step that changes traffic. In order: freeze the monolith's auth, export, wait until identity-service has the same counts, route <code>/api/auth/**</code> from the gateway to identity-service, then point the key-set addresses of the gateway and the other services at identity, one by one. The key is the same, so every token verifies either way.</p><p><b>Rehearsal</b> (bench stack, ADR-0017): 20 users with live sessions, 108 refresh tokens and 34 links were copied in about 2 s. Sign-in, registration and refresh were unavailable for <b>10.8 s</b> (12.9 s from the freeze until the gateway answered from identity). <b>0</b> refreshes answered 401 and <b>20 of 20</b> sessions refreshed afterwards. The prediction was "at most 30 s, nobody signed out": a <b>hit</b>. Feed reads got no answer for about 8 s while the single gateway was recreated.</p>` } },
+    /* 4 · Clean-up */
+    { ch: 4, title: { tr: 'Monolith\'in hesap kodu ve sütunları siliniyor: geri dönüş yok (#91)', en: "The monolith's account code and columns are deleted: no way back (#91)" }, on: ['c_old', 'c_users'], tint: { c_old: 'red' },
+      tags: [[724, 270, { tr: 'geri dönüşün olmadığı nokta', en: 'point of no return' }, 'r'], [724, 296, { tr: 'V26: tablo + 3 sütun siliniyor', en: 'V26 drops a table and 3 columns' }, 'r']],
+      text: { tr: `<p>#91 monolith'in hesap kodunu siliyor: kimlik denetleyicisi ve servisi, yenileme belirteci sınıfları, imzalama ve anahtar sınıfları, anahtar seti uç noktası, parola şifreleyicisi, giriş sınırları ve dondurma ile dışa aktarma paketinin tamamı. V26 göçü <code>refresh_tokens</code> tablosunu ve <code>users</code>'ın <code>email</code>, <code>password_hash</code>, <code>role</code> sütunlarını siliyor; geriye <code>id</code>, <code>username</code>, <code>is_private</code>, <code>created_at</code> kalıyor.</p><p>V26'dan önce monolith'in kendi girişine dönmek mümkündü; sonrasında yok. Core'da anahtar seti adresi artık zorunlu: boş bırakılırsa uygulama açılırken hata veriyor.</p>`,
+              en: `<p>#91 deletes the monolith's account code: the auth controller and service, the refresh-token classes, the signing and key classes, the key-set endpoint, the password encoder, the sign-in limits and the whole freeze and export package. Migration V26 drops the <code>refresh_tokens</code> table and the <code>email</code>, <code>password_hash</code> and <code>role</code> columns of <code>users</code>; what is left is <code>id</code>, <code>username</code>, <code>is_private</code> and <code>created_at</code>.</p><p>Before V26 a rollback to the monolith's own sign-in was possible; after it there is none. The key-set address is required in core now: a blank value fails at startup.</p>` } },
+    { ch: 4, title: { tr: 'Monolith, core-service oluyor: eski adını koruyanlar ve nedeni (#92)', en: 'The monolith becomes core-service: what keeps its old name, and why (#92)' }, on: ['c_verify', 'c_users', 'c_posts', 'pg_core'], tint: { c_posts: 'green' },
+      tags: [[724, 270, { tr: 'jar: core-service-*.jar', en: 'jar: core-service-*.jar' }, 'g'], [724, 296, { tr: 'aynı kalan: DB, grup, paket', en: 'kept: DB, group ids, package' }, 'o']],
+      text: { tr: `<p>Yalnız bir ad değişikliği: <code>services/monolith</code> artık <code>services/core-service</code>; jar, <code>spring.application.name</code> ve metrik etiketi de öyle; konteyner <code>instaklon-app</code> yerine <code>instaklon-core-service</code>. Hiçbir istek başka yere gitmiyor.</p><p><b>Bilerek aynı kalanlar:</b> <code>instaklon</code> veritabanı, Kafka tüketici grubu kimlikleri, konu adları, Java paketi <code>com.instaklon</code>, Redis önekleri, metrik adları, outbox tabloları ve belirteç yayıncısı (issuer). Neden: yeni bir grup kimliğinin kaydedilmiş konumu yok, servis konularını baştan okuyup eski olayları yeniden uygulardı; öbürleri de ad değil veri ya da uyumluluk değişikliği olurdu. <code>bench/aggregate.py</code> eski konteyner adını eşliyor, böylece v4 ve v5 satırı tek satır kalıyor.</p>`,
+              en: `<p>A rename only: <code>services/monolith</code> is now <code>services/core-service</code>; so are the jar, <code>spring.application.name</code> and the metrics tag; the container <code>instaklon-app</code> became <code>instaklon-core-service</code>. No request goes anywhere different.</p><p><b>Deliberately kept:</b> the <code>instaklon</code> database, the Kafka consumer group ids, topic names, the Java package <code>com.instaklon</code>, Redis prefixes, metric names, outbox tables and the token issuer. Why: a new group id has no committed offsets, so the service would read its topics from the start and apply old events again; renaming the others would be a data or compatibility change, not a rename. <code>bench/aggregate.py</code> maps the old container name, so v4's row and v5's row stay one row.</p>` } },
+    /* 5 · Review */
+    { ch: 5, title: { tr: 'Sürüm sonu incelemesi: yeniden kullanılan belirteç artık zinciri iptal ediyor', en: 'End-of-version review: a reused refresh token now revokes the chain' }, still: 3300, on: ['i_ref', 'a_t1', 'a_t2', 'a_t3', 'a_thief', 'a_victim'], tint: { i_ref: 'green' },
+      pk: [['_c12', 500, 600, 'bad'], ['_c23', 1300, 600, 'bad'], ['_vt1', 2300, 800, 'req']],
+      phase: function (t) {
+        var a = { a_t1: 'green', a_t2: 'dim', a_t3: 'dim' };
+        if (t >= 500) a.a_t1 = 'orange';
+        if (t >= 1100) a.a_t2 = 'green';
+        if (t >= 1900) { a.a_t2 = 'orange'; a.a_t3 = 'green'; }
+        if (t >= 3100) { a.a_t1 = 'red'; a.a_t2 = 'red'; a.a_t3 = 'red'; }
+        return a;
+      },
+      tags: [[724, 482, { tr: 'tolerans süresinin içinde de', en: 'inside the 60 s window too' }, 'r'], [724, 508, { tr: 'T1, T2, T3: zincir iptal', en: 'T1, T2, T3: chain revoked' }, 'r']],
+      text: { tr: `<p>Sürüm farkının tamamı ikinci, bağımsız bir gözden geçirenle salt okunur incelendi; her bulgu koda karşı elle doğrulandı. İlk bulgu (düzeltme #93): yenileme belirtecinin bir kopyasını çalan <b>hırsız</b>, T1'i 60 saniyelik tolerans süresi içinde iki kez döndürebiliyordu (T1 → T2 → T3). Kurbanın elindeki T1 o zaman sıradan bir ret gibi görünüyor, hırsızın T3'ü ise canlı kalıyordu: kurban oturumdan atılıyor, hırsız oturumu koruyordu.</p><p>Şimdi, döndürülmüş ve kaybolmuş bir cevabın yeniden denemesi olmayan bir belirteç yeniden sunulursa <b>tüm zincir iptal ediliyor</b> (T1, T2, T3), tolerans süresinin içinde de dışında da. Gerçekten kaybolmuş bir cevabın yeniden denemesi eskisi gibi aynı yeni belirteçle cevaplanıyor.</p>`,
+              en: `<p>The whole diff from the v4 release was reviewed read-only by a second, independent reviewer; every finding was checked against the code. The first one (fixed in #93): a <b>thief</b> with a copy of a refresh token could rotate it twice inside the 60-second window (T1 to T2 to T3). The victim's T1 then looked like a plain refusal while the thief's T3 stayed alive: the victim was signed out and the thief kept the session.</p><p>Now a rotated token that is presented again, and is not a retry of a lost reply, <b>revokes the whole chain</b> (T1, T2 and T3), inside the grace window as well as after it. A real retry of a lost reply is still answered with the same successor.</p>` } },
+    { ch: 5, title: { tr: 'Veritabanı bir an kesilince user-events artık ölü mektuba gitmiyor', en: 'A database blink no longer dead-letters user-events' }, on: ['kafka', 'c_users', 'pg_core'], tint: { pg_core: 'red', c_users: 'orange' },
+      pk: [['kCore', 0, 600, 'ev', 1800], ['pgCore', 700, 800, 'bad', 1800]],
+      tags: [[724, 270, { tr: 'sınırsız yeniden deneme', en: 'retried without limit' }, 'o'], [724, 296, { tr: 'bekleme en çok 10 sn', en: 'back-off capped at 10 s' }, 'o'], [724, 322, { tr: 'başka hatalar: ölü mektup', en: 'other errors: dead-letter' }, 'k']],
+      text: { tr: `<p>Core'un veritabanı bir an kesilirken kayıt olan bir kullanıcı yine de core'a ulaşmalı. Eskiden, işlenemeyen bir kayıt yaklaşık 7 saniyelik denemeden sonra ölü mektup (dead-letter) konusuna gidiyordu. Şimdi bir kayıt <b>yalnızca veritabanına ulaşılamadığı için</b> işlenemiyorsa sınırsız yeniden deneniyor (aynı bekleme düzeni, en çok 10 sn). Diğer hatalar eskisi gibi sınırlı deneme ve ölü mektup konusuyla ilerliyor.</p><p>Bu, ortak outbox kütüphanesini kullanan her tüketici için geçerli: core-service, notification-service ve diğerleri.</p>`,
+              en: `<p>A user who registers while core's database blinks must still reach core. Before, a record that failed was dead-lettered after about 7 seconds of retries. Now a record that fails <b>only because the database cannot be reached</b> is retried without limit (the same back-off, capped at 10 s). Other failures keep the bounded retries and the dead-letter topic.</p><p>This holds for every consumer that uses the shared outbox library: core-service, notification-service and the others.</p>` } },
+    { ch: 5, title: { tr: 'Yazarı henüz gelmemiş gönderi: 503 ve Retry-After 2', en: 'A post before its author reached core: 503 and Retry-After 2' }, on: ['client', 'g_rc', 'c_posts', 'c_users'], tint: { c_posts: 'red', c_users: 'orange' },
+      pk: [['cGc', 0, 700, 'req', 2400], ['gwCore', 700, 500, 'bad', 2400]],
+      tags: [[724, 270, { tr: '503 + Retry-After: 2', en: '503 + Retry-After: 2' }, 'r'], [724, 296, { tr: 'hiçbir şey kaydedilmez', en: 'nothing saved or claimed' }, 'o']],
+      text: { tr: `<p>Eskiden, yazarının satırı henüz <code>user-events</code> ile gelmemiş bir kullanıcı gönderi oluşturursa, gönderi yazarın adı olmadan moderasyona gidiyor ve süpürücüyü bekliyordu. Şimdi core <b>503</b> ve <code>Retry-After: 2</code> ile cevap veriyor; hiçbir şey kaydedilmiyor, hiçbir medya anahtarı sahiplenilmiyor.</p><p>Bu pencerenin ne kadar sürdüğü 20. adımda ölçülüyor.</p>`,
+              en: `<p>Before, a post by an author whose row had not yet arrived from <code>user-events</code> went to moderation without the author's name and waited for the sweeper. Now core answers <b>503</b> with <code>Retry-After: 2</code>; nothing is saved and no media key is claimed.</p><p>How long this window lasts is measured in step 20.</p>` } },
+    { ch: 5, title: { tr: 'Takip, onay, yorum ve bildirimi tek işlemde; portlar yalnız 127.0.0.1\'de', en: 'Follow, approve and comment with their notification in one transaction; ports on 127.0.0.1' }, on: ['c_posts', 'pg_core'], tint: { pg_core: 'green' },
+      pk: [['pgCore', 0, 900, 'req', 1800]],
+      tags: [[724, 270, { tr: 'değişiklik + bildirim: tek işlem', en: 'change + notification: one commit' }, 'g'], [724, 296, { tr: 'portlar yalnız 127.0.0.1', en: 'ports on 127.0.0.1 only' }, 'g']],
+      text: { tr: `<p>Takip, onay ve yorum artık bildirimlerini (bir outbox satırı) değişiklikle <b>aynı işlemde</b> yazıyor: ikisi birlikte kaydedilir ya da hiçbiri.</p><p>Kurulum tarafı: altyapı portları ve gateway yalnızca <code>127.0.0.1</code>'de yayınlanıyor; CI artık ölçüm compose dosyasını da doğruluyor; README ve <code>bench/README.md</code> v5'e getirildi; identity-service'in kullanılmayan Kafka tüketici ayarları kaldırıldı.</p>`,
+              en: `<p>Follow, approve and comment now write their notification (an outbox row) in the <b>same transaction</b> as the change: both are saved or neither is.</p><p>Setup: the infrastructure ports and the gateway are published on <code>127.0.0.1</code> only; CI also validates the benchmark compose overlay; the README and <code>bench/README.md</code> were brought up to v5; identity-service's unused Kafka consumer settings were removed.</p>` } },
+    { ch: 5, title: { tr: 'Açık kalanlar', en: 'What stays open' }, on: [],
+      tags: [[724, 270, { tr: 'portfolyo projesi, yayında değil', en: 'portfolio project, not deployed' }, 'k']],
+      text: { tr: `<p>Bilerek v5'ten sonraki ayrı bir sağlamlaştırma sürümüne bırakıldı, böylece v5'in ölçümü bölünmenin tek başına etkisini gösteriyor. v4'ten taşınanlar: soğuk bir media-service 300 ms'lik süreden yavaş; gRPC kimlik doğrulamasız; media-service'ten gelen bir sunucu hatası moderasyon olayını ölü mektuba yolluyor; media uzun kapalı kalırsa gönderiler PENDING kalıyor; Jaeger bellek sınırında.</p><p>v5'te bulunup düzeltilmeyenler: <code>PendingPostSweeper</code> #93'ten önce kaydedilmiş bir gönderiyi kullanıcı adı olmadan yeniden yollayabilir; arayüz 503 için genel bir hata gösteriyor; identity kapalıyken yapılan anahtar değişimi sonrasında yeni anahtarlı belirteç, identity dönene kadar 503 alır; kesinti yoklamasının bir kusuru var (21. adım); ortalama p95 ve yükleme p50'nin neden tahminden kötü çıktığı açıklanamadı.</p><p>Bu bir portfolyo projesi ve yayında değil; bunlar bilinen sınırlar, planlanmış üretim işi değil.</p>`,
+              en: `<p>Left on purpose for a separate hardening release after v5, so that v5's measurement shows the split alone. Carried over from v4: a cold media-service is slower than the 300 ms deadline; gRPC is unauthenticated; a server error from media-service dead-letters the moderation event; posts stay PENDING if media is down for long; Jaeger is at its memory limit.</p><p>New in v5, found and not fixed: <code>PendingPostSweeper</code> can resend a post saved before #93 with a null username; the frontend shows a generic error for 503; after a key rotation during an identity outage, a token with the new key gets 503 until identity is back; the outage probe has a defect (step 21); why mixed p95 and the upload p50 came out worse than predicted is unexplained.</p><p>This is a portfolio project and it is not deployed; these are known limits, not planned production work.</p>` } },
+    /* 6 · Benchmark */
+    { ch: 6, title: { tr: 'Beklenen yük: p95 11\'den 16 ms\'ye, tahmin tutmadı', en: 'Expected load: p95 from 11 to 16 ms, a miss' }, on: ['client', 'g_rc', 'c_posts'],
+      pk: [['cGc', 0, 700, 'req', 1000], ['gwCore', 700, 400, 'req', 1000]],
+      tags: [[724, 270, { tr: 'tahmin 11-13 ms: tutmadı', en: 'prediction 11 to 13 ms: miss' }, 'r']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([['v4 p95', 0, 64.7, '--muted', '11 ms'], [tr ? 'v5 koşu 1' : 'v5 run 1', 0, 100, '--orange-ink', '17 ms'], [tr ? 'v5 koşu 2' : 'v5 run 2', 0, 94.1, '--orange-ink', '16 ms'], [tr ? 'v5 koşu 3' : 'v5 run 3', 0, 76.5, '--orange-ink', '13 ms']]);
+        return tr
+          ? '<p>Zirvede saniyede 150 iterasyon: p50 4 ms, p95 <b>16 ms</b> (koşular 17, 16, 13), p99 81 ms (104, 81, 29), %0 hata, 429 durumlu 0 cevap. v4: p50 3, p95 11, p99 20. Tahmin 11-13 ms idi: <b>tutmadı, daha kötü çıktı</b>.</p>' + r + '<p class="note">3 koşunun ortancası. Nedeni bilinmiyor. v4\'ten farklar: bir JVM daha, pil gücü (v4 de pildeydi), koşular arası yayılma; hiçbiri ayrı bir koşuyla ayrılmadı.</p>'
+          : '<p>150 iterations per second at the peak: p50 4 ms, p95 <b>16 ms</b> (runs 17, 16, 13), p99 81 ms (104, 81, 29), 0% errors, 0 responses with status 429. v4: p50 3, p95 11, p99 20. The prediction was 11 to 13 ms: a <b>miss, in the bad direction</b>.</p>' + r + '<p class="note">Median of 3 runs. The cause is not known. Differences from v4 that could matter: one more JVM, battery power (v4 was on battery too), the spread between runs; none was separated by a run.</p>';
+      } },
+    { ch: 6, title: { tr: 'Yükleme p50 673\'ten 835 ms\'ye, bildirim yolu aynı', en: 'Upload p50 from 673 to 835 ms, the notification path the same' }, on: ['c_posts', 'kafka', 'n_cons', 'med_s'],
+      pk: [['kCore', 0, 500, 'ev', 1500], ['kNot', 500, 500, 'ev', 1500]],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([[tr ? 'v4 yükl.' : 'v4 upload', 0, 67.3, '--muted', '673 ms'], [tr ? 'v5 yükl.' : 'v5 upload', 0, 83.5, '--orange-ink', '835 ms'],
+                      [tr ? 'v4 bildirim' : 'v4 notif.', 0, 41.5, '--muted', '415 ms'], [tr ? 'v5 bildirim' : 'v5 notif.', 0, 41.7, '--orange-ink', '417 ms']]);
+        return tr
+          ? '<p>Yüklemeden yayına p50 <b>835 ms</b> (koşular 836, 784, 835; v4: 673), p95 1.092 (v4: 1.078). Tahmin "değişmez" idi: p50 için <b>tutmadı</b> (+162 ms), p95 yaklaşık aynı. Yedi beklenen-yük koşusunda p50 836, 784, 835, 675, 832, 836 ve 671 ms: gürültülü, aynı kod 671 de 836 da verebiliyor. Nedeni bilinmiyor.</p><p>Beğeniden bildirime p50 <b>417 ms</b> (v4: 415), p95 640 (v4: 639): <b>tuttu</b>.</p>' + r
+          : '<p>Upload to published p50 <b>835 ms</b> (runs 836, 784, 835; v4: 673), p95 1,092 (v4: 1,078). The prediction was "unchanged": a <b>miss for the p50</b> (+162 ms), the p95 about the same. Over the seven expected-load runs the p50 was 836, 784, 835, 675, 832, 836 and 671 ms: it is noisy, and the same code gives 671 as well as 836. The cause is not known.</p><p>Like to notification p50 <b>417 ms</b> (v4: 415), p95 640 (v4: 639): a <b>hit</b>.</p>' + r;
+      } },
+    { ch: 6, title: { tr: 'Aşırı yük: p95 912\'den 899 ms\'ye, core tavanda', en: 'Stress: p95 from 912 to 899 ms, core at its cap' }, on: ['client', 'g_rc', 'c_posts', 'pg_core', 'i_api'], tint: { c_posts: 'red', pg_core: 'orange', g_rc: 'orange' },
+      pk: [['cGc', 0, 500, 'bad', 120]],
+      tags: [[724, 270, { tr: 'core 1,84 / 1,75 çekirdek', en: 'core 1.84 of 1.75 cores' }, 'r'], [724, 296, { tr: '19 istek DB bağlantısı bekledi', en: '19 waiting for a DB connection' }, 'o'], [724, 322, { tr: 'identity 0,26 / 0,25', en: 'identity 0.26 of 0.25' }, 'o']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([['v4 p95', 0, 91.2, '--muted', '912 ms'], [tr ? 'v5 koşu 1' : 'v5 run 1', 0, 89.9, '--orange-ink', '899 ms'], [tr ? 'v5 koşu 2' : 'v5 run 2', 0, 74.9, '--orange-ink', '749 ms'], [tr ? 'v5 koşu 3' : 'v5 run 3', 0, 92.9, '--orange-ink', '929 ms']]);
+        return tr
+          ? '<p>Saniyede 1.500 iterasyonda p95 <b>899 ms</b> (v4: 912; koşular 899, 749, 929). Hata ve 429 yok; k6 iterasyonların %36,0, %29,0 ve %36,5\'ini düşürdü (v4: %37). Tahmin 900-1.100 idi: aralığın <b>hemen altında, daha iyi</b>.</p>' + r + '<p class="note">core-service tavanında (1,84 / 1,75 çekirdek) ve v4\'ün aksine veritabanı bağlantısı bekleyen istekler var (en çok 19). Core 0,25 CPU küçük olduğu halde p95\'in neden v4 ile aynı kaldığı sınanmadı.</p>'
+          : '<p>At 1,500 iterations per second p95 is <b>899 ms</b> (v4: 912; runs 899, 749, 929). No errors, no 429; k6 dropped 36.0%, 29.0% and 36.5% of the iterations (v4: 37%). The prediction was 900 to 1,100: <b>just below the range, which is better</b>.</p>' + r + '<p class="note">core-service is at its cap (1.84 of 1.75 cores) and, unlike in v4, requests waited for a database connection (19 at most). Why p95 stayed about the same as v4\'s with a core that is 0.25 CPU smaller was not tested.</p>';
+      } },
+    { ch: 6, title: { tr: 'Bellek: +245 MiB, altı JVM 3 GiB\'de, 84 MiB boşta', en: 'Memory: +245 MiB, six JVMs in 3 GiB, 84 MiB free' }, on: ['g_rc', 'i_api', 'i_ref', 'i_key', 'i_out', 'c_posts', 'n_cons', 'med_s', 'mod_s'], tint: { i_key: 'orange' },
+      tags: [[724, 270, { tr: 'identity 384,7 / 448 MiB', en: 'identity 384.7 of 448 MiB' }, 'o'], [724, 296, { tr: 'bütçenin 84 MiB\'ı boşta', en: '84 MiB of the budget free' }, 'k']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([['gateway', 0, 70.4, '--muted', '281.4/400'], ['core', 0, 64.5, '--muted', '516/800'], ['moderation', 0, 84.7, '--muted', '398/470'],
+                      [tr ? 'bildirim' : 'notif.', 0, 88.8, '--muted', '363.9/410'], ['media', 0, 76.7, '--muted', '352.8/460'], ['identity', 0, 85.9, '--orange-ink', '384.7/448']]);
+        return tr
+          ? '<p>Tüm konteynerler en çok <b>3.586 MiB</b> (v4: 3.341; <b>+245</b>). Tahmin +300 ile +400 idi: aralığın <b>altında, daha iyi</b>. Uygulama konteynerleri +391 MiB (identity-service\'in kendi 385 MiB\'ı dahil); fark, uygulama bütçesi dışındaki konteynerlerin v4\'ten düşük çıkmasından: Kafka 552,2 (647,6), Garage 20,5 (75,1), Prometheus 131 (146,4) MiB. Nedeni araştırılmadı.</p>' + r + '<p class="note">Altı limit 3.072 MiB\'ın 2.988\'ini kullanıyor. Hiçbir konteyner öldürülmedi, yeniden başlamadı. Ölçümde identity yalnız kurulumdaki kayıt ve girişlere cevap veriyor.</p>'
+          : '<p>All containers peak at <b>3,586 MiB</b> (v4: 3,341; <b>+245</b>). The prediction was +300 to +400: <b>below the range, which is better</b>. The application containers add up to +391 MiB (including identity-service\'s own 385 MiB); the difference is that the containers outside the application budget came out lower than in v4: Kafka 552.2 (647.6), Garage 20.5 (75.1), Prometheus 131 (146.4) MiB. Why was not investigated.</p>' + r + '<p class="note">The six limits use 2,988 of 3,072 MiB. Nothing was killed or restarted. In the benchmark identity only serves the setup registrations and logins.</p>';
+      } },
+    { ch: 6, title: { tr: 'Kayıttan core\'da görünmeye: p50 166 ms', en: 'Registration to visible in core: p50 166 ms' }, still: 800, on: ['i_out', 'kafka', 'c_users', 'client'], tint: { c_users: 'green' },
+      pk: [['userK', 0, 500, 'ev', 1800], ['kCore', 500, 500, 'ev', 1800]],
+      tags: [[724, 270, { tr: 'p50 166 · p95 531 · en çok 996 ms', en: 'p50 166 · p95 531 · max 996 ms' }, 'g'], [724, 296, { tr: 'üst sınır (yoklama yükü dahil)', en: 'upper bounds (probe overhead)' }, 'k'], [724, 322, { tr: '50 kayıttan 12\'si ilk denemede', en: '12 of 50 visible on first try' }, 'k']],
+      text: function () {
+        var tr = lang === 'tr';
+        var r = bars([['p50', 0, 16.6, '--green-ink', '166 ms'], ['p95', 0, 53.1, '--green-ink', '531 ms'], [tr ? 'en çok' : 'max', 0, 99.6, '--orange-ink', '996 ms']]);
+        return tr
+          ? '<p>50 kayıt; her birinden sonra, kayıt cevabının bitişinden başlayarak, <code>GET /api/users/me</code> 20 ms arayla 200 dönene kadar yoklandı. p50 <b>166 ms</b>, p95 <b>531 ms</b>, en çok <b>996 ms</b>; 12\'si ilk denemede göründü. Tahmin p50 300-700 ms idi: <b>daha iyi</b>.</p>' + r + '<p class="note">Zaman damgaları <code>python3</code> başlatılarak, yoklama <code>curl</code> ile alındığı için her değer biraz yoklama yükü içeriyor (en küçükler 38 ms): değerler üst sınır, kopyalama süresi değil. Bu pencerede gönderi 503 alır (13. adım).</p>'
+          : '<p>50 registrations, each followed by <code>GET /api/users/me</code> every 20 ms until it answers 200, timed from the end of the register response. p50 <b>166 ms</b>, p95 <b>531 ms</b>, max <b>996 ms</b>; 12 were visible on the first try. The prediction was p50 300 to 700 ms: <b>better</b>.</p>' + r + '<p class="note">The timestamps come from starting <code>python3</code> and the loop uses <code>curl</code>, so every value includes some probe overhead (the smallest are 38 ms): upper bounds, not exact copy times. A post in this window gets 503 (step 13).</p>';
+      } },
+    { ch: 6, title: { tr: 'identity-service 62 sn kapalı: mevcut belirteçler çalışıyor, giriş ve refresh 503', en: 'identity-service stopped for 62 s: existing tokens keep working, sign-in and refresh are 503' }, still: 600, on: ['client', 'g_auth', 'g_ri', 'g_rc', 'i_api', 'i_ref', 'i_key', 'c_verify', 'c_posts'], tint: { i_api: 'red', i_ref: 'red', i_key: 'red', g_ri: 'red' },
+      pk: [['cGi', 0, 700, 'bad', 2200], ['gwId', 700, 400, 'bad', 2200], ['cGc', 400, 700, 'req', 2200], ['gwCore', 1100, 500, 'req', 2200]],
+      tags: [[724, 270, { tr: 'akış + /users/me: 200', en: 'feed + /users/me: 200' }, 'g'], [724, 296, { tr: 'giriş, refresh: 503', en: 'sign-in, refresh: 503' }, 'r'], [724, 322, { tr: '62 sn kapalı, 52 sn açılış', en: '62 s down, 52 s to healthy' }, 'o'], [724, 348, { tr: 'ilk giriş 2,38 sn', en: 'first login 2.38 s' }, 'o']],
+      text: { tr: `<p>Normal yükte identity-service 60 sn'lik durdurma için kapatıldı (durdurmadan başlatmaya 62 sn). Yoklama, eldeki belirteçle her turda giriş, refresh, <code>GET /api/feed</code> ve <code>GET /api/users/me</code> istedi. <b>Akış ve <code>/api/users/me</code> bütün kesinti boyunca 200</b> verdi, k6 hata oranı <b>%0,00</b> kaldı: gateway ve core, daha önce aldıkları anahtar setini saklıyor. Giriş ve refresh 62 sn boyunca ve açılan 52 sn boyunca <b>503</b> verdi (giriş yaklaşık 2,0 sn sonra); arayüz 503'ü "oturum kapandı" saymıyor. Açıldıktan sonraki ilk giriş <b>2,38 sn</b> sürdü, sonra 0,15-0,41 sn.</p><p>Sonradan görülen refresh <b>401</b>'i yoklamanın kendi kusuru: dönen çerezi saklamadığı (<code>-c</code> eksik) için döndürülmüş belirteci yeniden sunuyor ve yeniden kullanım kuralını tetikliyor, yani bu 401 kuralın çalıştığını gösteriyor. Tarayıcı yeni çerezi saklar. Doğru çerezle kesintiden sonra refresh, geçiş provasında ölçüldü (20 oturumun 20'si).</p>`,
+              en: `<p>At normal load identity-service was stopped for 60 s (62 s from the stop to the start). Every round the probe, with a token it already had, tried login, refresh, <code>GET /api/feed</code> and <code>GET /api/users/me</code>. <b>The feed and <code>/api/users/me</code> answered 200 for the whole outage</b> and the k6 error rate stayed <b>0.00%</b>: the gateway and core keep the key set they already fetched. Login and refresh were <b>503</b> for the 62 s and for the 52 s it took to start (login after about 2.0 s); the frontend does not take a 503 for "signed out". The first login after it was healthy took <b>2.38 s</b>, then 0.15 to 0.41 s.</p><p>The refresh <b>401</b> seen afterwards is the probe's own defect: it did not keep the rotated cookie (<code>-c</code> is missing), so it presented a token it had already rotated, which fires the reuse rule. So that 401 shows the rule working; a browser stores the new cookie. A refresh after the restart with a correctly kept cookie was measured in the switch rehearsal (20 of 20 sessions).</p>` } },
+    { ch: 6, title: { tr: 'Tahmin tablosu: neler tuttu, neler kaçtı', en: 'The prediction table: hits and misses' }, on: [],
+      text: function () {
+        var tr = lang === 'tr';
+        function row(c, t, a, b) { return '<div class="pred">' + chip(c, t) + '<div><b>' + a + '</b><br><span class="note">' + b + '</span></div></div>'; }
+        var rows = tr ? [
+          row('miss', 'kaçtı, kötü', 'karma yük p95', 'tahmin 11-13 ms, ölçüm 16 ms (17, 16, 13)'),
+          row('miss', 'kaçtı, kötü', 'yükleme p50', 'tahmin "değişmez", ölçüm 835 ms (v4: 673)'),
+          row('hit', 'tuttu', 'beğeniden bildirime', 'tahmin "değişmez", ölçüm 417 ms (v4: 415)'),
+          row('good', 'kaçtı, iyi', 'aşırı yük p95', 'tahmin 900-1.100 ms, ölçüm 899 ms'),
+          row('good', 'kaçtı, iyi', 'bellek, tüm konteynerler', 'tahmin +300-400, ölçüm +245 MiB'),
+          row('good', 'kaçtı, iyi', 'kayıttan core\'da görünmeye', 'tahmin p50 300-700 ms, ölçüm 166 ms (üst sınır)'),
+          row('hit', 'tuttu', 'geçiş kesintisi', 'tahmin en çok 30 sn, kimse atılmadan; ölçüm 10,8 sn, 0 refresh 401 (ADR-0017 provası, burada yeniden ölçülmedi)')] : [
+          row('miss', 'miss, worse', 'mixed p95', 'predicted 11 to 13 ms, measured 16 ms (17, 16, 13)'),
+          row('miss', 'miss, worse', 'upload p50', 'predicted unchanged, measured 835 ms (v4: 673)'),
+          row('hit', 'hit', 'like to notification', 'predicted unchanged, measured 417 ms (v4: 415)'),
+          row('good', 'miss, better', 'stress p95', 'predicted 900 to 1,100 ms, measured 899 ms'),
+          row('good', 'miss, better', 'memory, all containers', 'predicted +300 to +400, measured +245 MiB'),
+          row('good', 'miss, better', 'registration to visible in core', 'predicted p50 300 to 700 ms, measured 166 ms (upper bound)'),
+          row('hit', 'hit', 'switch outage', 'predicted at most 30 s, nobody signed out; measured 10.8 s, 0 refresh 401 (ADR-0017 rehearsal, not re-measured here)')];
+        return rows.join('') + '<p class="note">' + (tr ? 'İki kötü kaçışın nedeni bilinmiyor.' : 'The cause of the two worse misses is not known.') + '</p>';
+      } }
+  ];
+
+  /* ---------- player ---------- */
+  var raf = null, t0 = 0, paused = false, pausedAt = 0, whole = false;
+  var chEl = document.getElementById('chapters'), dotsEl = document.getElementById('dots');
+  UI.chapters.forEach(function (c, i) {
+    var b = document.createElement('button'); b.type = 'button';
+    b.addEventListener('click', function () { go(S.findIndex(function (s) { return s.ch === i; })); });
+    chEl.appendChild(b);
+  });
+  S.forEach(function (s, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1;
+    b.addEventListener('click', function () { go(i); });
+    dotsEl.appendChild(b);
+  });
+  function clearLayer(g) { while (g.firstChild) g.removeChild(g.firstChild); }
+  function stepLength(s) { var end = 0; (s.pk || []).forEach(function (p) { end = Math.max(end, p[1] + p[2]); }); return Math.max(end, 1200) + 900; }
+  var WHOLE_IDX = 7;
+  function vi() { return whole ? WHOLE_IDX : cur; }
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.getElementById('h1').textContent = L(UI.h1);
+    document.getElementById('sub').textContent = L(UI.sub);
+    document.getElementById('svgTitle').textContent = L(UI.svg);
+    document.getElementById('prev').textContent = L(UI.prev);
+    document.getElementById('next').textContent = L(UI.next);
+    document.getElementById('replay').textContent = L(UI.replay);
+    document.getElementById('pause').textContent = paused ? L(UI.resume) : L(UI.pause);
+    document.getElementById('wholeBtn').textContent = L(UI.full);
+    document.getElementById('fsBtn').textContent = L(UI.fs);
+    document.getElementById('keys').textContent = L(UI.keys);
+    document.getElementById('footer').innerHTML = L(UI.footer);
+    document.getElementById('legend').innerHTML = UI.legend.map(function (x) { return '<span style="--c: var(' + x[0] + ')">' + L(x[1]) + '</span>'; }).join('');
+    Array.prototype.forEach.call(chEl.children, function (b, i) { b.textContent = L(UI.chapters[i]); });
+    Array.prototype.forEach.call(dotsEl.children, function (b, i) { b.setAttribute('aria-label', L(UI.step) + ' ' + (i + 1) + ': ' + L(S[i].title)); });
+    nodeTexts.forEach(function (p) { p[0].textContent = L(p[1]); });
+    document.getElementById('langTr').setAttribute('aria-current', String(lang === 'tr'));
+    document.getElementById('langEn').setAttribute('aria-current', String(lang === 'en'));
+    render(S[cur]);
+  }
+
+  function render(s) {
+    var i = vi();
+    groupEls.forEach(function (g) {
+      var on = vis(g[0], i);
+      g[1].setAttribute('class', 'group' + (on ? '' : ' off'));
+      g[2].setAttribute('class', 'glabel' + (on ? '' : ' off'));
+      g[2].textContent = L(g[0].label);
+    });
+    Object.keys(edgeEls).forEach(function (k) {
+      var m = EM[k] || {}, base = 'edge' + (m.dash === 1 ? ' key' : m.dash === 2 ? ' ev' : '');
+      edgeEls[k].setAttribute('class', base + (vis(m, i) ? '' : ' off'));
+    });
+    Object.keys(nodeEls).forEach(function (k) {
+      var g = nodeEls[k], n = N[k], cls = 'node';
+      var shown = vis(n, i);
+      if (!shown || (!whole && n.aux && s.on.indexOf(k) < 0) || (whole && n.aux)) cls += ' off';
+      else if (whole || s.on.indexOf(k) >= 0) cls += ' on';
+      else cls += ' dim';
+      if (!whole && s.tint && s.tint[k]) cls += ' tint-' + s.tint[k];
+      g.setAttribute('class', cls);
+    });
+    nodeTexts.forEach(function (p) { p[0].textContent = L(p[1]); });
+    clearLayer(gT);
+    if (!whole) (s.tags || []).forEach(function (t) { tag(t[0], t[1], L(t[2]), t[3]); });
+    document.getElementById('count').textContent = whole ? L({ tr: 'tüm diyagram', en: 'whole diagram' }) : L(UI.step) + ' ' + (cur + 1) + ' / ' + S.length + ' · ' + L(UI.chapters[s.ch]);
+    document.getElementById('stitle').textContent = whole ? L({ tr: 'Tüm diyagram: geçiş sırasında', en: 'The whole diagram, during the switch' }) : L(s.title);
+    document.getElementById('stext').innerHTML = whole
+      ? L({ tr: '<p>Her parça açık. Kesikli mavi çizgiler anahtar setinin (JWKS) alınışı, kesikli yeşiller <code>user-events</code> olayları. Bir adım düğmesine ya da bir yön tuşuna basınca adım adım gösterime dönersin.</p>', en: '<p>Every part is lit. Dashed blue lines are key-set (JWKS) fetches, dashed green ones are <code>user-events</code>. Press a step button or an arrow key to go back to the step-by-step view.</p>' })
+      : (typeof s.text === 'function' ? s.text() : L(s.text));
+    Array.prototype.forEach.call(dotsEl.children, function (b, k) { b.setAttribute('aria-current', String(!whole && k === cur)); });
+    Array.prototype.forEach.call(chEl.children, function (b, k) { b.setAttribute('aria-current', String(!whole && k === s.ch)); });
+    document.getElementById('prev').disabled = cur === 0;
+    document.getElementById('next').disabled = cur === S.length - 1;
+    document.getElementById('wholeBtn').setAttribute('aria-pressed', String(whole));
+  }
+
+  function applyPhase(s, t) {
+    if (!s.phase || whole) return;
+    var ph = s.phase(t);
+    Object.keys(ph).forEach(function (k) {
+      var g = nodeEls[k]; if (!g) return;
+      g.setAttribute('class', 'node ' + (ph[k] === 'dim' ? 'dim' : 'on tint-' + ph[k]));
+    });
+  }
+  function drawPackets(s, t) {
+    clearLayer(gP);
+    if (whole) return;
+    applyPhase(s, t);
+    var len = stepLength(s);
+    (s.pk || []).forEach(function (p) {
+      var pts = E[p[0]], st0 = p[1], dur = p[2], color = cssv(COL[p[3]] || '--ink'), every = p[4];
+      var times = [st0];
+      if (every) for (var k = st0 + every; k < len; k += every) times.push(k);
+      times.forEach(function (st) {
+        var f = (t - st) / dur;
+        if (f < 0 || f > 1) return;
+        var pt = pointAt(pts, f);
+        el('circle', { cx: pt[0], cy: pt[1], r: 6, fill: color, class: 'pk' }, gP);
+      });
+    });
+  }
+  function loop(now) { var s = S[cur]; drawPackets(s, (now - t0) % stepLength(s)); raf = requestAnimationFrame(loop); }
+  function start() {
+    if (raf) cancelAnimationFrame(raf);
+    clearLayer(gP);
+    if (whole) { whole = false; render(S[cur]); }
+    paused = false; document.getElementById('pause').textContent = L(UI.pause);
+    if (reduce) { drawPackets(S[cur], S[cur].still !== undefined ? S[cur].still : stepLength(S[cur]) * 0.5); return; }
+    t0 = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  function togglePause() {
+    if (reduce || whole) return;
+    var b = document.getElementById('pause');
+    if (!paused) { paused = true; pausedAt = performance.now(); cancelAnimationFrame(raf); raf = null; b.textContent = L(UI.resume); }
+    else { paused = false; t0 += performance.now() - pausedAt; raf = requestAnimationFrame(loop); b.textContent = L(UI.pause); }
+  }
+  function go(i) {
+    if (i < 0 || i >= S.length) return;
+    whole = false; cur = i; render(S[cur]); start();
+    try { localStorage.setItem('v5-step', String(cur)); } catch (e) {}
+  }
+  function showWhole() {
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+    whole = true; paused = false; document.getElementById('pause').textContent = L(UI.pause);
+    clearLayer(gP); render(S[cur]);
+  }
+  function toggleFull() {
+    var st = document.getElementById('stage');
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (st.requestFullscreen) st.requestFullscreen();
+    } catch (e) {}
+  }
+  function setLang(l) {
+    lang = l; try { localStorage.setItem('v5-lang', l); } catch (e) {}
+    if (location.hash !== '#' + l) history.replaceState(null, '', '#' + l);
+    applyLang();
+  }
+  document.getElementById('langTr').addEventListener('click', function () { setLang('tr'); });
+  document.getElementById('langEn').addEventListener('click', function () { setLang('en'); });
+  window.addEventListener('hashchange', function () { var m = /^#(tr|en)(?:-(\d+))?$/.exec(location.hash); if (m) { lang = m[1]; applyLang(); if (m[2]) go(parseInt(m[2], 10) - 1); } });
+  document.getElementById('prev').addEventListener('click', function () { go(cur - 1); });
+  document.getElementById('next').addEventListener('click', function () { go(cur + 1); });
+  document.getElementById('replay').addEventListener('click', start);
+  document.getElementById('pause').addEventListener('click', togglePause);
+  document.getElementById('wholeBtn').addEventListener('click', function () { if (whole) start(); else showWhole(); });
+  document.getElementById('fsBtn').addEventListener('click', toggleFull);
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight') { go(cur + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { go(cur - 1); e.preventDefault(); }
+    else if (e.key === 'r' || e.key === 'R') start();
+    else if (e.key === '0') { if (whole) start(); else showWhole(); }
+    else if (e.key === ' ') { togglePause(); e.preventDefault(); }
+  });
+  var saved = 0; try { saved = parseInt(localStorage.getItem('v5-step') || '0', 10) || 0; } catch (e) {}
+  if (hashStep !== null) saved = hashStep;
+  cur = Math.min(Math.max(saved, 0), S.length - 1);
+  applyLang(); start();
+})();
+</script>
+
+</body>
+</html>
