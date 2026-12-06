@@ -44,7 +44,7 @@ is not raised without a decision.
 
 ## Step-by-step explainer
 
-[`v3-notification-service.explainer.html`](v3-notification-service.explainer.html) follows one like through the four
+[`v3-notification-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v3-notification-service.explainer.html) follows one like through the four
 migration steps (shadow service, user names, import and switch of the reads, deletion of the old code) and then the
 benchmark, in 16 animated steps on one diagram. It is a single self-contained file in Turkish and English (the buttons at
 the top switch); download it or open it from a clone in any browser. `#en-8` at the end of the address opens step 8 in

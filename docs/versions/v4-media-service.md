@@ -52,7 +52,7 @@ changed after any run.
 
 ## Step-by-step explainer
 
-[`v4-media-service.explainer.html`](v4-media-service.explainer.html) follows one photo through the migration steps (shadow
+[`v4-media-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v4-media-service.explainer.html) follows one photo through the migration steps (shadow
 service and contract, ownership copy, memory budget, moderation and the monolith over gRPC, the two-step upload, deletion
 of the old code, the end-of-version review) and then the benchmark and the outage run, in 22 animated steps on one diagram.
 It is a single self-contained file in Turkish and English (the buttons at the top switch); download it or open it from a

@@ -28,7 +28,7 @@ moderation-service 1 CPU / 512 MiB.
 
 ## Step-by-step explainer
 
-[`v1-moderation-service.explainer.html`](v1-moderation-service.explainer.html) walks through v1 in 18 animated steps on
+[`v1-moderation-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v1-moderation-service.explainer.html) walks through v1 in 18 animated steps on
 one diagram: the journey of one upload, what happens when something breaks, and what the benchmark measured. It is a
 single self-contained file (English and Turkish); download it or open it from a clone in any browser. `#en-8` or `#tr-8`
 at the end of the address opens a given step in a given language. Selected steps:
