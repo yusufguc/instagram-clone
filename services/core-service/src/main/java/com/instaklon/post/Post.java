@@ -59,7 +59,9 @@ public class Post {
 	@PrePersist
 	void onCreate() {
 		if (createdAt == null) {
-			createdAt = Instant.now();
+			// Postgres keeps microseconds and rounds the rest. Cut here, the value in memory (which goes into the
+			// post-uploaded event, in milliseconds) is the one the row will hold, instead of one millisecond off now and then.
+			createdAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 		}
 		if (moderationRequestedAt == null) {
 			moderationRequestedAt = createdAt;
