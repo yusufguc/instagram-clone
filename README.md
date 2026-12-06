@@ -1,12 +1,16 @@
 # InstaKlon
 
-An Instagram-style photo app (Spring Boot + React), built as a monolith and split into six services one at a time, with the
-same load test run after every step.
+A monolith split into six services, one at a time, with the same load test after every split to show what each one cost.
+The app is an Instagram-style photo feed, built with Spring Boot and React.
 
 [![CI](https://github.com/yusufguc/instagram-clone/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yusufguc/instagram-clone/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Java 21](https://img.shields.io/badge/Java-21-orange.svg)
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.1-6db33f.svg)
+
+<p align="center">
+  <img src="docs/img/architecture.png" alt="The six services, how they talk (gateway, gRPC, Kafka topics) and the p95 latency of every version under load" width="100%">
+</p>
 
 <p align="center">
   <img src="docs/img/feed-desktop.png" alt="The feed on a desktop screen" width="62%">
