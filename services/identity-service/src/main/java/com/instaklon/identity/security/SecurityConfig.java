@@ -30,7 +30,7 @@ public class SecurityConfig {
 		this.userDetailsService = userDetailsService;
 	}
 
-	// The default strength (10), as in the monolith, so a sign-in costs the same here. The copied hashes verify whatever the strength:
+	// The default strength (10), the same as the hashes were made with before accounts moved here from the monolith (now core-service), so a sign-in costs the same. The copied hashes verify whatever the strength:
 	// the cost is stored in each hash ($2a$10$...), and the encoder reads it from there (ADR-0017 step 4).
 	@Bean
 	public PasswordEncoder passwordEncoder() {
