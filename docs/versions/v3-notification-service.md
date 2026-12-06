@@ -36,15 +36,15 @@ is not raised without a decision.
 
 | PR | What it did |
 |---|---|
-| [#69](https://github.com/yusufguc/instagram-clone/pull/69) | notification-service in shadow mode: it reads the `notifications` topic with its own consumer group into its own table ([ADR-0013](../adr/0013-notification-service.md)) |
-| [#70](https://github.com/yusufguc/instagram-clone/pull/70) | `user-events`: the monolith publishes every user on a compacted topic (and seeds the existing ones), the service keeps a copy of the names |
-| [#71](https://github.com/yusufguc/instagram-clone/pull/71) | The monolith's existing notifications are copied once into the service, and the gateway routes `/api/notifications/**` to it |
-| [#72](https://github.com/yusufguc/instagram-clone/pull/72) | The monolith's notification read side is deleted (its table stays as an archive, a guard test keeps it that way); each service publishes its own OpenAPI document and `gen:api` joins them |
+| [#69](https://github.com/yusufguc/monolith-to-microservices/pull/69) | notification-service in shadow mode: it reads the `notifications` topic with its own consumer group into its own table ([ADR-0013](../adr/0013-notification-service.md)) |
+| [#70](https://github.com/yusufguc/monolith-to-microservices/pull/70) | `user-events`: the monolith publishes every user on a compacted topic (and seeds the existing ones), the service keeps a copy of the names |
+| [#71](https://github.com/yusufguc/monolith-to-microservices/pull/71) | The monolith's existing notifications are copied once into the service, and the gateway routes `/api/notifications/**` to it |
+| [#72](https://github.com/yusufguc/monolith-to-microservices/pull/72) | The monolith's notification read side is deleted (its table stays as an archive, a guard test keeps it that way); each service publishes its own OpenAPI document and `gen:api` joins them |
 | this PR | The benchmark with the four-way budget split, this report and the explainer |
 
 ## Step-by-step explainer
 
-[`v3-notification-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v3-notification-service.explainer.html) follows one like through the four
+[`v3-notification-service.explainer.html`](https://yusufguc.github.io/monolith-to-microservices/versions/v3-notification-service.explainer.html) follows one like through the four
 migration steps (shadow service, user names, import and switch of the reads, deletion of the old code) and then the
 benchmark, in 16 animated steps on one diagram. It is a single self-contained file in Turkish and English (the buttons at
 the top switch); download it or open it from a clone in any browser. `#en-8` at the end of the address opens step 8 in

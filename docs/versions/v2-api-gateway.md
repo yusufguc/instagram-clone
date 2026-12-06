@@ -21,15 +21,15 @@ api-gateway 0.75 CPUs / 384 MiB and moderation-service 0.5 CPUs / 512 MiB.
 
 | PR | What it did |
 |---|---|
-| [#63](https://github.com/yusufguc/instagram-clone/pull/63) | The gateway skeleton: Spring Cloud Gateway on :8080, routes to the monolith (now :8082), CORS moved to the gateway, trusted forwarded headers ([ADR-0009](../adr/0009-api-gateway.md)) |
-| [#64](https://github.com/yusufguc/instagram-clone/pull/64) | RS256 access tokens and a JWKS endpoint in the monolith, key rotation ([ADR-0010](../adr/0010-rs256-access-tokens-and-jwks.md)) |
-| [#65](https://github.com/yusufguc/instagram-clone/pull/65) | Edge authentication against the JWKS, a per-user rate limit in Redis, tracing from the gateway ([ADR-0011](../adr/0011-edge-authentication-and-rate-limit.md)) |
-| [#66](https://github.com/yusufguc/instagram-clone/pull/66) | The admin review queue moves to moderation-service; the gateway routes it ([ADR-0012](../adr/0012-admin-review-in-moderation-service.md)) |
+| [#63](https://github.com/yusufguc/monolith-to-microservices/pull/63) | The gateway skeleton: Spring Cloud Gateway on :8080, routes to the monolith (now :8082), CORS moved to the gateway, trusted forwarded headers ([ADR-0009](../adr/0009-api-gateway.md)) |
+| [#64](https://github.com/yusufguc/monolith-to-microservices/pull/64) | RS256 access tokens and a JWKS endpoint in the monolith, key rotation ([ADR-0010](../adr/0010-rs256-access-tokens-and-jwks.md)) |
+| [#65](https://github.com/yusufguc/monolith-to-microservices/pull/65) | Edge authentication against the JWKS, a per-user rate limit in Redis, tracing from the gateway ([ADR-0011](../adr/0011-edge-authentication-and-rate-limit.md)) |
+| [#66](https://github.com/yusufguc/monolith-to-microservices/pull/66) | The admin review queue moves to moderation-service; the gateway routes it ([ADR-0012](../adr/0012-admin-review-in-moderation-service.md)) |
 | this PR | The gateway answers 503 (service down or too slow) and 502 (unusable answer) instead of 500, the final budget split, the benchmark, this report and the explainer |
 
 ## Step-by-step explainer
 
-[`v2-api-gateway.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v2-api-gateway.explainer.html) follows one request through the gateway (CORS, token
+[`v2-api-gateway.explainer.html`](https://yusufguc.github.io/monolith-to-microservices/versions/v2-api-gateway.explainer.html) follows one request through the gateway (CORS, token
 check against the keys, rate limit bucket in Redis, trace, route), then the admin path through moderation-service and
 Kafka, what happens when the monolith, the keys or Redis are down, and the benchmark, in 17 animated steps on one
 diagram. It is a single self-contained file (English); download it or open it from a clone in any browser. `#8` at the

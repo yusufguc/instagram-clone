@@ -19,16 +19,16 @@ moderation-service 1 CPU / 512 MiB.
 
 | PR | What it did |
 |---|---|
-| [#56](https://github.com/yusufguc/instagram-clone/pull/56) | Multi-module Maven build; the application moves to `services/monolith` with no code change |
-| [#57](https://github.com/yusufguc/instagram-clone/pull/57) | `libs/events`: event contracts and logical type names on the wire ([ADR-0006](../adr/0006-shared-libraries-hold-contracts.md)) |
-| [#58](https://github.com/yusufguc/instagram-clone/pull/58) | `libs/outbox`: the transactional outbox as a shared library, one table per service |
-| [#59](https://github.com/yusufguc/instagram-clone/pull/59) | moderation-service with its own database; the monolith only applies verdicts ([ADR-0007](../adr/0007-extract-moderation-service.md)) |
-| [#60](https://github.com/yusufguc/instagram-clone/pull/60) | Distributed tracing with OpenTelemetry and Jaeger, trace context carried through the outbox ([ADR-0008](../adr/0008-distributed-tracing.md)) |
-| [#61](https://github.com/yusufguc/instagram-clone/pull/61) | Benchmark with the split budget, this report, the explainer |
+| [#56](https://github.com/yusufguc/monolith-to-microservices/pull/56) | Multi-module Maven build; the application moves to `services/monolith` with no code change |
+| [#57](https://github.com/yusufguc/monolith-to-microservices/pull/57) | `libs/events`: event contracts and logical type names on the wire ([ADR-0006](../adr/0006-shared-libraries-hold-contracts.md)) |
+| [#58](https://github.com/yusufguc/monolith-to-microservices/pull/58) | `libs/outbox`: the transactional outbox as a shared library, one table per service |
+| [#59](https://github.com/yusufguc/monolith-to-microservices/pull/59) | moderation-service with its own database; the monolith only applies verdicts ([ADR-0007](../adr/0007-extract-moderation-service.md)) |
+| [#60](https://github.com/yusufguc/monolith-to-microservices/pull/60) | Distributed tracing with OpenTelemetry and Jaeger, trace context carried through the outbox ([ADR-0008](../adr/0008-distributed-tracing.md)) |
+| [#61](https://github.com/yusufguc/monolith-to-microservices/pull/61) | Benchmark with the split budget, this report, the explainer |
 
 ## Step-by-step explainer
 
-[`v1-moderation-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v1-moderation-service.explainer.html) walks through v1 in 18 animated steps on
+[`v1-moderation-service.explainer.html`](https://yusufguc.github.io/monolith-to-microservices/versions/v1-moderation-service.explainer.html) walks through v1 in 18 animated steps on
 one diagram: the journey of one upload, what happens when something breaks, and what the benchmark measured. It is a
 single self-contained file (English and Turkish); download it or open it from a clone in any browser. `#en-8` or `#tr-8`
 at the end of the address opens a given step in a given language. Selected steps:

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | `v5` |
-| Measured commit | `e694d9b` = `main` `ff0a403` (after [#93](https://github.com/yusufguc/instagram-clone/pull/93)) plus one commit that only changes `bench/run.sh`; the application code is identical to `ff0a403`. The rebase merge of [#94](https://github.com/yusufguc/instagram-clone/pull/94) made `e694d9b` into `ad53ad3` on `main` (the same tree); the result folders keep the name of the commit that was run. The benchmark and report PR only adds `bench/results/` and documents |
+| Measured commit | `e694d9b` = `main` `ff0a403` (after [#93](https://github.com/yusufguc/monolith-to-microservices/pull/93)) plus one commit that only changes `bench/run.sh`; the application code is identical to `ff0a403`. The rebase merge of [#94](https://github.com/yusufguc/monolith-to-microservices/pull/94) made `e694d9b` into `ad53ad3` on `main` (the same tree); the result folders keep the name of the commit that was run. The benchmark and report PR only adds `bench/results/` and documents |
 | Date | 2026-12-06 |
 | Services | 6 applications: api-gateway + core-service (the former monolith) + moderation-service + notification-service + media-service + identity-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
 | Results | [`bench/results/v5/`](../../bench/results/v5/) |
@@ -24,7 +24,7 @@ MiB ([ADR-0017](../adr/0017-identity-service.md), "Budget for v5"); identity-ser
 ## Prediction (written before measuring)
 
 Written before any v5 measurement, in [ADR-0017](../adr/0017-identity-service.md) under "Prediction (checked in step 7)",
-commit `25be5b6` (2026-12-03, [#86](https://github.com/yusufguc/instagram-clone/pull/86)). Quoted here unchanged:
+commit `25be5b6` (2026-12-03, [#86](https://github.com/yusufguc/monolith-to-microservices/pull/86)). Quoted here unchanged:
 
 > Normal load p95 11 → 11–13 ms, upload → published and like → notification unchanged, stress p95 912 → 900–1,100 ms,
 > all containers +300–400 MiB, registration → visible in core p50 300–700 ms, switch outage ≤ 30 s with nobody signed
@@ -46,19 +46,19 @@ The prediction table above is the one in the ADR; it was not changed after any r
 
 | PR | What it did |
 |---|---|
-| [#86](https://github.com/yusufguc/instagram-clone/pull/86) | identity-service in shadow mode (no traffic) and [ADR-0017](../adr/0017-identity-service.md), with the prediction (step 1) |
-| [#87](https://github.com/yusufguc/instagram-clone/pull/87) | identity's auth API (register, sign in, refresh, sign out), the key set, the sign-in limits and `user-events` (step 2) |
-| [#88](https://github.com/yusufguc/instagram-clone/pull/88) | core learns users from `user-events`, drops the foreign keys to `users` and verifies tokens through the key set (step 3) |
-| [#89](https://github.com/yusufguc/instagram-clone/pull/89) | Dormant preparation of the switch: one persistent signing key, the auth freeze, the export and the import, a parity script (step 4a) |
-| [#90](https://github.com/yusufguc/instagram-clone/pull/90) | The switch: gateway route to identity-service, key set, frozen monolith, switch script and rehearsal (step 4b) |
-| [#91](https://github.com/yusufguc/instagram-clone/pull/91) | The monolith's account code and columns are removed, the point of no return (step 5) |
-| [#92](https://github.com/yusufguc/instagram-clone/pull/92) | The monolith is renamed core-service (step 6) |
-| [#93](https://github.com/yusufguc/instagram-clone/pull/93) | Fixes from the end-of-version review (below) |
-| [#94](https://github.com/yusufguc/instagram-clone/pull/94) | The benchmark, this report and the explainer |
+| [#86](https://github.com/yusufguc/monolith-to-microservices/pull/86) | identity-service in shadow mode (no traffic) and [ADR-0017](../adr/0017-identity-service.md), with the prediction (step 1) |
+| [#87](https://github.com/yusufguc/monolith-to-microservices/pull/87) | identity's auth API (register, sign in, refresh, sign out), the key set, the sign-in limits and `user-events` (step 2) |
+| [#88](https://github.com/yusufguc/monolith-to-microservices/pull/88) | core learns users from `user-events`, drops the foreign keys to `users` and verifies tokens through the key set (step 3) |
+| [#89](https://github.com/yusufguc/monolith-to-microservices/pull/89) | Dormant preparation of the switch: one persistent signing key, the auth freeze, the export and the import, a parity script (step 4a) |
+| [#90](https://github.com/yusufguc/monolith-to-microservices/pull/90) | The switch: gateway route to identity-service, key set, frozen monolith, switch script and rehearsal (step 4b) |
+| [#91](https://github.com/yusufguc/monolith-to-microservices/pull/91) | The monolith's account code and columns are removed, the point of no return (step 5) |
+| [#92](https://github.com/yusufguc/monolith-to-microservices/pull/92) | The monolith is renamed core-service (step 6) |
+| [#93](https://github.com/yusufguc/monolith-to-microservices/pull/93) | Fixes from the end-of-version review (below) |
+| [#94](https://github.com/yusufguc/monolith-to-microservices/pull/94) | The benchmark, this report and the explainer |
 
 ## Step-by-step explainer
 
-[`v5-identity-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v5-identity-service.explainer.html) follows one account through the migration steps
+[`v5-identity-service.explainer.html`](https://yusufguc.github.io/monolith-to-microservices/versions/v5-identity-service.explainer.html) follows one account through the migration steps
 (why accounts move and what stays, the shadow service and its API, core learning users from `user-events`, the switch, the
 deletion of the old code, the rename, the end-of-version review) and then the benchmark, the outage run and the prediction
 table, in 22 animated steps on one diagram. It is a single self-contained file in Turkish and English (the buttons at the
@@ -143,7 +143,7 @@ package and the token issuer: renaming them would be a data or compatibility cha
 |---|---:|---:|---:|---:|---:|---:|
 | Backend tests | 262, 0 failures | 315, 0 failures (CI) | 436, 0 failures (local) | 487, 0 failures (local) | 600, 0 failures (local) | **699, 0 failures (local full run on the fix branch of #93)** |
 | Frontend tests | n/a | n/a | 323 | 323, 0 failures (vitest, 27 files) | 327, 0 failures (vitest) | **not run for v5** (the frontend was untouched in #93; its CI job passed) |
-| CI `test` job | 4 min 39 s | 5 min 06 s | not measured | 7 min 43 s | 8 min 45 s | **11 min 0 s** (CI run 47359639223, [#93](https://github.com/yusufguc/instagram-clone/pull/93); the job, not the workflow) |
+| CI `test` job | 4 min 39 s | 5 min 06 s | not measured | 7 min 43 s | 8 min 45 s | **11 min 0 s** (CI run 47359639223, [#93](https://github.com/yusufguc/monolith-to-microservices/pull/93); the job, not the workflow) |
 | Backend coverage | 92.1% lines | not re-measured | not re-measured | not re-measured | not re-measured | not re-measured |
 
 The 699 backend tests split by module as events 19, outbox 26, core-service 295, moderation 55, notification 37, media 78,
@@ -154,7 +154,7 @@ identity 116 and gateway 73 (the figures in the description of #93). The same jo
 
 As in v4, before measuring, the whole diff from the v4 release to `main` (`v4..main`) was reviewed read-only by a second,
 independent reviewer. Every finding was verified against the code before anything was changed. Found and fixed in
-[#93](https://github.com/yusufguc/instagram-clone/pull/93), before the measured runs:
+[#93](https://github.com/yusufguc/monolith-to-microservices/pull/93), before the measured runs:
 
 1. **identity: a rotated refresh token that is reused, and is not a retry of a lost reply, now revokes the whole chain, inside
    the 60-second grace window too.** Before, a thief who was two rotations ahead kept the session while the victim was signed
@@ -187,7 +187,7 @@ Known limits, written down and not fixed, are under "Open issues" below.
 - **Own database and ports.** identity-service has its own database `identity_bench`, owned by its own database user, dropped
   and recreated with the other four before every run; its ports (`8086`, management `8096`) are in the harness's list of
   ports that must be free.
-- **Compose and CI** ([#93](https://github.com/yusufguc/instagram-clone/pull/93)): infrastructure ports are published on
+- **Compose and CI** ([#93](https://github.com/yusufguc/monolith-to-microservices/pull/93)): infrastructure ports are published on
   `127.0.0.1` only, and CI validates the bench overlay (`docker compose ... config --quiet`). `bench/README.md` is up to date.
 - **The renamed container.** `bench/aggregate.py` maps the old container name `instaklon-app` to `instaklon-core-service`, so
   v4's row and v5's row are one row.
@@ -327,7 +327,7 @@ What it shows:
 - **The 401 on refresh after the restart is a defect of the probe, not evidence that users were signed out.** The probe sends
   the refresh cookie with `curl -b` but never stores the rotated cookie (`-c` is missing), so after its first successful
   refresh ("before", 200) it kept presenting the token it had just rotated. Once outside the 60-second grace window, a rotated
-  token that is presented again is treated as reuse (the rule that [#93](https://github.com/yusufguc/instagram-clone/pull/93)
+  token that is presented again is treated as reuse (the rule that [#93](https://github.com/yusufguc/monolith-to-microservices/pull/93)
   made hold also inside the grace window), the session is revoked and the answer is 401. So this shows the reuse rule firing.
   A browser stores the new cookie and does not do this. What the run does not show is a refresh after the restart with a
   correctly kept cookie; the step 4b rehearsal in ADR-0017 measured that case (20 of 20 sessions refreshed afterwards).
