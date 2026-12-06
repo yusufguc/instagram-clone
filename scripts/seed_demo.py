@@ -5,6 +5,13 @@ users, follows, posts with real image uploads, likes and comments.
 It goes through the real flow (upload, moderation, publishing), so the API, Kafka,
 the NSFW model service and Garage must all be running. Re-running is safe: when
 the demo users already exist it stops, unless --force is given to add more posts.
+
+Post images: if the folder scripts/demo-photos/ holds image files (.jpg, .jpeg, .png
+or .gif, at most 10 MB each), they are used in sorted file-name order, one per post in
+the order of POSTS below; a post without a file gets a generated pattern. With no such
+folder, or with --patterns, every post gets a generated pattern. A real photo can be
+scored by the NSFW model like any upload; if a post ends up FLAGGED the script names
+the file, because a flagged post never shows in a feed.
 """
 import argparse
 import json
@@ -17,6 +24,7 @@ import urllib.error
 import urllib.request
 import uuid
 import zlib
+from pathlib import Path
 
 API = os.environ.get("INSTAKLON_API", "http://localhost:8080")
 PASSWORD = "demo12345"
@@ -47,6 +55,9 @@ LIKES = [("mehmet", 0), ("zeynep", 0), ("can", 0), ("demo", 0), ("demo", 3), ("a
 COMMENTS = [("mehmet", 0, "Which book is it?"), ("zeynep", 0, "Love this"), ("can", 0, "Same here"),
             ("ayse", 3, "That monitor arm is a great idea"), ("demo", 6, "Wow"), ("ayse", 6, "Where was this?"),
             ("mehmet", 9, "Do you ever sleep?")]
+
+PHOTO_DIR = Path(__file__).resolve().parent / "demo-photos"
+PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif"}
 
 PALETTES = [((233, 84, 32), (244, 205, 74), (30, 60, 114)), ((46, 134, 171), (246, 247, 235), (233, 79, 55)),
             ((95, 173, 86), (242, 193, 78), (53, 53, 53)), ((155, 93, 229), (241, 91, 181), (254, 228, 64)),
@@ -105,12 +116,19 @@ def call(method, path, token=None, body=None, raw=None, content_type=None):
         return error.code, error.read().decode(errors="replace")
 
 
-def multipart(caption, png):
+def load_photos():
+    """The image files in scripts/demo-photos/, sorted by name (empty when the folder is missing)."""
+    if not PHOTO_DIR.is_dir():
+        return []
+    return sorted(f for f in PHOTO_DIR.iterdir() if f.is_file() and f.suffix.lower() in PHOTO_TYPES)
+
+
+def multipart(caption, image, filename="demo.png", image_type="image/png"):
     boundary = uuid.uuid4().hex
     parts = [
         ("--%s\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n%s\r\n" % (boundary, caption)).encode(),
-        ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"demo.png\"\r\n"
-         "Content-Type: image/png\r\n\r\n" % boundary).encode() + png + b"\r\n",
+        ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"%s\"\r\n"
+         "Content-Type: %s\r\n\r\n" % (boundary, filename, image_type)).encode() + image + b"\r\n",
         ("--%s--\r\n" % boundary).encode(),
     ]
     return b"".join(parts), "multipart/form-data; boundary=" + boundary
@@ -132,6 +150,8 @@ def sign_in(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--force", action="store_true", help="add posts, likes and comments even if the demo users exist")
+    parser.add_argument("--patterns", action="store_true",
+                        help="ignore scripts/demo-photos/ and draw generated patterns for every post")
     args = parser.parse_args()
 
     status, _ = call("GET", "/v3/api-docs")
@@ -153,9 +173,21 @@ def main():
             sys.exit("follow %s -> %s failed: HTTP %s" % (follower, followee, status))
     print("follows: %d" % len(FOLLOWS))
 
-    post_ids = []
-    for author, caption, pattern, seed in POSTS:
-        raw, content_type = multipart(caption, make_png(pattern, seed))
+    photos = [] if args.patterns else load_photos()
+    if photos:
+        print("photos: %d in %s, used for the first %d of %d posts" % (len(photos), PHOTO_DIR, min(len(photos), len(POSTS)), len(POSTS)))
+        if len(photos) > len(POSTS):
+            print("note: %d photos are left over (there are only %d posts)" % (len(photos) - len(POSTS), len(POSTS)))
+
+    post_ids, files = [], []
+    for index, (author, caption, pattern, seed) in enumerate(POSTS):
+        if index < len(photos):
+            photo = photos[index]
+            image, name, image_type = photo.read_bytes(), photo.name, PHOTO_TYPES[photo.suffix.lower()]
+        else:
+            image, name, image_type = make_png(pattern, seed), "demo.png", "image/png"
+        files.append(name if index < len(photos) else "(generated %s pattern)" % pattern)
+        raw, content_type = multipart(caption, image, name, image_type)
         status, post = call("POST", "/api/posts", sessions[author]["accessToken"], raw=raw, content_type=content_type)
         if status != 201:
             sys.exit("upload by %s failed: HTTP %s %s" % (author, status, post))
@@ -174,7 +206,8 @@ def main():
     print("posts: %d uploaded, moderation: %s" % (len(post_ids), counts))
     for index, post_id in enumerate(post_ids):
         if outcome[post_id] != "PUBLISHED":
-            print("WARNING: %s's post %r is %s and will not appear in any feed" % (POSTS[index][0], POSTS[index][1], outcome[post_id]))
+            print("WARNING: %s's post %r (%s) is %s and will not appear in any feed"
+                  % (POSTS[index][0], POSTS[index][1], files[index], outcome[post_id]))
 
     for liker, index in LIKES:
         if outcome[post_ids[index]] == "PUBLISHED":
