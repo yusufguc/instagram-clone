@@ -9,7 +9,7 @@ The app is an Instagram-style photo feed, built with Spring Boot and React.
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.1-6db33f.svg)
 
 <p align="center">
-  <img src="docs/img/architecture.png" alt="The six services, how they talk (gateway, gRPC, Kafka topics) and the p95 latency of every version under load" width="100%">
+  <img src="docs/img/architecture.png" alt="The monolith split one service per version, v0 to v5, with the p95 latency of each version at 10 times the expected load" width="100%">
 </p>
 
 <p align="center">
