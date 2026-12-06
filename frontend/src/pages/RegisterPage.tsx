@@ -48,8 +48,9 @@ export default function RegisterPage() {
         <h2 className="text-xl font-bold">Hesap oluştur</h2>
         <p className="mt-1 mb-6 text-sm text-muted">Birkaç saniyede hesabını oluştur.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Kullanıcı adı" name="username" autoComplete="username" required minLength={3} maxLength={50}
-            hint="3–50 karakter" value={username} onChange={(e) => setUsername(e.target.value)} error={fieldErrors.username} />
+          <FormField label="Kullanıcı adı" name="username" autoComplete="username" required minLength={3} maxLength={30}
+            pattern="[A-Za-z0-9._]{3,30}" title="3–30 karakter: harf, rakam, . ve _"
+            hint="3–30 karakter: harf, rakam, . ve _" value={username} onChange={(e) => setUsername(e.target.value)} error={fieldErrors.username} />
           <FormField label="E-posta" name="email" type="email" autoComplete="email" required value={email}
             onChange={(e) => setEmail(e.target.value)} error={fieldErrors.email} />
           <FormField label="Şifre" name="password" type="password" autoComplete="new-password" required

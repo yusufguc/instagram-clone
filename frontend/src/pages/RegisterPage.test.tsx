@@ -32,6 +32,17 @@ async function submitWith(registerAnswer: () => Response) {
   return api
 }
 
+describe('RegisterPage, the username rule', () => {
+  it('asks for the same characters and length the server accepts', async () => {
+    await submitWith(() => json(409, { error: 'username already taken: alice' }))
+
+    const field = screen.getByLabelText(/Kullanıcı adı/)
+    expect(field).toHaveAttribute('pattern', '[A-Za-z0-9._]{3,30}')
+    expect(field).toHaveAttribute('maxlength', '30')
+    expect(screen.getByText('3–30 karakter: harf, rakam, . ve _')).toBeInTheDocument()
+  })
+})
+
 describe('RegisterPage, a refused registration', () => {
   it('says the e-mail is taken when the API says the e-mail is registered', async () => {
     await submitWith(() => json(409, { error: 'email already registered: alice@example.com' }))

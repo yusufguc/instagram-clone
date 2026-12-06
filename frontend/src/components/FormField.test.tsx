@@ -5,16 +5,16 @@ import { FormField } from './FormField'
 
 describe('FormField', () => {
   it('renders the hint and links it with aria-describedby', () => {
-    render(<FormField label="Kullanıcı adı" name="username" hint="3–50 karakter" />)
+    render(<FormField label="Kullanıcı adı" name="username" hint="3–30 karakter: harf, rakam, . ve _" />)
     const input = screen.getByLabelText('Kullanıcı adı')
-    expect(screen.getByText('3–50 karakter')).toHaveAttribute('id', 'username-hint')
+    expect(screen.getByText('3–30 karakter: harf, rakam, . ve _')).toHaveAttribute('id', 'username-hint')
     expect(input).toHaveAttribute('aria-describedby', 'username-hint')
   })
 
   it('lists the error first and the hint second, and keeps the hint visible', () => {
-    render(<FormField label="Kullanıcı adı" name="username" hint="3–50 karakter" error="Çok kısa" />)
+    render(<FormField label="Kullanıcı adı" name="username" hint="3–30 karakter: harf, rakam, . ve _" error="Çok kısa" />)
     expect(screen.getByLabelText('Kullanıcı adı')).toHaveAttribute('aria-describedby', 'username-error username-hint')
-    expect(screen.getByText('3–50 karakter')).toBeInTheDocument()
+    expect(screen.getByText('3–30 karakter: harf, rakam, . ve _')).toBeInTheDocument()
     expect(screen.getByText('Çok kısa')).toBeInTheDocument()
   })
 
