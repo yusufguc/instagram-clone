@@ -29,7 +29,7 @@ api-gateway 0.75 CPUs / 384 MiB and moderation-service 0.5 CPUs / 512 MiB.
 
 ## Step-by-step explainer
 
-[`v2-api-gateway.explainer.html`](v2-api-gateway.explainer.html) follows one request through the gateway (CORS, token
+[`v2-api-gateway.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v2-api-gateway.explainer.html) follows one request through the gateway (CORS, token
 check against the keys, rate limit bucket in Redis, trace, route), then the admin path through moderation-service and
 Kafka, what happens when the monolith, the keys or Redis are down, and the benchmark, in 17 animated steps on one
 diagram. It is a single self-contained file (English); download it or open it from a clone in any browser. `#8` at the

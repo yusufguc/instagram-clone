@@ -58,7 +58,7 @@ The prediction table above is the one in the ADR; it was not changed after any r
 
 ## Step-by-step explainer
 
-[`v5-identity-service.explainer.html`](v5-identity-service.explainer.html) follows one account through the migration steps
+[`v5-identity-service.explainer.html`](https://yusufguc.github.io/instagram-clone/versions/v5-identity-service.explainer.html) follows one account through the migration steps
 (why accounts move and what stays, the shadow service and its API, core learning users from `user-events`, the switch, the
 deletion of the old code, the rename, the end-of-version review) and then the benchmark, the outage run and the prediction
 table, in 22 animated steps on one diagram. It is a single self-contained file in Turkish and English (the buttons at the
