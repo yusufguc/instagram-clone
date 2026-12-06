@@ -6,6 +6,7 @@ replication_factor = 1
 
 rpc_bind_addr = "[::]:3901"
 rpc_public_addr = "127.0.0.1:3901"
+# local development value only, not a secret; never reuse
 rpc_secret = "71901ca8a4713d9f1acf924ab63f7afd34ea5e7083d78ab5e1cd4173a81331bf"
 
 [s3_api]
@@ -15,4 +16,5 @@ root_domain = ".s3.localhost"
 
 [admin]
 api_bind_addr = "[::]:3903"
+# local development value only, not a secret; never reuse
 admin_token = "e980033e78f4f39a34afadc1144e2b8455062bd48a987ea29e42feb68f8fa64c"
