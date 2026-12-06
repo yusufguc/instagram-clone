@@ -45,10 +45,11 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 	}
 
 	@Test
-	void theRejectionHasTheCoreServicesShapeSoTheFrontendRefreshesOnIt() {
+	void theRejectionHasTheServicesJsonShapeSoTheFrontendRefreshesOnIt() {
 		client.get().uri("/api/feed").header(HttpHeaders.ORIGIN, FRONTEND_ORIGIN).exchange()
 				.expectStatus().isUnauthorized()
-				.expectBody().isEmpty();
+				.expectHeader().contentTypeCompatibleWith(org.springframework.http.MediaType.APPLICATION_JSON)
+				.expectBody().json("{\"error\":\"missing or invalid access token\"}", true);
 	}
 
 	@Test
@@ -79,7 +80,8 @@ class EdgeAuthenticationTest extends GatewayTestBase {
 	@MethodSource("badTokens")
 	void aBadTokenOnAProtectedPathIsAnsweredWith401AndNotForwarded(String name, Function<RSAKey, String> token) {
 		client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, bearer(token.apply(KEY))).exchange()
-				.expectStatus().isUnauthorized().expectBody().isEmpty();
+				.expectStatus().isUnauthorized()
+				.expectBody().json("{\"error\":\"missing or invalid access token\"}", true);
 
 		assertThat(UPSTREAM.seen()).isEmpty();
 	}

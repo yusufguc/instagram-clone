@@ -5,7 +5,10 @@ import org.springframework.cloud.gateway.config.GlobalCorsProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.ReactiveAuthenticationManager;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
@@ -28,6 +31,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.util.pattern.PathPatternParser;
 
+import reactor.core.publisher.Mono;
+
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
@@ -83,15 +89,19 @@ class EdgeSecurityConfig {
 	}
 
 	/**
-	 * 401 with an empty body, as core-service answers (its entry point is HttpStatusEntryPoint), because the frontend
-	 * refreshes on a bare 401. A token that cannot be checked because the key set is unreachable is not the caller's
+	 * 401 for a missing or bad token, with the {@code {"error": ...}} body every service uses (the frontend refreshes on
+	 * the status, not on the body). A token that cannot be checked because the key set is unreachable is not the caller's
 	 * fault and must not end their session: that is a 503, which the frontend does not treat as "signed out".
 	 */
 	private static ServerAuthenticationEntryPoint rejection() {
 		return (exchange, ex) -> {
-			exchange.getResponse().setStatusCode(ex instanceof KeysUnavailableException
-					? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.UNAUTHORIZED);
-			return exchange.getResponse().setComplete();
+			boolean keysUnavailable = ex instanceof KeysUnavailableException;
+			ServerHttpResponse response = exchange.getResponse();
+			response.setStatusCode(keysUnavailable ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.UNAUTHORIZED);
+			response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+			String message = keysUnavailable ? "service unavailable, try again later" : "missing or invalid access token";
+			DataBuffer body = response.bufferFactory().wrap(("{\"error\":\"" + message + "\"}").getBytes(StandardCharsets.UTF_8));
+			return response.writeWith(Mono.just(body));
 		};
 	}
 

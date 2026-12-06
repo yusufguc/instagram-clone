@@ -34,6 +34,8 @@ class JwksOutageTest extends GatewayTestBase {
 		OWN_JWKS.failing(true);
 		try {
 			assertThat(status(Tokens.valid(OWN_KEY, "1"))).isEqualTo(503);
+			client.get().uri("/api/feed").header(HttpHeaders.AUTHORIZATION, bearer(Tokens.valid(OWN_KEY, "1"))).exchange()
+					.expectBody().json("{\"error\":\"service unavailable, try again later\"}", true);
 			assertThat(UPSTREAM.seen()).isEmpty();
 		}
 		finally {
