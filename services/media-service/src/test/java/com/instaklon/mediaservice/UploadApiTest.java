@@ -194,6 +194,8 @@ class UploadApiTest extends ServiceTestBase {
 		HttpResponse<String> response = upload(tokenOf(USERS.incrementAndGet()), "image", "big.png", "image/png", content);
 
 		assertThat(response.statusCode()).isEqualTo(413);
+		assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+		assertThat(JSON.readTree(response.body()).get("error").asText()).isEqualTo("file too large, the limit is 10 MB");
 	}
 
 	@Test

@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
@@ -24,6 +25,13 @@ class MediaExceptionHandler {
 	@ExceptionHandler(InvalidUploadException.class)
 	ResponseEntity<Map<String, String>> invalid(InvalidUploadException e) {
 		return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+	}
+
+	// The servlet container's multipart limit (spring.servlet.multipart) refuses before any of our code runs; without this
+	// the 413 has no body at all.
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	ResponseEntity<Map<String, String>> tooLarge(MaxUploadSizeExceededException e) {
+		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(Map.of("error", "file too large, the limit is 10 MB"));
 	}
 
 	@ExceptionHandler(UploadBusyException.class)
