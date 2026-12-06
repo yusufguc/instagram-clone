@@ -3,8 +3,38 @@
 React + TypeScript + Vite, styled with Tailwind CSS. Talks to the Spring Boot
 API in the repo root.
 
+**The user interface is in Turkish** (the project's author is Turkish; the code, comments and docs are English). Turkish
+labels in this file are translated in the table below.
+
+| Turkish | English |
+|---|---|
+| Akış | Feed |
+| Keşfet | Discover |
+| Gönderi | Post |
+| Profil | Profile |
+| Takipçiler / Takip edilenler | Followers / Following |
+| Ara | Search |
+| Bildirimler | Notifications |
+| Yönetim | Admin (moderation) |
+| İnceleme kuyruğu | Review queue |
+| Reddedilenler | Rejected |
+| Yeni, Yeni gönderi | New, New post |
+| Daha fazla göster | Show more |
+| Önceki yorumları göster | Show earlier comments |
+| Takip et / İsteği geri çek / Takipten çık | Follow / Withdraw request / Unfollow |
+| Gizli hesap | Private account |
+| Onayla / Reddet | Approve / Reject |
+| Yayınla / Yeniden yayınla | Publish / Publish again |
+| Tümünü okundu say | Mark all as read |
+| Sunucuya ulaşılamıyor / Tekrar dene | Cannot reach the server / Try again |
+| Oturumunun süresi doldu… | Your session has expired… |
+| İçeriğe geç | Skip to content |
+| Sayfa bulunamadı | Page not found |
+| Gönderi bulunamadı. | Post not found. |
+| Bu hesabın listelerini görmek için onu takip etmelisin. | You must follow this account to see its lists. |
+
 ```
-npm install
+npm ci
 npm run dev        # http://localhost:5173 (the API allows this origin via CORS)
 npm run lint       # oxlint, warnings fail
 npm run build      # type-check + production build
@@ -132,5 +162,6 @@ are never shown; `src/api/errors.ts` maps each status to a Turkish message.
 - **Yeni** (`/yeni`): pick a photo (an image, at most 10 MB, checked before upload) and a caption, with a
   preview. Moderation runs asynchronously, so a new post starts as PENDING and the page asks again every 2
   seconds (up to 30 times) until it is PUBLISHED, FLAGGED (waits for a moderator, visible only to you) or
-  REJECTED; after that it says the review is slow and points to the post page.
+  REJECTED; after that it says the review is slow and points to the post page. The result card shows a thumbnail of the
+  photo that was just posted (the local file, no extra request).
 
