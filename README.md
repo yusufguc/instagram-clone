@@ -265,10 +265,10 @@ collide with the application's Flyway-managed schema in the main
 
 #### Demo photos
 
-`seed-demo.sh` draws striped placeholder images by default. To use real photos instead, put image files (`.jpg`, `.jpeg`,
-`.png` or `.gif`, at most 10 MB each) in `scripts/demo-photos/`: they are used in sorted file-name order, one per post, in
-the order of the `POSTS` list in `scripts/seed_demo.py`, and a post without a file gets a generated pattern. The folder is
-not part of the repository. `./scripts/seed-demo.sh --patterns` ignores it. A real photo goes through the same NSFW check
+`scripts/demo-photos/` holds eleven generated photos (no real people), one per demo post. They are used in sorted
+file-name order, in the order of the `POSTS` list in `scripts/seed_demo.py`; to use your own, replace them with image files
+(`.jpg`, `.jpeg`, `.png` or `.gif`, at most 10 MB each). A post without a file gets a generated striped pattern, and
+`./scripts/seed-demo.sh --patterns` draws patterns for every post. A real photo goes through the same NSFW check
 as any upload; if a post ends up `FLAGGED` (which never shows in a feed) the script prints a warning that names the file.
 Re-running is safe: when the demo users exist nothing is added unless `--force` is given.
 
