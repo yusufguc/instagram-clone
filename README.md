@@ -20,7 +20,7 @@ each one changed and what it cost:
 | v2 | API gateway, RS256 + JWKS, edge validation, rate limit, admin review queue in moderation-service | [report](docs/versions/v2-api-gateway.md) | [explainer](docs/versions/v2-api-gateway.explainer.html) | [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2) |
 | v3 | notification-service: its own database and API, `user-events` username copy, one-time import, gateway route, old read side deleted | [report](docs/versions/v3-notification-service.md) | [explainer](docs/versions/v3-notification-service.explainer.html) | [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3) |
 | v4 | media-service: photo upload, thumbnails, signed URLs and cleanup in their own service, the first gRPC calls (deadline + circuit breaker), two-step upload with `CheckOwner`, memory budget without swap (3 GiB) | [report](docs/versions/v4-media-service.md) | [explainer](docs/versions/v4-media-service.explainer.html) | [v4](https://github.com/yusufguc/instagram-clone/releases/tag/v4) |
-| v5 | identity-service: accounts, sign-in and the signing key leave the monolith (own database, tokens verified by everyone through its key set); the monolith's remainder is renamed core-service and learns its users from `user-events` | not measured yet | | |
+| v5 | identity-service: accounts, sign-in and the signing key leave the monolith (own database, tokens verified by everyone through its key set); the monolith's remainder is renamed core-service and learns its users from `user-events`, no foreign keys to `users`, memory budget split six ways (4 CPUs, 3 GiB) | [report](docs/versions/v5-identity-service.md) | [explainer](docs/versions/v5-identity-service.explainer.html) | done (measured); tag and release: TODO |
 
 The scorecard that compares the versions side by side is [`docs/versions/README.md`](docs/versions/README.md). The
 explainer is a single HTML file: open it from a clone (or download it) in a browser.
@@ -134,7 +134,7 @@ side. Post status flow: `PENDING → PUBLISHED | FLAGGED | REJECTED`. `FLAGGED` 
 stories 10-11); an admin decision moves them to `PUBLISHED` or `REJECTED`. The step-by-step version of this, with the
 failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explainer.html) (moderation) and the
 [v2 explainer](docs/versions/v2-api-gateway.explainer.html) (the gateway and the admin path). v2 is measured
-([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2). The [v3 explainer](docs/versions/v3-notification-service.explainer.html) follows a notification through its move into notification-service; v3 is measured ([report](docs/versions/v3-notification-service.md)) and released as [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3). The [v4 explainer](docs/versions/v4-media-service.explainer.html) follows a photo through its move into media-service and the first gRPC calls between services; v4 is measured ([report](docs/versions/v4-media-service.md)) and released as [v4](https://github.com/yusufguc/instagram-clone/releases/tag/v4).
+([report](docs/versions/v2-api-gateway.md)) and released as [v2](https://github.com/yusufguc/instagram-clone/releases/tag/v2). The [v3 explainer](docs/versions/v3-notification-service.explainer.html) follows a notification through its move into notification-service; v3 is measured ([report](docs/versions/v3-notification-service.md)) and released as [v3](https://github.com/yusufguc/instagram-clone/releases/tag/v3). The [v4 explainer](docs/versions/v4-media-service.explainer.html) follows a photo through its move into media-service and the first gRPC calls between services; v4 is measured ([report](docs/versions/v4-media-service.md)) and released as [v4](https://github.com/yusufguc/instagram-clone/releases/tag/v4). The [v5 explainer](docs/versions/v5-identity-service.explainer.html) follows an account through its move into identity-service and the rename of the monolith to core-service; v5 is measured ([report](docs/versions/v5-identity-service.md)).
 
 ## ADRs
 
@@ -165,7 +165,7 @@ failure cases, is the [v1 explainer](docs/versions/v1-moderation-service.explain
 
 The versions in the table above each took one part out of the monolith into its own service, and each is measured against
 the ones before it: an API gateway (v2), notification (v3), media (v4) and identity (v5, which also leaves the remainder
-of the monolith as core-service). The v5 measurement is still to come.
+of the monolith as core-service). All four are measured.
 
 ## Local Development
 
