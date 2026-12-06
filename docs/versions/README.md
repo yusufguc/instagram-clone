@@ -3,7 +3,7 @@
 InstaKlon starts as a monolith (v0) and is split into microservices one service at a time (strangler fig). Every version
 is measured with the same harness ([`bench/`](../../bench/README.md)):
 
-- same machine and resource budget (the application gets 4 CPUs and 2 GiB in total, however many services it has),
+- same machine and resource budget (the application gets 4 CPUs in total, however many services it has, and 2 GiB of memory for v0 to v3 and 3 GiB for v4 and v5, see [ADR-0016](../adr/0016-memory-budget-3-gib.md)),
 - same seeded data and traffic,
 - median of three runs.
 
@@ -21,8 +21,12 @@ with screenshots in the report, and the raw results under `bench/results/vN/`.
 | upload to published, p50 / p95 | 440 / 662 ms | 665 / 1,060 ms | 673 / 1,062 ms | 665 / 1,061 ms | 673 / 1,078 ms | 835 / 1,092 ms |
 | like to notification, p50 / p95 | 412 / 630 ms | 411 / 630 ms | 412 / 637 ms | 415 / 644 ms | 415 / 639 ms | 417 / 640 ms |
 | memory, all containers | 1,806 MiB | 1,821 MiB | 2,272 MiB | 2,547 MiB | 3,341 MiB (swap off, 3 GiB budget; not comparable with v0 to v3, which had swap on) | 3,586 MiB (swap off, 3 GiB budget, as in v4) |
-| backend tests / line coverage | 262 / 92.1% | 315 / not re-measured | 436 (local run) / not re-measured | 487 (local run) / not re-measured | 600 (local run) / not re-measured | 699 (local run) / not re-measured |
-| CI (test job) | 4 min 39 s | 5 min 06 s | not measured | 7 min 43 s (CI run on `3d15b5f`) | 8 min 45 s (CI run 46921669785) | 11 min 0 s (CI run 47359639223) |
+| backend tests / line coverage | 262 / 92.1% | 315 / not re-measured² | 436 (local run) / not re-measured² | 487 (local run) / not re-measured² | 600 (local run) / not re-measured² | 699 (local run) / not re-measured² |
+| CI (test job) | 4 min 39 s | 5 min 06 s | not measured¹ | 7 min 43 s (CI run on `3d15b5f`) | 8 min 45 s (CI run 46921669785) | 11 min 0 s (CI run 47359639223) |
+
+¹ *Not measured*: v2's tests ran locally and no CI run of that step was timed, so there is no number to show instead of a guess.
+
+² *Not re-measured*: line coverage was measured once, for v0, and not repeated for the later versions, so no coverage number is shown for them.
 
 What each step is expected to change:
 
