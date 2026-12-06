@@ -27,7 +27,7 @@ same load test run after every step.
   anything ([v4 report](docs/versions/v4-media-service.md)).
 - **Refresh-token rotation with reuse detection:** a spent refresh token that is presented again ends the whole session
   chain, with a short grace period for a lost reply.
-- **Testcontainers integration tests:** real PostgreSQL, Kafka, Redis and Garage in the tests (__BACKEND_TESTS__ backend and __FRONTEND_TESTS__
+- **Testcontainers integration tests:** real PostgreSQL, Kafka, Redis and Garage in the tests (704 backend and 335
   frontend tests).
 - **A k6 benchmark with a prediction written before every measurement:** the same harness, seeded data and resource
   budget for every version ([`bench/`](bench/README.md)).
