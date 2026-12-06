@@ -90,7 +90,7 @@ management:
       application: identity-service
 
 jwt:
-  # Derives the proof of the refresh-token cookie (access tokens are RS256, below). Step 4 moved the monolith's value here.
+  # Derives the proof of the refresh-token cookie (access tokens are RS256, below). It was moved here from the former monolith (now core-service) in ADR-0017 step 4, so cookies issued before the switch kept working.
   secret: ${IDENTITY_JWT_SECRET:dev-only-secret-change-before-any-real-deployment-0123456789}
   # Rotation of that proof: set secret to the new value and previous-secret to the old one, wait out
   # refresh-expiration-ms, then drop previous-secret.

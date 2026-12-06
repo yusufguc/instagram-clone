@@ -5,7 +5,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
  * Owns accounts and sessions (ADR-0017): registration, sign-in, refresh-token rotation, the RS256 access tokens and their
- * key set. Nothing routes here yet (step 4 switches the gateway), so the monolith still serves the same API.
+ * key set. The gateway sends /api/auth/** and the key set request here; core-service and the other services verify the
+ * tokens it issues with that key set and never see a password or a refresh token.
  */
 @SpringBootApplication
 public class IdentityServiceApplication {
