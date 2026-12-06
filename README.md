@@ -19,6 +19,10 @@ The app is an Instagram-style photo feed, built with Spring Boot and React.
 
 ## What this project shows
 
+<p align="center">
+  <img src="docs/img/services.png" alt="The six services: requests through the gateway, gRPC calls to media-service, events on Kafka, a PostgreSQL database per service" width="100%">
+</p>
+
 - **A strangler-fig migration, v0 to v5:** one monolith becomes six services (gateway, moderation, notification, media,
   identity, and what is left of the monolith as core-service), one extraction per version, each with an
   [ADR](docs/adr/) that says why, a report and a git tag.
