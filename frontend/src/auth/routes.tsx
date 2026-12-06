@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { ShieldAlert } from 'lucide-react'
 import { EmptyState, LoadingState } from '../components/ui/states'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { pathToReturnTo } from './returnTo'
 import { useAuth } from './useAuth'
 
@@ -52,7 +53,9 @@ export function AdminRoute() {
   return <Outlet />
 }
 
+// Both the route guard and a 403 from the server show this, so the tab says so instead of keeping the previous page's name.
 export function ForbiddenNotice() {
+  useDocumentTitle('Erişim yok')
   return (
     <EmptyState icon={ShieldAlert}>
       <p role="alert">Bu sayfaya erişim yetkin yok.</p>

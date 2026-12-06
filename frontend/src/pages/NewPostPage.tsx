@@ -169,6 +169,10 @@ export default function NewPostPage() {
       <section className="py-4">
         <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
           <h2 className="text-xl font-bold">Yeni gönderi</h2>
+          {/* The picked file is still in hand (reset frees it), so no round trip is needed to show what was posted. */}
+          {previewUrl && (
+            <img src={previewUrl} alt="Paylaşılan fotoğraf" className="mt-4 size-28 rounded-xl object-cover" />
+          )}
           <span aria-hidden="true" className={`mt-5 flex size-12 items-center justify-center rounded-full bg-subtle ${tone}`}>
             <Icon size={24} className={created.status === 'PENDING' && !gaveUp ? 'motion-safe:animate-spin' : ''} />
           </span>

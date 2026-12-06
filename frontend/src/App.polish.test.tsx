@@ -73,6 +73,18 @@ describe('tab titles', () => {
     await waitFor(() => expect(document.title).toBe('İnceleme kuyruğu · InstaKlon'))
   })
 
+  it('titles the access-denied page, for the route guard and for a refused queue request', async () => {
+    mockApi(signedIn())
+    renderApp('/yonetim')
+    await waitFor(() => expect(document.title).toBe('Erişim yok · InstaKlon'))
+  })
+
+  it('titles the access-denied page when the server refuses the queue', async () => {
+    mockApi({ ...signedIn(adminUser), 'GET /api/admin/moderation/flagged': () => json(403, { error: 'forbidden' }) })
+    renderApp('/yonetim')
+    await waitFor(() => expect(document.title).toBe('Erişim yok · InstaKlon'))
+  })
+
   it('titles the sign-in and sign-up pages', async () => {
     mockApi(signedOut)
     renderApp('/login')

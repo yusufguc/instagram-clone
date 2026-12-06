@@ -260,6 +260,18 @@ describe('NewPostPage', () => {
     expect(api.count('POST /api/posts')).toBe(0)
   })
 
+  it('shows a thumbnail of the photo that was posted, and drops it when starting over', async () => {
+    mockApi({ 'POST /api/media': () => uploadedFixture(), 'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })) })
+    renderPage()
+    await fill()
+    await userEvent.click(screen.getByRole('button', { name: 'Paylaş' }))
+
+    expect(await screen.findByAltText('Paylaşılan fotoğraf')).toHaveAttribute('src', 'blob:preview')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bir tane daha yükle' }))
+    expect(screen.queryByAltText('Paylaşılan fotoğraf')).not.toBeInTheDocument()
+  })
+
   it('lets the user start over after a post', async () => {
     mockApi({ 'POST /api/media': () => uploadedFixture(), 'POST /api/posts': () => json(201, postFixture({ id: 7, status: 'PUBLISHED' })) })
     renderPage()
