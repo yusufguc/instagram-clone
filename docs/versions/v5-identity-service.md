@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | `v5` |
-| Measured commit | `e694d9b` = `main` `ff0a403` (after [#93](https://github.com/yusufguc/instagram-clone/pull/93)) plus one commit that only changes `bench/run.sh`; the application code is identical to `ff0a403`. The benchmark and report PR only adds `bench/results/` and documents |
+| Measured commit | `e694d9b` = `main` `ff0a403` (after [#93](https://github.com/yusufguc/instagram-clone/pull/93)) plus one commit that only changes `bench/run.sh`; the application code is identical to `ff0a403`. The rebase merge of [#94](https://github.com/yusufguc/instagram-clone/pull/94) made `e694d9b` into `ad53ad3` on `main` (the same tree); the result folders keep the name of the commit that was run. The benchmark and report PR only adds `bench/results/` and documents |
 | Date | 2026-12-06 |
 | Services | 6 applications: api-gateway + core-service (the former monolith) + moderation-service + notification-service + media-service + identity-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
 | Results | [`bench/results/v5/`](../../bench/results/v5/) |
@@ -54,7 +54,7 @@ The prediction table above is the one in the ADR; it was not changed after any r
 | [#91](https://github.com/yusufguc/instagram-clone/pull/91) | The monolith's account code and columns are removed, the point of no return (step 5) |
 | [#92](https://github.com/yusufguc/instagram-clone/pull/92) | The monolith is renamed core-service (step 6) |
 | [#93](https://github.com/yusufguc/instagram-clone/pull/93) | Fixes from the end-of-version review (below) |
-| this PR | The benchmark, this report and the explainer |
+| [#94](https://github.com/yusufguc/instagram-clone/pull/94) | The benchmark, this report and the explainer |
 
 ## Step-by-step explainer
 
