@@ -1,7 +1,7 @@
 # Version scorecard
 
 InstaKlon starts as a monolith (v0) and is split into microservices one service at a time (strangler fig). Every version
-is measured with the same harness ([`bench/`](../../bench/README.md)):
+is measured with the same harness ([`bench/`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)):
 
 - same machine and resource budget (the application gets 4 CPUs in total, however many services it has, and 2 GiB of memory for v0 to v3 and 3 GiB for v4 and v5, see [ADR-0016](../adr/0016-memory-budget-3-gib.md)),
 - same seeded data and traffic,

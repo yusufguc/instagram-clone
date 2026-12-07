@@ -6,10 +6,10 @@
 | Measured commit | `9e94787` |
 | Date | 2026-11-12 |
 | Services | 1 application (plus Postgres, Kafka, Redis, Garage, NSFW model) |
-| Results | [`bench/results/v0/`](../../bench/results/v0/) |
+| Results | [`bench/results/v0/`](https://github.com/yusufguc/monolith-to-microservices/tree/main/bench/results/v0/) |
 
 v0 is the starting point of the series: one Spring Boot application with one PostgreSQL database. Every later version
-(v1 to v5) splits one part out into its own service and is measured with the same harness ([`bench/`](../../bench/README.md)),
+(v1 to v5) splits one part out into its own service and is measured with the same harness ([`bench/`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)),
 so each step shows what it gained and what it cost.
 
 ## Architecture
@@ -61,7 +61,7 @@ Main mechanisms:
 
 ## Load test
 
-How it was measured: [`bench/README.md`](../../bench/README.md). In short:
+How it was measured: [`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md). In short:
 
 - Seeded data: 50 users, 10 of them post 10 posts each, everyone follows them, 10 likes per user. The bench database is
   recreated before every run.

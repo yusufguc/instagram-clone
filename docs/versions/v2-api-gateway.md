@@ -6,7 +6,7 @@
 | Measured commit | `2709765` (the measurement commits after it only add `bench/results/` and documents; no code changed) |
 | Date | 2026-11-19 |
 | Services | 3 applications: api-gateway + monolith + moderation-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
-| Results | [`bench/results/v2/`](../../bench/results/v2/) |
+| Results | [`bench/results/v2/`](https://github.com/yusufguc/monolith-to-microservices/tree/main/bench/results/v2/) |
 
 v2 puts one entry point in front of the services ([ADR-0009](../adr/0009-api-gateway.md)): a Spring Cloud Gateway on
 :8080 that answers CORS, checks access tokens against the monolith's public keys (RS256 + JWKS,
@@ -116,7 +116,7 @@ re-measured for v2.
 
 ## Load test
 
-Same harness, data and traffic as v0 and v1 ([`bench/README.md`](../../bench/README.md)). Differences in the setup, all
+Same harness, data and traffic as v0 and v1 ([`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)). Differences in the setup, all
 intended: the 4 CPUs / 2 GiB application budget is now split three ways (monolith 2.75 CPUs / 1152 MiB, api-gateway 0.75 /
 384 MiB, moderation-service 0.5 / 512 MiB), k6 talks to the gateway on :8080 and the gateway to the monolith, and the
 harness restarts all three application containers before every run (see the end of this report). Machine: the same MacBook
