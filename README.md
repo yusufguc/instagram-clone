@@ -1,7 +1,8 @@
 # Monolith to microservices, measured
 
 One monolith split into six services, one at a time, with the same load test after every split to show what each one
-cost. The app is InstaKlon, an Instagram-style photo feed built with Spring Boot and React.
+cost. The app is a small Instagram-style photo feed built with Spring Boot and React. Its internal name is `instaklon`,
+which you will see in database names, environment variables and metrics.
 
 [![CI](https://github.com/yusufguc/monolith-to-microservices/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yusufguc/monolith-to-microservices/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
