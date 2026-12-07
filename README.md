@@ -13,11 +13,6 @@ which you will see in database names, environment variables and metrics.
   <img src="docs/img/services.png" alt="The six services: requests through the gateway, gRPC calls to media-service, events on Kafka, a PostgreSQL database per service" width="100%">
 </p>
 
-<p align="center">
-  <img src="docs/img/feed-desktop.png" alt="The feed on a desktop screen" width="62%">
-  <img src="docs/img/feed-mobile.png" alt="The feed on a phone screen" width="22%">
-</p>
-
 ## What this project shows
 
 
