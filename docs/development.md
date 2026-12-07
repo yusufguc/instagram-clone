@@ -1,7 +1,7 @@
 # Development guide
 
 How to run each part on its own, what every setting does, and how the moving parts behave. For the short version, see
-[Quick start](../README.md#quick-start).
+[Quick start](https://github.com/yusufguc/monolith-to-microservices#quick-start).
 
 ## Infrastructure
 
@@ -107,7 +107,7 @@ answer is `503`, not `401`, so the frontend does not end a session over it.
 
 Once running: API docs at `http://localhost:8080/swagger-ui.html`
 (core-service's OpenAPI JSON at `/v3/api-docs`, notification-service's at `/v3/api-docs/notifications`,
-moderation-service's at `/v3/api-docs/moderation`, media-service's at `/v3/api-docs/media`, identity-service's at `/v3/api-docs/identity`; the frontend's `npm run gen:api` fetches all five and joins them, see [frontend/README.md](../frontend/README.md)). All endpoints except `/api/auth/**` and
+moderation-service's at `/v3/api-docs/moderation`, media-service's at `/v3/api-docs/media`, identity-service's at `/v3/api-docs/identity`; the frontend's `npm run gen:api` fetches all five and joins them, see [frontend/README.md](https://github.com/yusufguc/monolith-to-microservices/blob/main/frontend/README.md)). All endpoints except `/api/auth/**` and
 the docs require a JWT (`Authorization: Bearer <accessToken>`). Example
 flow:
 
@@ -204,7 +204,7 @@ cd frontend && npm ci && npm run dev   # http://localhost:5173
 ```
 
 After `./scripts/seed-demo.sh`, log in as `demo@example.com` / `demo12345` (the other demo users share the password).
-See [frontend/README.md](../frontend/README.md). The frontend talks only to the gateway on `:8080`, so the gateway and the
+See [frontend/README.md](https://github.com/yusufguc/monolith-to-microservices/blob/main/frontend/README.md). The frontend talks only to the gateway on `:8080`, so the gateway and the
 services behind it must be running: `./scripts/setup.sh --with-app`, or each one with `mvnw` as in [Backend](#backend).
 The browser origins the gateway accepts are set with `INSTAKLON_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 
@@ -239,7 +239,7 @@ the outbox send, moderation-service's processing, its reply and core-service app
 
 Settings: `INSTAKLON_TRACING_SAMPLING` (default `1.0`; `0` turns tracing off in effect) and
 `INSTAKLON_OTLP_TRACES_ENDPOINT` (default `http://localhost:4318/v1/traces`). Jaeger keeps traces in memory only. The
-benchmark ([`bench/`](../bench/README.md)) runs with sampling 0.
+benchmark ([`bench/`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)) runs with sampling 0.
 
 ## Admin and the review queue
 

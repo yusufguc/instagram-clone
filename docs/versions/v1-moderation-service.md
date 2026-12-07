@@ -6,7 +6,7 @@
 | Measured commit | `c0971ec` (code identical to `66e27b5`; the commits in between only change `bench/` and docs) |
 | Date | 2026-11-17 |
 | Services | 2 applications: monolith + moderation-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
-| Results | [`bench/results/v1/`](../../bench/results/v1/) |
+| Results | [`bench/results/v1/`](https://github.com/yusufguc/monolith-to-microservices/tree/main/bench/results/v1/) |
 
 v1 moves content moderation out of the monolith into `services/moderation-service` ([ADR-0007](../adr/0007-extract-moderation-service.md)).
 It has its own database, consumes `post-uploaded` from Kafka, asks the NSFW model, and publishes the verdict as
@@ -111,7 +111,7 @@ moderation-service existed) and did not move when tracing arrived (288 s to 291 
 
 ## Load test
 
-Same harness, data and traffic as v0 ([`bench/README.md`](../../bench/README.md)). Differences in the setup, all
+Same harness, data and traffic as v0 ([`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)). Differences in the setup, all
 intended: the 4 CPUs / 2 GiB application budget is split (monolith 3 CPUs / 1.5 GiB, moderation-service 1 CPU /
 512 MiB), moderation-service has its own bench database, and Kafka topics and consumer groups are deleted before every
 run. Machine: the same MacBook (M4, Docker VM 10 CPUs / 7.6 GiB), on battery power with Low Power Mode off, k6 v2.3.0.

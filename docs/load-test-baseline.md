@@ -1,6 +1,6 @@
 # Load test baseline
 
-> Superseded: the method is now `bench/` (see [bench/README.md](../bench/README.md)); the numbers below are historical.
+> Superseded: the method is now `bench/` (see [bench/README.md](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)); the numbers below are historical.
 
 A measured starting point for the monolith, taken before any change to its structure, so that later work (splitting
 it up, adding instances, changing the database) can be compared against numbers instead of impressions.

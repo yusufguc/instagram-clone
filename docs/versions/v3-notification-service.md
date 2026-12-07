@@ -6,7 +6,7 @@
 | Measured commit | `983b2fb`, the same tree as `6f34c5f` on `main` (the commits after it only add `bench/results/` and documents; no code changed) |
 | Date | 2026-11-23 |
 | Services | 4 applications: api-gateway + monolith + moderation-service + notification-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
-| Results | [`bench/results/v3/`](../../bench/results/v3/) |
+| Results | [`bench/results/v3/`](https://github.com/yusufguc/monolith-to-microservices/tree/main/bench/results/v3/) |
 
 v3 moves notifications out of the monolith into `services/notification-service`
 ([ADR-0013](../adr/0013-notification-service.md)). The measurement uses the same harness and traffic as
@@ -151,7 +151,7 @@ One `--smoke` run (about 20 s of traffic) of the new harness, results not commit
 
 ## Load test
 
-Same harness, data and traffic as v0 to v2 ([`bench/README.md`](../../bench/README.md)). The differences, all intended:
+Same harness, data and traffic as v0 to v2 ([`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)). The differences, all intended:
 the budget is split four ways (above), and k6 still talks to the gateway on :8080. Machine: the same MacBook (M4, Docker VM
 10 CPUs / 7.6 GiB), on battery power with Low Power Mode off (`pmset` reported battery in all three result folders, as in v1
 and v2), k6 v2.3.0. Results: `bench/results/v3/20261123-2031-983b2fb` (3 runs), `...-stress` (1 run), `...-traced` (1 run).
@@ -289,4 +289,4 @@ bench/run.sh v3 --traced --runs 1
 ```
 
 Needs Docker (with the `eclipse-temurin:21-jdk` and `-jre` images available), `k6` and `python3`; see
-[`bench/README.md`](../../bench/README.md). The container names, ports and budget are in `bench/compose.bench.yml`.
+[`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md). The container names, ports and budget are in `bench/compose.bench.yml`.

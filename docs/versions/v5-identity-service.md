@@ -6,7 +6,7 @@
 | Measured commit | `e694d9b` = `main` `ff0a403` (after [#93](https://github.com/yusufguc/monolith-to-microservices/pull/93)) plus one commit that only changes `bench/run.sh`; the application code is identical to `ff0a403`. The rebase merge of [#94](https://github.com/yusufguc/monolith-to-microservices/pull/94) made `e694d9b` into `ad53ad3` on `main` (the same tree); the result folders keep the name of the commit that was run. The benchmark and report PR only adds `bench/results/` and documents |
 | Date | 2026-12-06 |
 | Services | 6 applications: api-gateway + core-service (the former monolith) + moderation-service + notification-service + media-service + identity-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
-| Results | [`bench/results/v5/`](../../bench/results/v5/) |
+| Results | [`bench/results/v5/`](https://github.com/yusufguc/monolith-to-microservices/tree/main/bench/results/v5/) |
 
 v5 is the last split of the plan. Accounts leave the monolith for `services/identity-service` ([ADR-0017](../adr/0017-identity-service.md)):
 registration, sign-in, refresh-token rotation, the RS256 signing key and the key set (JWKS) that every other service reads.
@@ -196,7 +196,7 @@ Known limits, written down and not fixed, are under "Open issues" below.
 
 ## Load test
 
-Same harness, data and traffic as v0 to v4 ([`bench/README.md`](../../bench/README.md)). The difference is the sixth
+Same harness, data and traffic as v0 to v4 ([`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)). The difference is the sixth
 application service and the budget split above. Machine: the same MacBook (M4, Docker VM 10 CPUs / 7.6 GiB), **on battery
 power** (`meta.json`: `Battery Power`, Low Power Mode off; the charge level was not recorded), k6 v2.3.0. Results, all of commit
 `e694d9b`: `bench/results/v5/20261206-1243-e694d9b` (3 runs), `...-1305-e694d9b-stress` (3 runs; v4's stress was 1 run),
@@ -473,4 +473,4 @@ it is kept with its output in `bench/results/v5/20261206-1351-e694d9b-outage/`. 
 `bench/results/v5/20261206-1401-e694d9b-register/register-probe.sh` (run against a running stack, `register-probe.sh 50 out.txt`).
 
 Needs Docker (with the `eclipse-temurin:21-jdk` and `-jre` images available), `k6` and `python3`; see
-[`bench/README.md`](../../bench/README.md). The container names, ports and budget are in `bench/compose.bench.yml`.
+[`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md). The container names, ports and budget are in `bench/compose.bench.yml`.

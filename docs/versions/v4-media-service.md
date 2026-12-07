@@ -6,7 +6,7 @@
 | Measured commit | `0db09ab` (`main` after [#83](https://github.com/yusufguc/monolith-to-microservices/pull/83)); the benchmark and report PR only adds `bench/results/` and documents |
 | Date | 2026-12-02 |
 | Services | 5 applications: api-gateway + monolith + moderation-service + notification-service + media-service (plus Postgres, Kafka, Redis, Garage, NSFW model) |
-| Results | [`bench/results/v4/`](../../bench/results/v4/) |
+| Results | [`bench/results/v4/`](https://github.com/yusufguc/monolith-to-microservices/tree/main/bench/results/v4/) |
 
 v4 moves photos out of the monolith into `services/media-service` ([ADR-0014](../adr/0014-media-service.md)) and adds the first
 synchronous call between services: gRPC with a deadline and a circuit breaker on every call. The measurement uses the same
@@ -177,7 +177,7 @@ The harness had to learn about the fifth service, and about swap, before anythin
 
 ## Load test
 
-Same harness, data and traffic as v0 to v3 ([`bench/README.md`](../../bench/README.md)). The differences, all intended:
+Same harness, data and traffic as v0 to v3 ([`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md)). The differences, all intended:
 the budget is split five ways with swap off (above), and an upload is two requests. Machine: the same MacBook (M4, Docker VM
 10 CPUs / 7.6 GiB), on battery power the whole time (77% at the start, 16:22 UTC, 69% at the end, 17:06) with Low Power
 Mode off and `caffeinate` on, as in v1 to v3, k6 v2.3.0. Results: `bench/results/v4/20261202-1622-0db09ab` (3 runs),
@@ -383,4 +383,4 @@ stop, the start and the probe were done outside it; only the probe's output is k
 `bench/results/v4/20261202-1659-0db09ab-outage/outage-probe.log`.
 
 Needs Docker (with the `eclipse-temurin:21-jdk` and `-jre` images available), `k6` and `python3`; see
-[`bench/README.md`](../../bench/README.md). The container names, ports and budget are in `bench/compose.bench.yml`.
+[`bench/README.md`](https://github.com/yusufguc/monolith-to-microservices/blob/main/bench/README.md). The container names, ports and budget are in `bench/compose.bench.yml`.
